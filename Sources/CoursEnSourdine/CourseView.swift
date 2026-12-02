@@ -68,6 +68,8 @@ struct CourseView: View {
     @State private var find = ""
     @State private var loadingAudio = false
     @State private var savedPosition: Double = 0
+    @State private var propChoice = "none"
+    @State private var propKind = ""
 
     private var session: Session? {
         if let s = controller.session, s.id == id, s.status == .running { return s }
@@ -87,7 +89,7 @@ struct CourseView: View {
     }
 
     private func content(_ s: Session) -> some View {
-        let subj = library.subject(s.subjectID)
+        let subj = library.root(of: s.subjectID)
         let color = subj?.color ?? Color(hex: "#57534e")
         let ink = subj?.onColor ?? .white
         return VStack(spacing: 0) {
@@ -142,7 +144,7 @@ struct CourseView: View {
 
     private func band(_ s: Session, subj: Subject?, color: Color, ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(subj?.name ?? "À ranger")\(s.kind.map { " · \($0)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
+            Text("\(library.path(of: s.subjectID) ?? "À ranger")\(s.kind.map { " · \($0)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(ink.opacity(0.8))
             TextField("Titre", text: $title)
@@ -211,10 +213,8 @@ struct CourseView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .padding(.horizontal, 10).frame(height: 28)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-            Menu("Matière") {
-                ForEach(library.subjects) { subj in
-                    Button(subj.name) { state.move(s.id, to: subj.id) }
-                }
+            Menu("Ranger dans") {
+                FolderMenuItems { state.move(s.id, to: $0) }
                 Divider()
                 Button("Nouvelle matière…") { state.newSubject(for: s.id) }
                 Button("À ranger") { state.move(s.id, to: nil) }
@@ -223,8 +223,7 @@ struct CourseView: View {
             .padding(.horizontal, 10).frame(height: 28)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
             Menu(s.kind ?? "Type") {
-                Button("Cours magistral (CM)") { state.setKind(s.id, "CM") }
-                Button("Travaux dirigés (TD)") { state.setKind(s.id, "TD") }
+                ForEach(Kinds.all, id: \.self) { k in Button(k) { state.setKind(s.id, k) } }
             }
             .menuStyle(.borderlessButton).fixedSize()
             .padding(.horizontal, 10).frame(height: 28)
@@ -242,20 +241,32 @@ struct CourseView: View {
     }
 
     private func proposal(_ s: Session, _ sug: Suggestion) -> some View {
-        let target = library.subject(sug.subjectID)?.name ?? sug.newSubjectName
-        return HStack(spacing: 10) {
-            Image(systemName: "sparkles").foregroundStyle(.secondary)
-            (Text("Nom proposé : ") + Text(sug.title).bold() + Text(target.map { " · \($0)" } ?? ""))
-                .font(.system(size: 13)).lineLimit(1)
-            Spacer()
-            Button(target.map { "Ranger dans \($0)" } ?? "Accepter") {
-                state.accept(s)
-                title = sug.title
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles").foregroundStyle(.secondary)
+                Text("Où ranger ce cours ?").font(.system(size: 13, weight: .semibold))
+                Text("Nom proposé : \(sug.title)").font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
             }
-            .buttonStyle(OutlineButton(compact: true))
+            HStack(spacing: 10) {
+                SubjectMenu(choice: $propChoice, proposedNew: sug.newSubjectName)
+                KindPicker(kind: $propKind)
+                Spacer()
+                Button("Ranger") {
+                    let (sid, newName) = SubjectMenu.parse(propChoice)
+                    state.file(s.id, title: title.isEmpty ? s.title : title, subjectID: sid, newSubjectName: newName,
+                               kind: propKind.isEmpty ? sug.kind : propKind, suggestion: sug)
+                }
+                .buttonStyle(PrimaryButton())
+                .disabled(propChoice == "none")
+            }
         }
-        .padding(10)
-        .background(Color.softer, in: RoundedRectangle(cornerRadius: 10))
+        .padding(12)
+        .background(Color.softer, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
+        .onAppear {
+            propKind = sug.kind
+            propChoice = state.proposedFolder(sug).map { "id:\($0.uuidString)" } ?? sug.newSubjectName.map { "new:\($0)" } ?? "none"
+        }
     }
 
     // MARK: - Texte
@@ -361,7 +372,7 @@ struct CourseView: View {
                 "\(i + 1)\n\(Fmt.srtTime(seg.mediaTime ?? seg.start)) --> \(Fmt.srtTime((seg.mediaTime ?? seg.start) + seg.end - seg.start))\n\(seg.text)\n"
             }.joined(separator: "\n")
         } else {
-            let subj = library.subject(s.subjectID)?.name
+            let subj = library.path(of: s.subjectID)
             content = "\(s.title)\n\(subj.map { $0 + " — " } ?? "")\(Fmt.day.string(from: s.when))\n\n\(s.plainText)\n"
         }
         try? content.write(to: url, atomically: true, encoding: .utf8)

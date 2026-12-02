@@ -321,13 +321,13 @@ struct RecentRow: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     var body: some View {
-        let subj = library.subject(session.subjectID)
+        let subj = library.root(of: session.subjectID)
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 14) {
                 SubjectDot(color: subj?.color ?? Color.secondary.opacity(0.5))
                 HStack(spacing: 0) {
                     Text(session.title).lineLimit(1)
-                    Text(" · \(subj?.name ?? "à ranger")").foregroundStyle(.secondary).lineLimit(1)
+                    Text(" · \(library.path(of: session.subjectID) ?? "à ranger")").foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if session.status == .running {
@@ -360,7 +360,7 @@ struct NextEventCard: View {
     @State private var reminded = false
 
     var body: some View {
-        let subj = Analyzer.matchSubject(event.title, library.subjects)
+        let subj = Analyzer.matchSubject(event.title, library.roots)
         HStack(spacing: 14) {
             Image(systemName: "calendar")
                 .font(.system(size: 16))
@@ -430,7 +430,7 @@ struct SuggestionCard: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Type").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                        PillPicker(options: [("CM", "CM"), ("TD", "TD")], selection: $kind)
+                        KindPicker(kind: $kind)
                     }
                 }
                 if !suggestion.reasons.isEmpty {
@@ -475,7 +475,16 @@ struct SuggestionCard: View {
         .onAppear {
             title = suggestion.title
             kind = suggestion.kind
-            choice = suggestion.subjectID.map { "id:\($0.uuidString)" } ?? suggestion.newSubjectName.map { "new:\($0)" } ?? "none"
+            choice = state.proposedFolder(suggestion).map { "id:\($0.uuidString)" } ?? suggestion.newSubjectName.map { "new:\($0)" } ?? "none"
+        }
+        .onChange(of: kind) { old, new in
+            // changer de type déplace vers le sous-dossier du type, s'il existe
+            let (id, _) = SubjectMenu.parse(choice)
+            guard let id, let root = library.root(of: id) else { return }
+            let current = library.subject(id)
+            if current?.id == root.id || current.map({ Kinds.matches(folder: $0.name, kind: old) }) == true {
+                choice = "id:\(library.defaultFolder(root: root.id, kind: new).uuidString)"
+            }
         }
     }
 
@@ -486,6 +495,7 @@ struct SuggestionCard: View {
     private func commit() {
         let (sid, newName) = SubjectMenu.parse(choice)
         state.file(session.id, title: title, subjectID: sid, newSubjectName: newName, kind: kind, suggestion: suggestion)
+        // nouvelle matière : rangée dans son sous-dossier du type s'il vient d'être créé
     }
 }
 
@@ -503,7 +513,7 @@ struct SubjectMenu: View {
 
     @MainActor static func name(for c: String, library: LibraryStore) -> String? {
         let (id, n) = parse(c)
-        if let id { return library.subject(id)?.name }
+        if let id { return library.path(of: id) }
         return n
     }
 
@@ -531,10 +541,8 @@ struct SubjectMenu: View {
             }
         } else {
             Menu {
-                ForEach(library.subjects) { s in
-                    Button { choice = "id:\(s.id.uuidString)" } label: { Text(s.name) }
-                }
-                if let p = proposedNew, !library.subjects.contains(where: { Words.norm($0.name) == Words.norm(p) }) {
+                FolderMenuItems { choice = "id:\($0.uuidString)" }
+                if let p = proposedNew, !library.roots.contains(where: { SubjectDetector.key($0.name) == SubjectDetector.key(p) }) {
                     Divider()
                     Button("Nouvelle matière : \(p)") { choice = "new:\(p)" }
                 }
@@ -546,8 +554,8 @@ struct SubjectMenu: View {
                 Button("Sans matière") { choice = "none" }
             } label: {
                 HStack(spacing: 8) {
-                    SubjectDot(color: subj?.color ?? (newName0 != nil ? .accentColor : .secondary), size: 11, square: true)
-                    Text(subj?.name ?? newName0.map { "\($0) (nouvelle)" } ?? "Sans matière")
+                    SubjectDot(color: subj.flatMap { library.color(of: $0.id) }.map { Color(hex: $0) } ?? (newName0 != nil ? .accentColor : .secondary), size: 11, square: true)
+                    Text(subj.flatMap { library.path(of: $0.id) } ?? newName0.map { "\($0) (nouvelle)" } ?? "Sans matière")
                 }
             }
             .menuStyle(.borderlessButton)
@@ -561,7 +569,7 @@ struct SubjectMenu: View {
     private func confirmNew() {
         let n = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return }
-        if let existing = library.subjects.first(where: { Words.norm($0.name) == Words.norm(n) }) {
+        if let existing = library.roots.first(where: { SubjectDetector.key($0.name) == SubjectDetector.key(n) }) {
             choice = "id:\(existing.id.uuidString)"
         } else {
             choice = "new:\(n)"
@@ -631,8 +639,8 @@ struct FinishedCard: View {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Transcription terminée : \(s.title)").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                                if let subj = library.subject(s.subjectID) {
-                                    Text("Rangé dans \(subj.name)").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                if let path = library.path(of: s.subjectID) {
+                                    Text("Rangé dans \(path)").font(.system(size: 12.5)).foregroundStyle(.secondary)
                                 } else if s.segments.isEmpty {
                                     Text("Aucun texte n'a été transcrit.").font(.system(size: 12.5)).foregroundStyle(.secondary)
                                 }

@@ -38,6 +38,9 @@ enum Demo {
         soc.icon = "building.columns"
         soc.keywords = ["DSoc"]
         lib.saveSubject(soc)
+        let socCM = lib.addFolder(name: "CM", parent: soc.id)
+        let socTD = lib.addFolder(name: "TD", parent: soc.id)
+        lib.addFolder(name: "Fiches de révision", parent: soc.id)
         var hist = lib.addSubject(name: "Histoire du droit", semester: "S1")
         hist.icon = "book.closed"
         lib.saveSubject(hist)
@@ -71,9 +74,9 @@ enum Demo {
             }
             return s
         }
-        lib.save(course("Séance 6 · Le conseil d'administration", soc, "CM", at(-5, 9), 10260, read: 10260))
-        lib.save(course("Séance 7 · Les conventions réglementées", soc, "CM", at(2, 9), 10684, read: 2497))
-        lib.save(course("TD 3 · Abus de majorité", soc, "TD", at(-6, 8, 30), 5400))
+        lib.save(course("Séance 6 · Le conseil d'administration", socCM, "CM", at(-5, 9), 10260, read: 10260))
+        lib.save(course("Séance 7 · Les conventions réglementées", socCM, "CM", at(2, 9), 10684, read: 2497))
+        lib.save(course("TD 3 · Abus de majorité", socTD, "TD", at(-6, 8, 30), 5400))
         lib.save(course("L'Ancien Régime", hist, "CM", at(1, 14), 6900, read: 6900))
         lib.save(course("La TVA", fisc, "CM", at(2, 14), 6000))
         lib.save(course("Contracts and torts", ang, "CM", at(0, 14), 7200, read: 7200))

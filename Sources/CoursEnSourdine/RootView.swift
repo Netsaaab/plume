@@ -65,49 +65,79 @@ struct TopBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var controller: SessionController
 
+    /// Onglet allumé selon la page.
+    private var tab: Page? {
+        switch state.page {
+        case .home, .live, .browser: return .home
+        case .courses, .course: return .courses
+        case .calendar: return .calendar
+        case .settings: return nil
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 4) {
-            if state.page != .home {
-                Button { state.home() } label: {
-                    Image(systemName: "house")
+        ZStack {
+            HStack(spacing: 8) {
+                // retour, bien séparé des boutons de la fenêtre
+                Button { state.back() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
+                        if !state.history.isEmpty { Text(state.backLabel).lineLimit(1) }
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(Color.soft, in: Capsule())
+                    .contentShape(Capsule())
                 }
-                .buttonStyle(NavButton())
-                .help("Accueil (⌘N)")
-                if let prev = state.history.last, prev != .home {
-                    Button { state.back() } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
-                            Text(state.backLabel)
+                .buttonStyle(.plain)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(state.history.isEmpty ? Color.secondary.opacity(0.5) : Color.primary.opacity(0.85))
+                .disabled(state.history.isEmpty)
+                .keyboardShortcut("[", modifiers: .command)
+                .help("Précédent (⌘[)")
+                Spacer()
+                if controller.isActive, state.page != .live, state.page != .home {
+                    Button { state.go(.live) } label: {
+                        HStack(spacing: 6) {
+                            Circle().fill(Color.orange).frame(width: 7, height: 7)
+                            Text(runningText).lineLimit(1)
                         }
                     }
                     .buttonStyle(NavButton())
-                    .keyboardShortcut("[", modifiers: .command)
                 }
+                Button { state.go(.settings) } label: { Image(systemName: "gearshape") }
+                    .buttonStyle(NavButton(active: state.page == .settings))
+                    .help("Réglages (⌘,)")
             }
-            Spacer()
-            if controller.isActive, state.page != .live, state.page != .home {
-                Button { state.go(.live) } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color.orange).frame(width: 7, height: 7)
-                        Text(runningText).lineLimit(1)
-                    }
-                }
-                .buttonStyle(NavButton())
+            // onglets au centre de la barre
+            HStack(spacing: 2) {
+                tabButton("Accueil", "house", .home)
+                tabButton("Mes cours", "list.bullet", .courses)
+                tabButton("Emploi du temps", "calendar", .calendar)
             }
-            Button { state.go(.courses) } label: { Label("Mes cours", systemImage: "list.bullet") }
-                .buttonStyle(NavButton(active: state.page == .courses))
-            Button { state.go(.calendar) } label: { Label("Emploi du temps", systemImage: "calendar") }
-                .buttonStyle(NavButton(active: state.page == .calendar))
-            Button { state.go(.settings) } label: {
-                if state.page == .settings { Label("Réglages", systemImage: "slider.horizontal.3") }
-                else { Image(systemName: "slider.horizontal.3") }
-            }
-            .buttonStyle(NavButton(active: state.page == .settings))
-            .help("Réglages")
+            .padding(3)
+            .background(Color.soft, in: Capsule())
         }
-        .padding(.leading, 84)
+        .padding(.leading, 92)
         .padding(.trailing, 14)
         .frame(height: 52)
+    }
+
+    private func tabButton(_ title: String, _ icon: String, _ page: Page) -> some View {
+        let on = tab == page
+        return Button {
+            if page == .home { state.home() } else { state.go(page) }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.system(size: 13, weight: on ? .semibold : .medium))
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .foregroundStyle(on ? Color.primary : Color.secondary)
+                .background(on ? Color.page : Color.clear, in: Capsule())
+                .shadow(color: on ? .black.opacity(0.12) : .clear, radius: 1.5, y: 1)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var runningText: String {

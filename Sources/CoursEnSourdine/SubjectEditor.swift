@@ -25,13 +25,20 @@ struct SubjectEditor: View {
                     .foregroundStyle(subject.onColor)
                     .frame(width: 44, height: 44)
                     .background(subject.color, in: RoundedRectangle(cornerRadius: 12))
-                Text(isNew ? "Nouvelle matière" : "Modifier la matière").font(.system(size: 19, weight: .bold))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(subject.isRoot ? (isNew ? "Nouvelle matière" : "Modifier la matière") : (isNew ? "Nouveau dossier" : "Modifier le dossier"))
+                        .font(.system(size: 19, weight: .bold))
+                    if let p = subject.parentID, let path = library.path(of: p) {
+                        Text("Dans « \(path) »").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    }
+                }
             }
 
             HStack(alignment: .bottom, spacing: 10) {
                 field("Nom") {
-                    TextField("ex. Droit des sociétés", text: $subject.name).textFieldStyle(.roundedBorder)
+                    TextField(subject.isRoot ? "ex. Droit des sociétés" : "ex. TD, Fiches, Partiels…", text: $subject.name).textFieldStyle(.roundedBorder)
                 }
+                if subject.isRoot {
                 field("Semestre") {
                     Picker("", selection: $subject.semester) {
                         ForEach(Subject.semesters, id: \.self) { Text(CoursesView.semesterLabel($0)).tag($0) }
@@ -39,8 +46,18 @@ struct SubjectEditor: View {
                     .labelsHidden()
                     .frame(width: 130)
                 }
+                }
+            }
+            if !subject.isRoot {
+                HStack(spacing: 8) {
+                    Text("Suggestions :").font(.system(size: 12)).foregroundStyle(.secondary)
+                    ForEach(Kinds.all + ["Fiches", "Partiels"], id: \.self) { k in
+                        Button(k) { subject.name = k }.buttonStyle(ChipButton())
+                    }
+                }
             }
 
+            if subject.isRoot {
             field("Couleur") {
                 HStack(spacing: 9) {
                     ForEach(Subject.palette, id: \.self) { hex in
@@ -56,6 +73,7 @@ struct SubjectEditor: View {
                         .help("Couleur personnalisée")
                         .onChange(of: customColor) { _, c in subject.colorHex = c.hexString }
                 }
+            }
             }
 
             field("Icône") {
@@ -77,6 +95,7 @@ struct SubjectEditor: View {
                 PillPicker(options: Subject.Layout.allCases.map { ($0, $0.label) }, selection: $subject.layout)
             }
 
+            if subject.isRoot {
             field("Reconnaître dans l'emploi du temps et les cours les mots") {
                 FlowLayout(spacing: 6) {
                     ForEach(subject.keywords, id: \.self) { k in
@@ -101,6 +120,7 @@ struct SubjectEditor: View {
                 }
                 Text("Le nom de la matière compte déjà. Ajoute ses abréviations ou l'intitulé exact de ton emploi du temps (ex. « DSoc », « Droit des affaires 2 »).")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             }
 
             HStack {
@@ -130,13 +150,14 @@ struct SubjectEditor: View {
         }
         .padding(24)
         .frame(width: 540)
-        .confirmationDialog("Supprimer la matière « \(subject.name) » ?", isPresented: $confirmDelete) {
-            Button("Supprimer la matière", role: .destructive) {
+        .confirmationDialog("Supprimer « \(subject.name) » ?", isPresented: $confirmDelete) {
+            Button("Supprimer le dossier", role: .destructive) {
                 library.deleteSubject(subject)
                 dismiss()
             }
         } message: {
-            Text("Ses cours ne sont pas supprimés : ils passent dans « À ranger ».")
+            Text(subject.isRoot ? "Ses sous-dossiers sont supprimés. Les cours ne sont pas supprimés : ils passent dans « À ranger »."
+                 : "Ses sous-dossiers sont supprimés. Les cours ne sont pas supprimés : ils remontent dans le dossier parent.")
         }
     }
 

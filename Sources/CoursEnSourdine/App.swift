@@ -103,7 +103,9 @@ final class AppState: ObservableObject {
     }
 
     func home() {
-        history = []
+        guard page != .home else { return }
+        history.append(page)
+        if history.count > 30 { history.removeFirst() }
         page = .home
     }
 
@@ -241,8 +243,13 @@ final class AppState: ObservableObject {
         }
         s.analyzing = true
         library.save(s)
-        let subjects = library.subjects
-        let others = library.sessions
+        // l'analyse raisonne par matière : chaque cours compte pour la matière qui contient son dossier
+        let subjects = library.roots
+        let others = library.sessions.map { x -> Session in
+            var o = x
+            o.subjectID = library.root(of: x.subjectID)?.id
+            return o
+        }
         let snapshot = s
         Task {
             let sug = await Analyzer.suggest(for: snapshot, subjects: subjects, others: others, event: event)
@@ -250,9 +257,10 @@ final class AppState: ObservableObject {
             cur.analyzing = false
             if mode == "auto" && !force {
                 library.save(cur)
-                file(cur.id, title: sug.title, subjectID: sug.subjectID, newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
+                file(cur.id, title: sug.title, subjectID: sug.subjectID.map { library.defaultFolder(root: $0, kind: sug.kind) },
+                     newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
                 if let f = library.session(cur.id) {
-                    notice = "« \(f.title) » rangé dans \(library.subject(f.subjectID)?.name ?? "Mes cours")."
+                    notice = "« \(f.title) » rangé dans \(library.path(of: f.subjectID) ?? "Mes cours")."
                 }
             } else {
                 // le nom est changé tout de suite ; le rangement attend ta confirmation
@@ -270,12 +278,13 @@ final class AppState: ObservableObject {
         guard var s = library.session(id) else { return }
         var sid = subjectID
         if sid == nil, let n = newSubjectName?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
-            sid = (library.subjects.first { Words.norm($0.name) == Words.norm(n) } ?? library.addSubject(name: n)).id
+            sid = library.addSubject(name: n).id
         }
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { s.title = t }
         s.subjectID = sid
         s.kind = kind
+        if !kind.isEmpty { Kinds.add(kind) }
         if let sug = suggestion {
             if let e = sug.eventID { s.eventID = e }
             if !sug.themes.isEmpty { s.themes = sug.themes }
@@ -289,7 +298,13 @@ final class AppState: ObservableObject {
 
     func accept(_ s: Session) {
         guard let sug = s.suggestion else { return }
-        file(s.id, title: sug.title, subjectID: sug.subjectID, newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
+        file(s.id, title: sug.title, subjectID: sug.subjectID.map { library.defaultFolder(root: $0, kind: sug.kind) },
+             newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
+    }
+
+    /// Dossier proposé pour un cours : le sous-dossier du type dans la matière proposée.
+    func proposedFolder(_ sug: Suggestion) -> UUID? {
+        sug.subjectID.map { library.defaultFolder(root: $0, kind: sug.kind) }
     }
 
     func move(_ id: UUID, to subject: UUID?) {
@@ -312,7 +327,7 @@ final class AppState: ObservableObject {
     func detectSubjects() -> [DetectedSubject] {
         let now = Date()
         let events = schedule.events(from: now.addingTimeInterval(-120 * 86400), to: now.addingTimeInterval(160 * 86400))
-        return SubjectDetector.detect(events, existing: library.subjects)
+        return SubjectDetector.detect(events, existing: library.roots)
     }
 
     /// Propose de créer les matières trouvées dans l'emploi du temps.
@@ -323,14 +338,25 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func createSubjects(_ list: [DetectedSubject]) -> Int {
+    func createSubjects(_ list: [DetectedSubject], kindFolders: Bool = true) -> Int {
         var n = 0
         for d in list where d.selected && !d.name.trimmingCharacters(in: .whitespaces).isEmpty {
+            let existed = library.roots.contains { SubjectDetector.key($0.name) == SubjectDetector.key(d.name) }
             var s = library.addSubject(name: d.name, semester: d.semester)
-            s.colorHex = d.colorHex
-            s.icon = Self.guessIcon(d.name)
-            library.saveSubject(s)
-            n += 1
+            if !existed {
+                s.colorHex = d.colorHex
+                s.icon = Self.guessIcon(d.name)
+                library.saveSubject(s)
+                n += 1
+            }
+            if kindFolders && d.kinds.count >= 1 {
+                for k in d.kinds {
+                    Kinds.add(k)
+                    if !library.children(of: s.id).contains(where: { Kinds.matches(folder: $0.name, kind: k) }) {
+                        library.addFolder(name: k, parent: s.id)
+                    }
+                }
+            }
         }
         detected = nil
         if n > 0 {
@@ -359,11 +385,19 @@ final class AppState: ObservableObject {
     /// Cours à ranger dans la matière en cours de création (menus « Nouvelle matière… »).
     @Published var assignNewSubjectTo: UUID?
 
-    func newSubject(for course: UUID? = nil) {
+    /// Nouveau dossier : une matière (sans parent) ou un sous-dossier de `parent`.
+    func newSubject(for course: UUID? = nil, parent: UUID? = nil) {
         assignNewSubjectTo = course
-        let used = Set(library.subjects.map(\.colorHex))
+        if let parent {
+            var s = Subject(name: "", colorHex: library.color(of: parent) ?? "#3b82f6", icon: "folder",
+                            semester: library.root(of: parent)?.semester ?? "S1")
+            s.parentID = parent
+            editingSubject = s
+            return
+        }
+        let used = Set(library.roots.map(\.colorHex))
         var s = Subject(name: "", colorHex: Subject.palette.first { !used.contains($0) } ?? Subject.palette[library.subjects.count % Subject.palette.count])
-        s.semester = library.subjects.last?.semester ?? "S1"
+        s.semester = library.roots.last?.semester ?? "S1"
         editingSubject = s
     }
 

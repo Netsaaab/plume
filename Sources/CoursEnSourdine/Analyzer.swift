@@ -60,20 +60,24 @@ enum Analyzer {
             if subject == nil { newSubjectName = e.subjectGuess }
         }
 
-        // 2. IA d'Apple, sur le Mac
+        // indices tirés du texte : sujet annoncé, expressions caractéristiques
+        let others = others.filter { $0.id != s.id && $0.status == .done }
+        let corpus = Corpus(others)
+        let announced = announcedTopic(text)
+        let phrases = distinctivePhrases(text, corpus: corpus)
+
+        // 2. IA d'Apple, sur le Mac (avec ces indices)
         var guess: Guess?
         if modelAvailable, text.split(separator: " ").count >= 40 {
             do {
-                guess = try await modelGuess(text: text, subjects: subjects.map(\.name), event: event?.title)
+                guess = try await modelGuess(text: text, subjects: subjects.map(\.name), event: event?.title,
+                                             announced: announced, phrases: phrases, kinds: Kinds.all)
             } catch {
                 note = "L'IA d'Apple n'a pas pu analyser ce cours (\(error.localizedDescription)) : analyse sans IA."
             }
         } else if !modelAvailable {
             note = modelStatus
         }
-
-        let others = others.filter { $0.id != s.id && $0.status == .done }
-        let corpus = Corpus(others)
 
         // 3. Matière
         if subject == nil, newSubjectName == nil, let g = guess, !g.subject.isEmpty {
@@ -105,7 +109,9 @@ enum Analyzer {
         }
 
         // 4. Type
-        if kind == nil, let g = guess, ["CM", "TD"].contains(g.kind.uppercased()) { kind = g.kind.uppercased() }
+        if kind == nil, let g = guess, let k = Kinds.all.first(where: { Words.norm($0) == Words.norm(g.kind) }) ?? Kinds.detect(g.kind) {
+            kind = k
+        }
         let finalKind = kind ?? heuristicKind(normText)
 
         // 5. Sujet et thèmes
@@ -115,11 +121,19 @@ enum Analyzer {
             topic = g.topic
             themes = g.themes
         }
-        if topic.isEmpty, let announced = announcedTopic(text) {
-            topic = announced
-            reasons.append(.init(icon: "quote.opening", text: "Annoncé au début du cours : « \(announced) »"))
+        // un titre trop vague (« Mandat », « Droit », le nom de la matière…) est remplacé par un indice plus précis
+        let subjectName = subject?.name ?? newSubjectName ?? ""
+        func weak(_ t: String) -> Bool {
+            let n = Words.norm(t)
+            let generic: Set<String> = ["cours", "le cours", "introduction", "droit", "seance", "la seance", "td", "cm", "rappel", "rappels", "suite", "revision", "revisions"]
+            return t.split(separator: " ").count < 2 || generic.contains(n) || (!subjectName.isEmpty && n == Words.norm(subjectName))
         }
-        if themes.isEmpty { themes = distinctivePhrases(text, corpus: corpus) }
+        if topic.isEmpty || weak(topic), let a = announced {
+            topic = a
+            reasons.append(.init(icon: "quote.opening", text: "Annoncé au début du cours : « \(a) »"))
+        }
+        if themes.isEmpty { themes = phrases }
+        if (topic.isEmpty || weak(topic)), let p = phrases.first(where: { !weak($0) }) { topic = p }
         themes = Array(themes.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(5))
         if topic.isEmpty, let first = themes.first { topic = first }
         topic = Words.capitalizedFirst(topic.trimmingCharacters(in: CharacterSet(charactersIn: ".«»\"' ")))
@@ -417,7 +431,7 @@ enum Analyzer {
     // MARK: - IA d'Apple
 
     /// Passages du cours répartis sur toute sa durée.
-    static func chunks(_ text: String, size: Int = 2400, maxCount: Int = 7) -> [String] {
+    static func chunks(_ text: String, size: Int = 2400, maxCount: Int = 8) -> [String] {
         guard text.count > size else { return [text] }
         var parts: [String] = []
         var start = text.startIndex
@@ -434,7 +448,8 @@ enum Analyzer {
         return (0..<maxCount).map { parts[$0 * (parts.count - 1) / (maxCount - 1)] }
     }
 
-    static func modelGuess(text: String, subjects: [String], event: String?) async throws -> Guess {
+    static func modelGuess(text: String, subjects: [String], event: String?, announced: String? = nil,
+                           phrases: [String] = [], kinds: [String] = ["CM", "TD"]) async throws -> Guess {
         #if canImport(FoundationModels)
         // 1. ce qui est enseigné dans chaque passage
         var notes: [String] = []
@@ -465,8 +480,14 @@ enum Analyzer {
         Notions vues au fil du cours :
         \(notes.isEmpty ? "(non disponibles)" : notes.map { "- " + $0 }.joined(separator: "\n"))
 
+        \(announced.map { "Sujet annoncé par l'enseignant : « \($0) »" } ?? "")
+        \(phrases.isEmpty ? "" : "Expressions caractéristiques du cours : " + phrases.joined(separator: ", "))
+
         Matières de l'étudiant : \(list)
+        Types de séances possibles : \(kinds.joined(separator: ", "))
         \(event.map { "Créneau de l'emploi du temps : \($0)" } ?? "")
+
+        Le titre doit être précis (ce qu'on apprend dans ce cours), pas le nom de la matière.
         """
         let r = try await session.respond(to: prompt, generating: CourseGuessModel.self, options: GenerationOptions(temperature: 0.2))
         let g = r.content
@@ -484,7 +505,7 @@ struct CourseGuessModel {
     var sujet: String
     @Guide(description: "Matière : reprends exactement un nom de la liste de l'étudiant s'il convient, sinon un nom de matière universitaire court (2 à 4 mots)")
     var matiere: String
-    @Guide(description: "CM pour un cours magistral, TD pour des travaux dirigés ou des exercices corrigés")
+    @Guide(description: "Type de séance, choisi dans la liste des types possibles (par exemple CM pour un cours magistral, TD pour des travaux dirigés)")
     var type: String
     @Guide(description: "Trois à cinq notions principales, chacune en 1 à 5 mots, en minuscules")
     var themes: [String]

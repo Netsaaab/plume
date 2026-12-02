@@ -14,12 +14,7 @@ struct CourseEvent: Identifiable, Hashable {
     var duration: TimeInterval { end.timeIntervalSince(start) }
 
     /// Type de séance d'après l'intitulé.
-    var kind: String? {
-        let t = Words.norm(title)
-        if Words.containsWord(t, "td") || t.contains("travaux diriges") || Words.containsWord(t, "tp") { return "TD" }
-        if Words.containsWord(t, "cm") || t.contains("cours magistral") || t.contains("amphi") { return "CM" }
-        return nil
-    }
+    var kind: String? { Kinds.detect(title) }
 
     /// Intitulé sans « CM », « TD », codes, groupes, salles ni enseignants : un nom de matière possible.
     /// « L3 DROIT - Droit civil - TD gr. 2 » → « Droit civil » ; « CM Droit des sociétés - Amphi B » → « Droit des sociétés »
@@ -564,6 +559,18 @@ struct DetectedSubject: Identifiable, Hashable {
 }
 
 enum SubjectDetector {
+    /// Clé de regroupement : sans accents, majuscules, ponctuation ni espaces en trop, et au singulier.
+    static func key(_ name: String) -> String {
+        let n = Words.norm(name).replacingOccurrences(of: "’", with: "'")
+        let words = n.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { w -> String in
+            var s = String(w)
+            if s.count > 4, s.hasSuffix("aux") { s = String(s.dropLast(3)) + "al" }
+            else if s.count > 3, s.hasSuffix("s") || s.hasSuffix("x") { s.removeLast() }
+            return s
+        }
+        return words.joined(separator: " ")
+    }
+
     /// Regroupe les créneaux par matière (d'après leur intitulé), sans celles qui existent déjà.
     static func detect(_ events: [CourseEvent], existing: [Subject]) -> [DetectedSubject] {
         let ignored = ["reunion", "rdv", "rendez-vous", "anniversaire", "dejeuner", "diner", "pause", "vacances", "ferie",
@@ -572,10 +579,10 @@ enum SubjectDetector {
         var names: [String: [String: Int]] = [:]
         for e in events where e.duration >= 30 * 60 && e.duration <= 6 * 3600 {
             let name = e.subjectGuess
-            let key = Words.norm(name)
+            let key = SubjectDetector.key(name)
             guard key.filter(\.isLetter).count >= 3, !ignored.contains(where: { key.contains($0) }) else { continue }
             if Analyzer.matchSubject(e.title, existing) != nil { continue }
-            if existing.contains(where: { Words.norm($0.name) == key }) { continue }
+            if existing.contains(where: { SubjectDetector.key($0.name) == key }) { continue }
             groups[key, default: []].append(e)
             names[key, default: [:]][name, default: 0] += 1
         }

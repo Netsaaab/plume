@@ -20,16 +20,15 @@ struct CoursesView: View {
     }
 
     private var semesters: [String] {
-        let used = Set(library.subjects.map(\.semester))
+        let used = Set(library.roots.map(\.semester))
         return Subject.semesters.filter(used.contains) + used.subtracting(Subject.semesters).sorted()
     }
 
     static func semesterLabel(_ s: String) -> String { Subject.semesterLabel(s) }
 
     private var visibleSubjects: [Subject] {
-        library.subjects
+        library.roots
             .filter { semester == "Tout" || $0.semester == semester || !semesters.contains(semester) }
-            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
     }
 
     private var toFile: [Session] {
@@ -63,6 +62,7 @@ struct CoursesView: View {
                     .frame(height: 30)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                     Button("+ Matière") { state.newSubject() }.buttonStyle(OutlineButton())
+                        .help("Nouvelle matière. Pour un sous-dossier, utilise le menu ••• d'une matière.")
                 }
                 if semesters.count > 1 {
                     PillPicker(options: semesters.map { ($0, Self.semesterLabel($0)) } + [("Tout", "Tout")], selection: $semester)
@@ -72,8 +72,8 @@ struct CoursesView: View {
                 } else {
                     if !toFile.isEmpty { toFileBox }
                     ForEach(visibleSubjects) { subj in
-                        SubjectSection(subject: subj, sessions: sessions(for: subj), collapsed: collapsed.contains(subj.id.uuidString),
-                                       sort: sort, onToggle: { toggle(subj.id) }, onDelete: { toDelete = subj })
+                        FolderSection(folder: subj, depth: 0, sort: sort, collapsed: collapsed,
+                                      onToggle: { toggle($0) }, onDelete: { toDelete = $0 })
                     }
                     if library.sessions.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -83,7 +83,7 @@ struct CoursesView: View {
                             Button("Transcrire un cours") { state.home() }.buttonStyle(PrimaryButton()).padding(.top, 6)
                         }
                         .padding(.top, 20)
-                    } else if library.subjects.isEmpty {
+                    } else if library.roots.isEmpty {
                         HStack {
                             Text("Crée tes matières (« + Matière ») : chaque cours y sera rangé, avec sa couleur.")
                                 .foregroundStyle(.secondary)
@@ -102,23 +102,13 @@ struct CoursesView: View {
             .padding(.top, 6)
             .padding(.bottom, 30)
         }
-        .confirmationDialog("Supprimer la matière « \(toDelete?.name ?? "") » ?",
+        .confirmationDialog("Supprimer « \(toDelete?.name ?? "") » ?",
                             isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
                             presenting: toDelete) { s in
-            Button("Supprimer la matière", role: .destructive) { library.deleteSubject(s) }
-        } message: { _ in
-            Text("Ses cours ne sont pas supprimés : ils passent dans « À ranger ».")
-        }
-    }
-
-    private func sessions(for subj: Subject) -> [Session] {
-        let list = library.sessions.filter { $0.subjectID == subj.id && !$0.needsFiling }
-        if subj.layout == .bySession { return list.sorted { $0.when < $1.when } }
-        switch sort {
-        case "oldest": return list.sorted { $0.when < $1.when }
-        case "title": return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        case "longest": return list.sorted { $0.duration > $1.duration }
-        default: return list.sorted { $0.when > $1.when }
+            Button("Supprimer le dossier", role: .destructive) { library.deleteSubject(s) }
+        } message: { s in
+            Text(s.isRoot ? "Ses sous-dossiers sont supprimés. Les cours ne sont pas supprimés : ils passent dans « À ranger »."
+                 : "Ses sous-dossiers sont supprimés. Les cours ne sont pas supprimés : ils remontent dans le dossier parent.")
         }
     }
 
@@ -160,17 +150,14 @@ struct ToFileRow: View {
             .contentShape(Rectangle())
             .onTapGesture { state.go(.course(session.id)) }
             if let sug = session.suggestion, !session.analyzing {
-                let target = library.subject(sug.subjectID)?.name ?? sug.newSubjectName
+                let target = state.proposedFolder(sug).flatMap { library.path(of: $0) } ?? sug.newSubjectName
                 Button(target.map { "Ranger dans \($0)" } ?? "Accepter le nom") { state.accept(session) }
                     .buttonStyle(PrimaryButton())
             } else if !session.analyzing {
                 Button("Analyser") { state.analyze(session, force: true) }.buttonStyle(OutlineButton(compact: true))
             }
             Menu {
-                ForEach(library.subjects) { subj in
-                    Button(subj.name) { state.move(session.id, to: subj.id) }
-                }
-                if library.subjects.isEmpty { Text("Crée d'abord une matière") }
+                FolderMenuItems { state.move(session.id, to: $0) }
                 Divider()
                 Button("Nouvelle matière…") { state.newSubject(for: session.id) }
             } label: {
@@ -185,27 +172,52 @@ struct ToFileRow: View {
     }
 }
 
-struct SubjectSection: View {
-    let subject: Subject
-    let sessions: [Session]
-    let collapsed: Bool
+/// Un dossier de l'arborescence : ses sous-dossiers puis ses cours. Accepte les cours et dossiers glissés.
+struct FolderSection: View {
+    let folder: Subject
+    let depth: Int
     let sort: String
-    var onToggle: () -> Void
-    var onDelete: () -> Void
+    let collapsed: Set<String>
+    var onToggle: (UUID) -> Void
+    var onDelete: (Subject) -> Void
     @EnvironmentObject var state: AppState
+    @EnvironmentObject var library: LibraryStore
     @State private var dropTarget = false
 
+    private var isCollapsed: Bool { collapsed.contains(folder.id.uuidString) }
+
+    private var ownSessions: [Session] {
+        let list = library.sessions.filter { $0.subjectID == folder.id && !$0.needsFiling }
+        if folder.layout == .bySession { return list.sorted { $0.when < $1.when } }
+        switch sort {
+        case "oldest": return list.sorted { $0.when < $1.when }
+        case "title": return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case "longest": return list.sorted { $0.duration > $1.duration }
+        default: return list.sorted { $0.when > $1.when }
+        }
+    }
+
     var body: some View {
+        let kids = library.children(of: folder.id)
+        let ids = Set([folder.id] + library.descendants(of: folder.id).map(\.id))
+        let all = library.sessions.filter { $0.subjectID.map(ids.contains) == true && !$0.needsFiling }
+        let color = Color(hex: library.color(of: folder.id) ?? folder.colorHex)
+        let own = ownSessions
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                Button(action: onToggle) {
+                Button { onToggle(folder.id) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                        Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                             .font(.system(size: 10, weight: .bold)).frame(width: 12)
-                        Image(systemName: subject.icon).font(.system(size: 12)).foregroundStyle(.white)
-                            .frame(width: 22, height: 22).background(subject.color, in: RoundedRectangle(cornerRadius: 6))
-                        Text(subject.name).font(.system(size: 14.5, weight: .semibold))
-                        Text("\(sessions.count) cours · \(Fmt.long(sessions.reduce(0) { $0 + $1.duration }))")
+                        if folder.isRoot {
+                            Image(systemName: folder.icon).font(.system(size: 12)).foregroundStyle(folder.onColor)
+                                .frame(width: 22, height: 22).background(color, in: RoundedRectangle(cornerRadius: 6))
+                        } else {
+                            Image(systemName: folder.icon == "book.closed" ? "folder" : folder.icon)
+                                .font(.system(size: 14)).foregroundStyle(color).frame(width: 22, height: 22)
+                        }
+                        Text(folder.name).font(.system(size: folder.isRoot ? 14.5 : 13.5, weight: .semibold))
+                        Text("\(all.count) cours · \(Fmt.long(all.reduce(0) { $0 + $1.duration }))")
                             .font(.system(size: 12.5)).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
@@ -213,9 +225,14 @@ struct SubjectSection: View {
                 .buttonStyle(.plain)
                 Spacer()
                 Menu {
-                    Button("Modifier la matière…") { state.editingSubject = subject }
+                    Button("Nouveau sous-dossier…") { state.newSubject(parent: folder.id) }
+                    Button(folder.isRoot ? "Modifier la matière…" : "Modifier le dossier…") { state.editingSubject = folder }
+                    Menu("Déplacer vers") {
+                        if !folder.isRoot { Button("Mes cours (en faire une matière)") { library.moveFolder(folder.id, to: nil) } }
+                        FolderMenuItems { library.moveFolder(folder.id, to: $0) }
+                    }
                     Divider()
-                    Button("Supprimer la matière…", role: .destructive, action: onDelete)
+                    Button("Supprimer…", role: .destructive) { onDelete(folder) }
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -223,34 +240,53 @@ struct SubjectSection: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, folder.isRoot ? 8 : 5)
             .padding(.horizontal, 6)
-            .background(dropTarget ? subject.color.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.leading, CGFloat(depth) * 22)
+            .background(dropTarget ? color.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .draggable("f:" + folder.id.uuidString)
             .dropDestination(for: String.self) { items, _ in
-                for i in items { if let id = UUID(uuidString: i) { state.move(id, to: subject.id) } }
+                for i in items { DropPayload.handle(i, into: folder.id, state: state, library: library) }
                 return true
             } isTargeted: { dropTarget = $0 }
 
-            if !collapsed {
-                if sessions.isEmpty {
-                    Text("Aucun cours. Glisse un cours ici pour le ranger dans cette matière.")
-                        .font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.leading, 30).padding(.vertical, 4)
-                } else if subject.layout == .cards {
+            if !isCollapsed {
+                ForEach(kids) { k in
+                    AnyView(FolderSection(folder: k, depth: depth + 1, sort: sort, collapsed: collapsed,
+                                          onToggle: onToggle, onDelete: onDelete))
+                }
+                if own.isEmpty && kids.isEmpty {
+                    Text("Vide. Glisse un cours ou un dossier ici.")
+                        .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                        .padding(.leading, CGFloat(depth) * 22 + 30).padding(.vertical, 4)
+                } else if folder.layout == .cards && !own.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
-                        ForEach(sessions) { s in CourseCardItem(session: s, color: subject.color) }
+                        ForEach(own) { s in CourseCardItem(session: s, color: color) }
                     }
-                    .padding(.leading, 28)
+                    .padding(.leading, CGFloat(depth) * 22 + 28)
                     .padding(.vertical, 4)
                 } else {
-                    ForEach(sessions) { s in CourseRow(session: s) }
+                    ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
                 }
             }
         }
     }
 }
 
+/// Glisser-déposer : « s:<id> » pour un cours, « f:<id> » pour un dossier.
+enum DropPayload {
+    @MainActor static func handle(_ raw: String, into folder: UUID, state: AppState, library: LibraryStore) {
+        if raw.hasPrefix("f:"), let id = UUID(uuidString: String(raw.dropFirst(2))) {
+            library.moveFolder(id, to: folder)
+        } else if let id = UUID(uuidString: raw.hasPrefix("s:") ? String(raw.dropFirst(2)) : raw) {
+            state.move(id, to: folder)
+        }
+    }
+}
+
 struct CourseRow: View {
     let session: Session
+    var indent: CGFloat = 0
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @State private var confirmDelete = false
@@ -271,12 +307,12 @@ struct CourseRow: View {
             }
             .font(.system(size: 13.5))
             .padding(.vertical, 8)
-            .padding(.leading, 22)
+            .padding(.leading, 22 + indent)
             .padding(.trailing, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButton())
-        .draggable(session.id.uuidString)
+        .draggable("s:" + session.id.uuidString)
         .contextMenu { CourseContextMenu(session: session, confirmDelete: $confirmDelete) }
         .confirmationDialog("Supprimer « \(session.title) » ?", isPresented: $confirmDelete) {
             Button("Supprimer le texte et l'audio", role: .destructive) { library.delete(session) }
@@ -311,7 +347,7 @@ struct CourseCardItem: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .draggable(session.id.uuidString)
+        .draggable("s:" + session.id.uuidString)
         .contextMenu { CourseContextMenu(session: session, confirmDelete: $confirmDelete) }
         .confirmationDialog("Supprimer « \(session.title) » ?", isPresented: $confirmDelete) {
             Button("Supprimer le texte et l'audio", role: .destructive) { library.delete(session) }
@@ -347,17 +383,14 @@ struct CourseContextMenu: View {
 
     var body: some View {
         Button("Ouvrir") { state.go(.course(session.id)) }
-        Menu("Changer de matière") {
-            ForEach(library.subjects) { s in
-                Button(s.name) { state.move(session.id, to: s.id) }
-            }
+        Menu("Ranger dans") {
+            FolderMenuItems { state.move(session.id, to: $0) }
             Divider()
             Button("Nouvelle matière…") { state.newSubject(for: session.id) }
             Button("À ranger") { state.move(session.id, to: nil) }
         }
         Menu("Type") {
-            Button("Cours magistral (CM)") { state.setKind(session.id, "CM") }
-            Button("Travaux dirigés (TD)") { state.setKind(session.id, "TD") }
+            ForEach(Kinds.all, id: \.self) { k in Button(k) { state.setKind(session.id, k) } }
         }
         Button("Proposer un nom") { state.analyze(session, force: true) }
         Divider()
@@ -388,7 +421,7 @@ struct SearchResults: View {
             Text(hits.isEmpty ? "Aucun cours ne contient « \(query) »." : "\(hits.count) cours")
                 .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
             ForEach(hits) { hit in
-                let subj = library.subject(hit.session.subjectID)
+                let subj = library.root(of: hit.session.subjectID)
                 Button {
                     state.findText = query
                     state.go(.course(hit.session.id))
@@ -397,7 +430,7 @@ struct SearchResults: View {
                         HStack(spacing: 8) {
                             SubjectDot(color: subj?.color ?? .secondary)
                             Text(hit.session.title).font(.system(size: 14, weight: .semibold))
-                            Text(subj?.name ?? "à ranger").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                            Text(library.path(of: hit.session.subjectID) ?? "à ranger").font(.system(size: 12.5)).foregroundStyle(.secondary)
                         }
                         if let t = hit.snippet {
                             Text(highlight(t, query)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)

@@ -153,6 +153,7 @@ final class LibraryStore: ObservableObject {
         sessions = list.values.sorted { $0.when > $1.when }
         unreadable = locked
         migrateFolders()
+        mergeDuplicateFolders()
         if waiting {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.load() }
         }
@@ -315,7 +316,8 @@ final class LibraryStore: ObservableObject {
 
     @discardableResult
     func addSubject(name: String, semester: String? = nil) -> Subject {
-        let used = Set(subjects.map(\.colorHex))
+        if let same = roots.first(where: { SubjectDetector.key($0.name) == SubjectDetector.key(name) }) { return same }
+        let used = Set(roots.map(\.colorHex))
         let color = Subject.palette.first { !used.contains($0) } ?? Subject.palette[subjects.count % Subject.palette.count]
         var s = Subject(name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: color)
         if let semester { s.semester = semester } else if let last = subjects.last { s.semester = last.semester }
@@ -329,13 +331,128 @@ final class LibraryStore: ObservableObject {
         saveSubjects()
     }
 
+    /// Supprime un dossier et ses sous-dossiers. Leurs cours remontent dans le dossier parent
+    /// (ou passent dans « À ranger » si c'était une matière).
     func deleteSubject(_ s: Subject) {
-        subjects.removeAll { $0.id == s.id }
+        let gone = Set([s.id] + descendants(of: s.id).map(\.id))
+        subjects.removeAll { gone.contains($0.id) }
         saveSubjects()
-        for var x in sessions where x.subjectID == s.id {
-            x.subjectID = nil
-            x.needsFiling = true
+        for var x in sessions where x.subjectID.map(gone.contains) == true {
+            x.subjectID = s.parentID
+            x.needsFiling = s.parentID == nil
             save(x)
+        }
+    }
+
+    // MARK: - Arborescence
+
+    var roots: [Subject] {
+        subjects.filter { $0.parentID == nil || subject($0.parentID) == nil }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func children(of id: UUID) -> [Subject] {
+        subjects.filter { $0.parentID == id }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func descendants(of id: UUID) -> [Subject] {
+        var out: [Subject] = []
+        var stack = children(of: id)
+        while let c = stack.popLast() {
+            out.append(c)
+            stack += children(of: c.id)
+        }
+        return out
+    }
+
+    /// Matière (dossier racine) qui contient ce dossier.
+    func root(of id: UUID?) -> Subject? {
+        guard var cur = subject(id) else { return nil }
+        var guardCount = 0
+        while let p = cur.parentID, let parent = subject(p), guardCount < 50 {
+            cur = parent
+            guardCount += 1
+        }
+        return cur
+    }
+
+    /// Chemin affiché : « Contrats spéciaux › TD ».
+    func path(of id: UUID?) -> String? {
+        guard var cur = subject(id) else { return nil }
+        var names = [cur.name]
+        var guardCount = 0
+        while let p = cur.parentID, let parent = subject(p), guardCount < 50 {
+            names.insert(parent.name, at: 0)
+            cur = parent
+            guardCount += 1
+        }
+        return names.joined(separator: " › ")
+    }
+
+    /// Profondeur (0 = matière).
+    func depth(of id: UUID) -> Int {
+        var d = 0
+        var cur = subject(id)
+        while let p = cur?.parentID, d < 50 {
+            cur = subject(p)
+            d += 1
+        }
+        return d
+    }
+
+    /// Couleur d'un dossier : celle de sa matière.
+    func color(of id: UUID?) -> String? { root(of: id)?.colorHex }
+
+    /// Dossier où ranger un cours de ce type dans cette matière : le sous-dossier du type s'il existe.
+    func defaultFolder(root: UUID, kind: String?) -> UUID {
+        guard let kind else { return root }
+        return children(of: root).first { Kinds.matches(folder: $0.name, kind: kind) }?.id ?? root
+    }
+
+    @discardableResult
+    func addFolder(name: String, parent: UUID) -> Subject {
+        let p = subject(parent)
+        var s = Subject(name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: color(of: parent) ?? p?.colorHex ?? "#3b82f6",
+                        icon: "folder", semester: root(of: parent)?.semester ?? "S1")
+        s.parentID = parent
+        subjects.append(s)
+        saveSubjects()
+        return s
+    }
+
+    /// Range un dossier dans un autre (ou en matière si `parent` est nil), sans créer de boucle.
+    func moveFolder(_ id: UUID, to parent: UUID?) {
+        guard id != parent, var s = subject(id) else { return }
+        if let parent, descendants(of: id).contains(where: { $0.id == parent }) { return }
+        s.parentID = parent
+        if let parent, let c = color(of: parent) { s.colorHex = c }
+        saveSubject(s)
+    }
+
+    /// Deux matières de même nom (ou deux sous-dossiers de même nom au même endroit) : on n'en garde qu'une.
+    private func mergeDuplicateFolders() {
+        var changed = false
+        var kept: [String: UUID] = [:]
+        for s in subjects.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
+            let k = "\(s.parentID?.uuidString ?? "-")|\(SubjectDetector.key(s.name))"
+            if let keep = kept[k], keep != s.id {
+                for c in subjects.indices where subjects[c].parentID == s.id { subjects[c].parentID = keep }
+                if let i = subjects.firstIndex(where: { $0.id == keep }) {
+                    for kw in s.keywords where !subjects[i].keywords.contains(kw) { subjects[i].keywords.append(kw) }
+                }
+                for var x in sessions where x.subjectID == s.id {
+                    x.subjectID = keep
+                    save(x)
+                }
+                subjects.removeAll { $0.id == s.id }
+                changed = true
+            } else {
+                kept[k] = s.id
+            }
+        }
+        if changed {
+            saveSubjects()
+            mergeDuplicateFolders()
         }
     }
 
@@ -352,7 +469,7 @@ final class LibraryStore: ObservableObject {
     func subjectMatching(_ text: String) -> Subject? {
         let t = Words.norm(text)
         var best: (Subject, Int)?
-        for s in subjects {
+        for s in roots {
             for term in s.matchTerms where Words.containsWord(t, term) {
                 if term.count > (best?.1 ?? 0) { best = (s, term.count) }
             }

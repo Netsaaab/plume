@@ -41,6 +41,7 @@ struct SettingsView: View {
                     }
                     VStack(spacing: 14) {
                         subjects
+                        KindsCard()
                         calendars
                         storage
                     }
@@ -153,7 +154,7 @@ struct SettingsView: View {
         Card {
             Text("Matières").font(.system(size: 15, weight: .semibold))
             FlowLayout(spacing: 6) {
-                ForEach(library.subjects) { s in
+                ForEach(library.roots) { s in
                     Button { state.editingSubject = s } label: {
                         HStack(spacing: 7) {
                             SubjectDot(color: s.color, size: 10, square: true)
@@ -434,3 +435,49 @@ struct CodeSheet: View {
     }
 }
 
+
+
+/// Types de séances (CM, TD, TP, Conférence…) : ajout et suppression.
+struct KindsCard: View {
+    @State private var kinds = Kinds.all
+    @State private var newKind = ""
+    var body: some View {
+        Card {
+            Text("Types de séances").font(.system(size: 15, weight: .semibold))
+            FlowLayout(spacing: 6) {
+                ForEach(kinds, id: \.self) { k in
+                    HStack(spacing: 5) {
+                        Text(k)
+                        if kinds.count > 1 {
+                            Button { kinds.removeAll { $0 == k }; Kinds.set(kinds) } label: {
+                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                            }
+                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.system(size: 12.5))
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(Color.soft, in: Capsule())
+                }
+                TextField("+ type", text: $newKind)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .frame(width: 110)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(Color.primary.opacity(0.3)))
+                    .onSubmit {
+                        let k = newKind.trimmingCharacters(in: .whitespaces)
+                        guard !k.isEmpty else { return }
+                        Kinds.add(k)
+                        kinds = Kinds.all
+                        newKind = ""
+                    }
+            }
+            Text("Par ex. TP, Conférence, Séminaire, Colle. Les dossiers d'une matière qui portent le nom d'un type reçoivent automatiquement ses cours.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { kinds = Kinds.all }
+    }
+}

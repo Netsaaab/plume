@@ -18,17 +18,20 @@ enum Pref {
     static let homeSource = "homeSource"
     static let semester = "semesterFilter"
     static let sort = "coursesSort"
+    static let kinds = "kinds"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             theme: "system", textSize: 1, locale: "fr-FR", browserSpeed: 0.0, naming: "propose",
             useCalendar: true, record: true, mute: true, lock: false, macCalendars: false,
             storage: "local", encrypt: true, homeSource: "file", semester: "Tout", sort: "recent",
+            kinds: ["CM", "TD"],
         ])
     }
 }
 
-/// Une matière : nom, couleur, icône, semestre, mots-clés pour la reconnaître.
+/// Un dossier de rangement. Sans parent, c'est une matière (nom, couleur, icône, semestre, mots-clés) ;
+/// avec un parent, c'est un sous-dossier (CM, TD, Fiches…) qui peut lui-même en contenir d'autres.
 struct Subject: Codable, Identifiable, Hashable {
     enum Layout: String, Codable, CaseIterable, Identifiable {
         case list, cards, bySession
@@ -49,6 +52,9 @@ struct Subject: Codable, Identifiable, Hashable {
     var semester = "S1"
     var keywords: [String] = []
     var layout: Layout = .list
+    var parentID: UUID?
+
+    var isRoot: Bool { parentID == nil }
 
     init(name: String, colorHex: String, icon: String = "book.closed", semester: String = "S1") {
         self.name = name
@@ -57,7 +63,7 @@ struct Subject: Codable, Identifiable, Hashable {
         self.semester = semester
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, colorHex, icon, semester, keywords, layout }
+    enum CodingKeys: String, CodingKey { case id, name, colorHex, icon, semester, keywords, layout, parentID }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -68,6 +74,7 @@ struct Subject: Codable, Identifiable, Hashable {
         semester = try c.decodeIfPresent(String.self, forKey: .semester) ?? "S1"
         keywords = try c.decodeIfPresent([String].self, forKey: .keywords) ?? []
         layout = try c.decodeIfPresent(Layout.self, forKey: .layout) ?? .list
+        parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
     }
 
     /// Mots qui désignent cette matière (nom + mots-clés), normalisés.
@@ -298,5 +305,58 @@ enum Fmt {
     static func srtTime(_ s: Double) -> String {
         let ms = Int((s * 1000).rounded())
         return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60, ms % 1000)
+    }
+}
+
+
+/// Types de séances (CM, TD, TP, Conférence…), modifiables dans les réglages.
+enum Kinds {
+    static var all: [String] {
+        let list = UserDefaults.standard.stringArray(forKey: Pref.kinds) ?? ["CM", "TD"]
+        return list.isEmpty ? ["CM"] : list
+    }
+
+    static func set(_ list: [String]) {
+        var seen = Set<String>()
+        let clean = list.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && seen.insert(Words.norm($0)).inserted }
+        UserDefaults.standard.set(clean, forKey: Pref.kinds)
+    }
+
+    static func add(_ k: String) {
+        guard !all.contains(where: { Words.norm($0) == Words.norm(k) }) else { return }
+        set(all + [k])
+    }
+
+    /// Autres façons d'écrire chaque type (normalisées).
+    static let synonyms: [String: [String]] = [
+        "CM": ["cm", "cours magistral", "cours magistraux", "amphi", "amphitheatre"],
+        "TD": ["td", "tds", "travaux diriges", "travail dirige"],
+        "TP": ["tp", "tps", "travaux pratiques"],
+        "Conférence": ["conference", "conferences", "conference de methode"],
+        "Séminaire": ["seminaire"],
+        "Colle": ["colle", "kholle", "khôlle"],
+        "Exposé": ["expose", "exposes"],
+        "Partiel": ["partiel", "examen", "exam", "controle continu"],
+    ]
+
+    static func terms(_ kind: String) -> [String] {
+        let n = Words.norm(kind)
+        var t = [n]
+        for (k, syn) in synonyms where Words.norm(k) == n { t += syn.map { Words.norm($0) } }
+        return t
+    }
+
+    /// Type d'une séance d'après un intitulé (créneau, nom de fichier…).
+    static func detect(_ text: String) -> String? {
+        let t = Words.norm(text)
+        // les types de l'utilisateur d'abord, puis les types connus
+        for k in all where terms(k).contains(where: { Words.containsWord(t, $0) }) { return k }
+        for (k, syn) in synonyms where syn.contains(where: { Words.containsWord(t, Words.norm($0)) }) { return k }
+        return nil
+    }
+
+    /// Un nom de dossier correspond à ce type (« TD », « Travaux dirigés »…).
+    static func matches(folder name: String, kind: String) -> Bool {
+        terms(kind).contains(Words.norm(name))
     }
 }

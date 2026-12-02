@@ -230,7 +230,7 @@ struct EventBlock: View {
     }
 
     var body: some View {
-        let subj = Analyzer.matchSubject(event.title, library.subjects)
+        let subj = Analyzer.matchSubject(event.title, library.roots)
         let color = subj?.color ?? Color.secondary
         let past = event.end < Date()
         let session = linked

@@ -217,3 +217,59 @@ struct SettingRow<Trailing: View>: View {
         .frame(minHeight: 32)
     }
 }
+
+// MARK: - Menus de dossiers
+
+/// Contenu d'un menu de rangement : les matières, et leurs sous-dossiers en sous-menus.
+struct FolderMenuItems: View {
+    var onPick: (UUID) -> Void
+    @EnvironmentObject var library: LibraryStore
+    var body: some View {
+        ForEach(library.roots) { r in
+            FolderMenuNode(folder: r, onPick: onPick)
+        }
+        if library.roots.isEmpty { Text("Aucune matière pour l'instant") }
+    }
+}
+
+struct FolderMenuNode: View {
+    let folder: Subject
+    var onPick: (UUID) -> Void
+    @EnvironmentObject var library: LibraryStore
+    var body: some View {
+        let kids = library.children(of: folder.id)
+        if kids.isEmpty {
+            Button(folder.name) { onPick(folder.id) }
+        } else {
+            Menu(folder.name) {
+                Button("Dans « \(folder.name) »") { onPick(folder.id) }
+                Divider()
+                ForEach(kids) { k in
+                    AnyView(FolderMenuNode(folder: k, onPick: onPick))
+                }
+            }
+        }
+    }
+}
+
+/// Choix d'un type de séance (CM, TD, TP…).
+struct KindPicker: View {
+    @Binding var kind: String
+    var body: some View {
+        let list = Kinds.all.contains(kind) || kind.isEmpty ? Kinds.all : Kinds.all + [kind]
+        if list.count <= 4 {
+            PillPicker(options: list.map { ($0, $0) }, selection: $kind)
+        } else {
+            Menu {
+                ForEach(list, id: \.self) { k in Button(k) { kind = k } }
+            } label: {
+                Text(kind.isEmpty ? "Type" : kind)
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+        }
+    }
+}
