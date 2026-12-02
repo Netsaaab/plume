@@ -75,8 +75,9 @@ struct Subject: Codable, Identifiable, Hashable {
         ([name] + keywords).map { Words.norm($0) }.filter { $0.count >= 2 }
     }
 
-    static let palette = ["#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#ef4444", "#f97316",
-                          "#eab308", "#22c55e", "#14b8a6", "#06b6d4", "#78716c"]
+    /// Dans l'ordre d'attribution aux nouvelles matières : des teintes bien distinctes d'abord.
+    static let palette = ["#3b82f6", "#f97316", "#22c55e", "#a855f7", "#ec4899", "#14b8a6",
+                          "#eab308", "#ef4444", "#6366f1", "#06b6d4", "#78716c"]
     static let icons = ["building.columns", "book.closed", "globe.europe.africa", "building.2",
                         "eurosign.circle", "pencil.and.outline", "text.bubble", "star"]
     static let semesters = ["S1", "S2", "S3", "S4", "S5", "S6", "Année"]
