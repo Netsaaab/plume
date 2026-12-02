@@ -60,7 +60,17 @@ enum SelfTest {
                     let t1 = Date()
                     try await t.transcribeFile(tmp, localeID: locale, startAt: 0) { _ in }
                     let el = Date().timeIntervalSince(t1)
-                    print(String(format: "Transcription : %.0f s d'audio en %.1f s (×%.0f)", dur, el, dur / max(el, 0.01)))
+                    print(String(format: "Transcription (1 moteur) : %.0f s d'audio en %.1f s (×%.0f)", dur, el, dur / max(el, 0.01)))
+                    for parts in [2, 4] {
+                        let par = Box()
+                        let t2 = Date()
+                        try await Transcriber.transcribeFileParallel(tmp, localeID: locale, startAt: 0, parts: parts,
+                                                                     onPiece: { p in if p.isFinal { par.add(p.text) } },
+                                                                     progress: { _ in }, engine: { _ in })
+                        let el2 = Date().timeIntervalSince(t2)
+                        let words = par.texts.joined(separator: " ").split(separator: " ").count
+                        print(String(format: "Transcription (%d moteurs) : %.0f s d'audio en %.1f s (×%.0f), %d mots", parts, dur, el2, dur / max(el2, 0.01), words))
+                    }
                 } else {
                 try await AudioExtractor.extract(from: url, to: tmp)
                 if !stream {

@@ -211,22 +211,26 @@ final class SessionController: ObservableObject {
         anchors = [(0, 0, Date())]
         phase = .running
         progress = 0
-        let t = Transcriber()
-        t.onPiece = { [weak self] p in Task { @MainActor in self?.piece(p) } }
-        transcriber = t
         detail = "Transcription"
         let tStart = Date()
-        try await t.transcribeFile(dest, localeID: localeID, startAt: startAt) { [weak self] f in
-            Task { @MainActor in
-                guard let self else { return }
-                self.progress = f
-                let el = Date().timeIntervalSince(tStart)
-                if f > 0.02 {
-                    let left = el / f - el
-                    self.detail = "Transcription (moteur \(t.engineName)) · fin dans " + (left < 90 ? "moins de 2 min" : "~\(Int(left / 60)) min")
+        final class Name: @unchecked Sendable { var value = "" }
+        let engine = Name()
+        let parts = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        try await Transcriber.transcribeFileParallel(
+            dest, localeID: localeID, startAt: startAt, parts: parts,
+            onPiece: { [weak self] p in Task { @MainActor in self?.piece(p) } },
+            progress: { [weak self] f in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.progress = f
+                    let el = Date().timeIntervalSince(tStart)
+                    if f > 0.02 {
+                        let left = el / f - el
+                        self.detail = "Transcription\(engine.value.isEmpty ? "" : " (moteur \(engine.value))") · fin dans " + (left < 90 ? "moins de 2 min" : "~\(Int(left / 60)) min")
+                    }
                 }
-            }
-        }
+            },
+            engine: { engine.value = $0 })
         let total = Date().timeIntervalSince(started)
         let covered = max(0, duration - startAt)
         let ratio = total > 0 ? covered / total : 0
@@ -408,7 +412,12 @@ final class SessionController: ObservableObject {
         case .browser: seg.mediaTime = mediaTime(atRecording: p.start)
         case .app, .mic: seg.clock = clock(atRecording: p.start)
         }
-        s.segments.append(seg)
+        if let last = s.segments.last, last.start > seg.start {
+            let i = s.segments.firstIndex { $0.start > seg.start } ?? s.segments.count
+            s.segments.insert(seg, at: i)
+        } else {
+            s.segments.append(seg)
+        }
         s.duration = max(s.duration, p.end)
         session = s
         library.save(s, soon: true)

@@ -214,4 +214,144 @@ final class Transcriber: @unchecked Sendable {
         await resultsTask?.value
         progress(1)
     }
+
+    // MARK: Fichier en parallèle : plusieurs moteurs sur des morceaux coupés dans les silences
+
+    /// Transcrit une portion [from, to] d'un fichier ; les horodatages restent ceux du fichier.
+    func transcribeSlice(_ url: URL, from: Double, to: Double, localeID: String,
+                         progress: @escaping @Sendable (Double) -> Void) async throws {
+        let module = try await makeModule(localeID: localeID, live: false, progress: { _ in })
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
+            throw TranscriptionError.noFormat
+        }
+        let analyzer = SpeechAnalyzer(modules: [module])
+        self.analyzer = analyzer
+        listen()
+        let slice = FileSlice(url: url, start: from, end: to, target: format, progress: progress)
+        if let last = try await analyzer.analyzeSequence(slice) {
+            try await analyzer.finalizeAndFinish(through: last)
+        } else {
+            await analyzer.cancelAndFinishNow()
+        }
+        await resultsTask?.value
+    }
+
+    /// Découpe le fichier en `parts` morceaux (coupés dans des silences) transcrits en même temps.
+    static func transcribeFileParallel(_ url: URL, localeID: String, startAt: Double, parts wanted: Int,
+                                       onPiece: @escaping @Sendable (TranscriptPiece) -> Void,
+                                       progress: @escaping @Sendable (Double) -> Void,
+                                       engine: @escaping @Sendable (String) -> Void) async throws {
+        let file: AVAudioFile
+        do { file = try AVAudioFile(forReading: url) } catch { throw TranscriptionError.unreadableFile(error.localizedDescription) }
+        let rate = file.processingFormat.sampleRate
+        let duration = Double(file.length) / rate
+        let start = min(max(0, startAt), max(0, duration - 1))
+        let length = duration - start
+        let parts = length < 360 ? 1 : min(wanted, max(1, Int(length / 180)))
+        var cuts = [start]
+        for k in 1..<max(parts, 1) {
+            cuts.append(quietPoint(file, near: start + length * Double(k) / Double(parts)))
+        }
+        cuts.append(duration)
+        final class Progress: @unchecked Sendable {
+            var done: [Double]
+            let lock = NSLock()
+            init(_ n: Int) { done = Array(repeating: 0, count: n) }
+            func set(_ i: Int, _ v: Double) -> Double { lock.lock(); defer { lock.unlock() }; done[i] = v; return done.reduce(0, +) }
+        }
+        let prog = Progress(parts)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for i in 0..<parts {
+                let a = cuts[i], b = cuts[i + 1]
+                let weight = (b - a) / max(length, 1)
+                group.addTask {
+                    let t = Transcriber()
+                    t.onPiece = onPiece
+                    try await t.transcribeSlice(url, from: a, to: b, localeID: localeID) { f in
+                        progress(min(1, prog.set(i, f * weight)))
+                    }
+                    if i == 0 { engine(t.engineName) }
+                }
+            }
+            try await group.waitForAll()
+        }
+        progress(1)
+    }
+
+    /// Moment le plus calme dans ±15 s autour de `t` (pour ne pas couper un mot).
+    private static func quietPoint(_ file: AVAudioFile, near t: Double) -> Double {
+        let rate = file.processingFormat.sampleRate
+        let from = max(0, t - 15)
+        let frames = AVAudioFrameCount(min(30 * rate, Double(file.length) - from * rate))
+        guard frames > 0, let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames) else { return t }
+        file.framePosition = AVAudioFramePosition(from * rate)
+        guard (try? file.read(into: buf, frameCount: frames)) != nil, let ch = buf.floatChannelData?[0] else { return t }
+        let win = Int(rate * 0.2)
+        var best = t, bestEnergy = Float.greatestFiniteMagnitude
+        var i = 0
+        while i + win <= Int(buf.frameLength) {
+            var e: Float = 0
+            var j = i
+            while j < i + win { e += ch[j] * ch[j]; j += 4 }
+            if e < bestEnergy { bestEnergy = e; best = from + Double(i + win / 2) / rate }
+            i += win / 2
+        }
+        return best
+    }
+}
+
+/// Lit une portion d'un fichier, convertie au format du moteur, au rythme où le moteur la consomme.
+struct FileSlice: AsyncSequence, @unchecked Sendable {
+    typealias Element = AnalyzerInput
+    let url: URL
+    let start: Double
+    let end: Double
+    let target: AVAudioFormat
+    let progress: @Sendable (Double) -> Void
+
+    struct Iterator: AsyncIteratorProtocol {
+        let file: AVAudioFile?
+        let endFrame: AVAudioFramePosition
+        let startFrame: AVAudioFramePosition
+        let converter: AVAudioConverter?
+        let target: AVAudioFormat
+        let startTime: Double
+        let progress: @Sendable (Double) -> Void
+        var first = true
+
+        mutating func next() async throws -> AnalyzerInput? {
+            guard let file, let converter, file.framePosition < endFrame else { return nil }
+            let src = file.processingFormat
+            let n = AVAudioFrameCount(min(AVAudioFramePosition(src.sampleRate * 4), endFrame - file.framePosition))
+            guard let buf = AVAudioPCMBuffer(pcmFormat: src, frameCapacity: n) else { return nil }
+            try file.read(into: buf, frameCount: n)
+            guard buf.frameLength > 0 else { return nil }
+            let cap = AVAudioFrameCount(Double(buf.frameLength) * target.sampleRate / src.sampleRate + 1024)
+            guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: cap) else { return nil }
+            var fed = false
+            var error: NSError?
+            _ = converter.convert(to: out, error: &error) { _, s in
+                if fed { s.pointee = .noDataNow; return nil }
+                fed = true
+                s.pointee = .haveData
+                return buf
+            }
+            progress(Double(file.framePosition - startFrame) / Double(max(1, endFrame - startFrame)))
+            defer { first = false }
+            return first
+                ? AnalyzerInput(buffer: out, bufferStartTime: CMTime(seconds: startTime, preferredTimescale: 1000))
+                : AnalyzerInput(buffer: out)
+        }
+    }
+
+    func makeAsyncIterator() -> Iterator {
+        let file = try? AVAudioFile(forReading: url)
+        let rate = file?.processingFormat.sampleRate ?? 16000
+        let s = AVAudioFramePosition(start * rate)
+        let e = min(AVAudioFramePosition(end * rate), file?.length ?? 0)
+        file?.framePosition = s
+        let conv = file.flatMap { AVAudioConverter(from: $0.processingFormat, to: target) }
+        return Iterator(file: file, endFrame: e, startFrame: s, converter: conv, target: target,
+                        startTime: start, progress: progress)
+    }
 }
