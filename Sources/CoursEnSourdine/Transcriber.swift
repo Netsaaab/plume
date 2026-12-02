@@ -322,7 +322,7 @@ struct FileSlice: AsyncSequence, @unchecked Sendable {
         mutating func next() async throws -> AnalyzerInput? {
             guard let file, let converter, file.framePosition < endFrame else { return nil }
             let src = file.processingFormat
-            let n = AVAudioFrameCount(min(AVAudioFramePosition(src.sampleRate * 4), endFrame - file.framePosition))
+            let n = AVAudioFrameCount(Swift.min(AVAudioFramePosition(src.sampleRate * 4), endFrame - file.framePosition))
             guard let buf = AVAudioPCMBuffer(pcmFormat: src, frameCapacity: n) else { return nil }
             try file.read(into: buf, frameCount: n)
             guard buf.frameLength > 0 else { return nil }
@@ -336,7 +336,7 @@ struct FileSlice: AsyncSequence, @unchecked Sendable {
                 s.pointee = .haveData
                 return buf
             }
-            progress(Double(file.framePosition - startFrame) / Double(max(1, endFrame - startFrame)))
+            progress(Double(file.framePosition - startFrame) / Double(Swift.max(1, endFrame - startFrame)))
             defer { first = false }
             return first
                 ? AnalyzerInput(buffer: out, bufferStartTime: CMTime(seconds: startTime, preferredTimescale: 1000))
@@ -348,7 +348,7 @@ struct FileSlice: AsyncSequence, @unchecked Sendable {
         let file = try? AVAudioFile(forReading: url)
         let rate = file?.processingFormat.sampleRate ?? 16000
         let s = AVAudioFramePosition(start * rate)
-        let e = min(AVAudioFramePosition(end * rate), file?.length ?? 0)
+        let e = Swift.min(AVAudioFramePosition(end * rate), file?.length ?? 0)
         file?.framePosition = s
         let conv = file.flatMap { AVAudioConverter(from: $0.processingFormat, to: target) }
         return Iterator(file: file, endFrame: e, startFrame: s, converter: conv, target: target,
