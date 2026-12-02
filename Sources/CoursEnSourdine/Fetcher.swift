@@ -63,8 +63,9 @@ final class Fetcher: @unchecked Sendable {
         return h
     }
 
-    func data(_ url: URL) async throws -> Data {
+    func data(_ url: URL, range: (Int, Int)? = nil) async throws -> Data {
         var req = URLRequest(url: url)
+        if let r = range { req.setValue("bytes=\(r.1)-\(r.1 + r.0 - 1)", forHTTPHeaderField: "Range") }
         for (k, v) in headers(for: url) { req.setValue(v, forHTTPHeaderField: k) }
         var lastError: Error?
         for attempt in 0..<3 {
@@ -96,27 +97,58 @@ final class Fetcher: @unchecked Sendable {
         }
     }
 
-    // MARK: Fichier classique : AVFoundation lit le fichier distant et n'en garde que le son.
+    // MARK: Fichier classique : téléchargé en plusieurs morceaux en parallèle si le serveur le permet
 
     private func fetchFile(_ url: URL, to dest: URL, progress: @escaping @Sendable (Double, String) -> Void) async throws {
-        try? FileManager.default.removeItem(at: dest)
-        let h = headers(for: url)
-        var options: [String: Any] = ["AVURLAssetHTTPHeaderFieldsKey": h.filter { $0.key != "Cookie" }]
-        let jar = cookies.filter { c in url.host?.lowercased().hasSuffix(c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))) ?? false }
-        if !jar.isEmpty { options[AVURLAssetHTTPCookiesKey] = jar }
-        let asset = AVURLAsset(url: url, options: options)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        guard !tracks.isEmpty else { throw FetchError.unsupported("aucune piste son dans \(url.lastPathComponent)") }
-        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
-            throw FetchError.unsupported("format non pris en charge")
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("cours-file-\(UUID().uuidString).\(url.pathExtension.isEmpty ? "mp4" : url.pathExtension)")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        progress(0, "Téléchargement du son")
+        // Taille et prise en charge des morceaux (Range)
+        var probe = URLRequest(url: url)
+        for (k, v) in headers(for: url) { probe.setValue(v, forHTTPHeaderField: k) }
+        probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        var total = 0
+        if let (_, resp) = try? await session.data(for: probe), let h = resp as? HTTPURLResponse, h.statusCode == 206,
+           let cr = h.value(forHTTPHeaderField: "Content-Range"), let slash = cr.lastIndex(of: "/") {
+            total = Int(cr[cr.index(after: slash)...]) ?? 0
         }
-        let watcher = Task {
-            for await state in export.states(updateInterval: 0.5) {
-                if case .exporting(let p) = state { progress(p.fractionCompleted, "Téléchargement du son") }
+        FileManager.default.createFile(atPath: tmp.path, contents: nil)
+        if total > 8_000_000 {
+            let parts = 8
+            let chunk = (total + parts - 1) / parts
+            let handle = try FileHandle(forWritingTo: tmp)
+            let lock = NSLock()
+            let counter = Counter()
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for i in 0..<parts {
+                    let start = i * chunk
+                    let length = min(chunk, total - start)
+                    guard length > 0 else { continue }
+                    group.addTask {
+                        // morceaux de 4 Mo pour suivre la progression
+                        var o = start
+                        while o < start + length {
+                            let n = min(4_000_000, start + length - o)
+                            let d = try await self.data(url, range: (n, o))
+                            lock.lock()
+                            defer { lock.unlock() }
+                            try handle.seek(toOffset: UInt64(o))
+                            try handle.write(contentsOf: d)
+                            o += n
+                            let done = counter.add(n)
+                            progress(Double(done) / Double(total), "Téléchargement du son")
+                        }
+                    }
+                }
+                try await group.waitForAll()
             }
+            try handle.close()
+        } else {
+            let d = try await data(url)
+            try d.write(to: tmp)
         }
-        defer { watcher.cancel() }
-        try await export.export(to: dest, as: .m4a)
+        progress(1, "Extraction du son")
+        try await AudioExtractor.extract(from: tmp, to: dest)
     }
 
     // MARK: HLS
@@ -126,6 +158,15 @@ final class Fetcher: @unchecked Sendable {
         let key: URL?
         let iv: Data?
         let sequence: Int
+        var range: (Int, Int)? = nil // (longueur, début)
+    }
+
+    /// « longueur@début » (le début peut manquer : suite du segment précédent)
+    private func byteRange(_ s: String, after previousEnd: Int) -> (Int, Int)? {
+        let parts = s.split(separator: "@")
+        guard let n = Int(parts[0].trimmingCharacters(in: .whitespaces)) else { return nil }
+        let o = parts.count > 1 ? Int(parts[1].trimmingCharacters(in: .whitespaces)) ?? previousEnd : previousEnd
+        return (n, o)
     }
 
     private func resolve(_ s: String, _ base: URL) -> URL? { URL(string: s, relativeTo: base)?.absoluteURL }
@@ -197,6 +238,9 @@ final class Fetcher: @unchecked Sendable {
         }
         var segments: [Segment] = []
         var mapURL: URL?
+        var mapRange: (Int, Int)?
+        var pendingRange: (Int, Int)?
+        var lastEnd = 0
         var key: URL?
         var iv: Data?
         var sequence = 0
@@ -218,11 +262,21 @@ final class Fetcher: @unchecked Sendable {
                     throw FetchError.unsupported("vidéo protégée (\(a["METHOD"] ?? "?"))")
                 }
             } else if l.hasPrefix("#EXT-X-MAP:") {
-                mapURL = attributes(l)["URI"].flatMap { resolve($0, playlistURL) }
-            } else if l.hasPrefix("#EXT-X-BYTERANGE") {
-                throw FetchError.unsupported("format de flux non pris en charge (byterange)")
+                let a = attributes(l)
+                mapURL = a["URI"].flatMap { resolve($0, playlistURL) }
+                mapRange = a["BYTERANGE"].flatMap { byteRange($0, after: 0) }
+            } else if l.hasPrefix("#EXT-X-BYTERANGE:") {
+                pendingRange = byteRange(String(l.dropFirst("#EXT-X-BYTERANGE:".count)), after: lastEnd)
             } else if !l.hasPrefix("#") {
-                if let u = resolve(l, playlistURL) { segments.append(Segment(url: u, key: key, iv: iv, sequence: sequence)) }
+                if let u = resolve(l, playlistURL) {
+                    var seg = Segment(url: u, key: key, iv: iv, sequence: sequence)
+                    if let r = pendingRange {
+                        seg.range = r
+                        lastEnd = r.1 + r.0
+                    }
+                    segments.append(seg)
+                }
+                pendingRange = nil
                 sequence += 1
             }
         }
@@ -245,7 +299,7 @@ final class Fetcher: @unchecked Sendable {
                 next += 1
                 let seg = list[i]
                 group.addTask {
-                    var d = try await self.data(seg.url)
+                    var d = try await self.data(seg.url, range: seg.range)
                     if let k = seg.key, let kd = keys[k] {
                         d = try Self.decrypt(d, key: kd, iv: seg.iv ?? Self.sequenceIV(seg.sequence))
                     }
@@ -268,7 +322,7 @@ final class Fetcher: @unchecked Sendable {
             joined = tmp.appendingPathComponent("joined.mp4")
             FileManager.default.createFile(atPath: joined.path, contents: nil)
             let out = try FileHandle(forWritingTo: joined)
-            if let m = mapURL { try out.write(contentsOf: try await data(m)) }
+            if let m = mapURL { try out.write(contentsOf: try await data(m, range: mapRange)) }
             for i in 0..<total { try out.write(contentsOf: try Data(contentsOf: tmp.appendingPathComponent(String(format: "%06d", i)), options: .mappedIfSafe)) }
             try out.close()
         } else if first.first == 0x47 {
@@ -294,7 +348,8 @@ final class Fetcher: @unchecked Sendable {
     final class Counter: @unchecked Sendable {
         private var n = 0
         private let lock = NSLock()
-        func increment() -> Int { lock.lock(); defer { lock.unlock() }; n += 1; return n }
+        func increment() -> Int { add(1) }
+        func add(_ k: Int) -> Int { lock.lock(); defer { lock.unlock() }; n += k; return n }
     }
 
     static func looksLikeMP4(_ d: Data) -> Bool {

@@ -71,7 +71,7 @@ final class BrowserModel: NSObject, ObservableObject, WKScriptMessageHandler, WK
     /// Meilleure source téléchargeable : flux HLS, sinon fichier audio/vidéo.
     var bestSource: MediaSource? {
         let urls = sources.compactMap { URL(string: $0) }.filter { $0.scheme == "https" || $0.scheme == "http" }
-        let hls = urls.filter { $0.pathExtension.lowercased() == "m3u8" }
+        let hls = urls.filter { $0.path.lowercased().hasSuffix(".m3u8") }
         let keywords = ["master", "index", "playlist", "manifest"]
         if let master = hls.last(where: { u in keywords.contains { u.lastPathComponent.lowercased().contains($0) } }) ?? hls.first {
             return .hls(master)

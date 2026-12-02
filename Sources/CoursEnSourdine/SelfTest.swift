@@ -40,7 +40,7 @@ enum SelfTest {
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-\(UUID().uuidString).m4a")
                 if fetch {
                     let f = Fetcher(cookies: [], userAgent: "Mozilla/5.0 (Macintosh)", referer: nil)
-                    let source: MediaSource = url.pathExtension.lowercased() == "m3u8" ? .hls(url) : .file(url)
+                    let source: MediaSource = url.path.lowercased().hasSuffix(".m3u8") ? .hls(url) : .file(url)
                     let t0 = Date()
                     final class Last: @unchecked Sendable { var p = -1 }
                     let last = Last()
