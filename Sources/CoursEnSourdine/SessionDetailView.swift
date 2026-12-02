@@ -205,7 +205,7 @@ struct SessionDetailView: View {
 
     private func sourceText(_ s: Session) -> String {
         switch s.source {
-        case .browser: return s.speed > 1 ? "navigateur ×\(String(format: "%g", s.speed))" : "navigateur"
+        case .browser: return s.speed == 0 ? "navigateur, téléchargé" : s.speed > 1 ? "navigateur ×\(String(format: "%g", s.speed))" : "navigateur"
         case .app: return s.sourceName.isEmpty ? "application" : s.sourceName
         case .mic: return "micro"
         case .file: return "fichier"

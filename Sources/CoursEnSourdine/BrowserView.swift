@@ -5,7 +5,7 @@ struct BrowserView: View {
     @EnvironmentObject var controller: SessionController
     @EnvironmentObject var state: AppState
 
-    @AppStorage("speed") private var speed = 4.0
+    @AppStorage("browserSpeed") private var speed = 0.0 // 0 = le plus rapide (téléchargement)
     @AppStorage("locale") private var localeID = "fr-FR"
     @State private var startMode = 0 // 0 début, 1 position actuelle, 2 moment précis
     @State private var startText = ""
@@ -54,7 +54,7 @@ struct BrowserView: View {
                     Circle().fill(controller.phase == .running ? Color.green : Color.orange).frame(width: 8, height: 8)
                     Text(statusText).lineLimit(1)
                     Spacer()
-                    if controller.phase == .running {
+                    if controller.phase == .running || isPreparing {
                         Button("Voir le texte") { state.route = .live }
                         Button("Arrêter") { controller.stop() }.keyboardShortcut(".", modifiers: .command)
                     }
@@ -75,12 +75,13 @@ struct BrowserView: View {
                 .font(.callout)
                 HStack(spacing: 12) {
                     Picker("Vitesse", selection: $speed) {
+                        Text("Le plus rapide (téléchargement)").tag(0.0)
                         Text("Direct (×1)").tag(1.0)
                         Text("×2").tag(2.0)
                         Text("×3").tag(3.0)
                         Text("×4").tag(4.0)
                     }
-                    .frame(width: 170)
+                    .frame(width: 270)
                     Picker("Départ", selection: $startMode) {
                         Text("Au début").tag(0)
                         Text("Position actuelle").tag(1)
@@ -92,13 +93,8 @@ struct BrowserView: View {
                     }
                     FolderField(folder: $folder).frame(maxWidth: 240)
                     Spacer()
-                    Button {
-                        let opts = CaptureOptions(title: title.isEmpty ? browser.pageTitle : title, folder: folder,
-                                                  localeID: localeID, record: true, mute: true)
-                        let at: Double? = startMode == 0 ? 0 : startMode == 2 ? (TimeParse.seconds(startText) ?? 0) : nil
-                        controller.startBrowser(browser, speed: speed, startAt: at, options: opts)
-                    } label: {
-                        Label(speed > 1 ? "Transcrire en accéléré" : "Transcrire", systemImage: "waveform")
+                    Button(action: start) {
+                        Label(speed == 0 ? "Transcrire au plus vite" : speed > 1 ? "Transcrire en accéléré" : "Transcrire", systemImage: "waveform")
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(controller.isActive)
@@ -110,12 +106,41 @@ struct BrowserView: View {
         }
     }
 
+    private var isPreparing: Bool { if case .preparing = controller.phase { return true } else { return false } }
+
+    private func start() {
+        let opts = CaptureOptions(title: title.isEmpty ? browser.pageTitle : title, folder: folder,
+                                  localeID: localeID, record: true, mute: true)
+        let at: Double? = startMode == 0 ? 0 : startMode == 2 ? (TimeParse.seconds(startText) ?? 0) : nil
+        guard speed == 0 else {
+            controller.startBrowser(browser, speed: speed, startAt: at, options: opts)
+            return
+        }
+        // Le plus rapide : on télécharge le son de la vidéo, sinon lecture accélérée ×4
+        let playback = { (why: String) in
+            controller.startBrowser(browser, speed: 4, startAt: at, options: opts)
+            controller.warning = why
+        }
+        guard let source = browser.bestSource else {
+            playback("Cette vidéo ne peut pas être téléchargée (aucune source trouvée) : lecture accélérée ×4 à la place.")
+            return
+        }
+        let startAt = at ?? browser.media.pos
+        Task {
+            let fetcher = await browser.makeFetcher()
+            controller.startFetch(source, fetcher: fetcher, startAt: startAt, options: opts) { why in
+                playback("Téléchargement impossible (\(why)) : lecture accélérée ×4 à la place.")
+            }
+        }
+    }
+
     private var mediaText: String {
         let m = browser.media
         guard m.count > 0, Date().timeIntervalSince(m.at) < 5 else {
             return "Aucune vidéo détectée pour l'instant : ouvre le cours et lance la lecture."
         }
-        return m.dur > 0 ? "Vidéo détectée : \(Fmt.time(m.pos)) / \(Fmt.time(m.dur))" : "Vidéo détectée (direct)"
+        let dl = browser.bestSource.map { " · téléchargeable (\($0.label))" } ?? ""
+        return (m.dur > 0 ? "Vidéo détectée : \(Fmt.time(m.pos)) / \(Fmt.time(m.dur))" : "Vidéo détectée (direct)") + dl
     }
 
     private var statusText: String {

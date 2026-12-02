@@ -13,11 +13,14 @@ enum SelfTest {
     static func run() {
         let args = CommandLine.arguments
         let stream = args.contains("--selftest-stream")
+        let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
+        let fetchOnly = args.contains("--selftest-fetch-only")
         guard let i = args.firstIndex(where: { $0.hasPrefix("--selftest") }), i + 1 < args.count else {
             print("usage: --selftest <fichier> [langue] | --selftest-stream <fichier> [langue] [vitesse]")
             exit(2)
         }
-        let url = URL(fileURLWithPath: args[i + 1])
+        let arg = args[i + 1]
+        let url = arg.hasPrefix("http") ? URL(string: arg)! : URL(fileURLWithPath: arg)
         let locale = i + 2 < args.count ? args[i + 2] : "fr-FR"
         let speed = i + 3 < args.count ? Double(args[i + 3]) ?? 1 : 1
         let box = Box()
@@ -35,6 +38,30 @@ enum SelfTest {
                     print(String(format: "[%6.1f – %6.1f] ", p.start, p.end) + p.text)
                 }
                 let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-\(UUID().uuidString).m4a")
+                if fetch {
+                    let f = Fetcher(cookies: [], userAgent: "Mozilla/5.0 (Macintosh)", referer: nil)
+                    let source: MediaSource = url.pathExtension.lowercased() == "m3u8" ? .hls(url) : .file(url)
+                    let t0 = Date()
+                    final class Last: @unchecked Sendable { var p = -1 }
+                    let last = Last()
+                    try await f.fetchAudio(source, to: tmp) { p, label in
+                        let pc = Int(p * 10)
+                        if pc != last.p { last.p = pc; print("  \(label) \(pc * 10) %") }
+                    }
+                    let dur = try await AVURLAsset(url: tmp).load(.duration).seconds
+                    let size = (try? FileManager.default.attributesOfItem(atPath: tmp.path)[.size] as? Int) ?? 0
+                    print(String(format: "Téléchargé : %.0f s d'audio (%.1f Mo) en %.1f s", dur, Double(size) / 1e6, Date().timeIntervalSince(t0)))
+                    if fetchOnly {
+                        print(dur > 5 ? "SELFTEST OK" : "ÉCHEC : audio trop court")
+                        box.code = dur > 5 ? 0 : 1
+                        sem.signal()
+                        return
+                    }
+                    let t1 = Date()
+                    try await t.transcribeFile(tmp, localeID: locale, startAt: 0) { _ in }
+                    let el = Date().timeIntervalSince(t1)
+                    print(String(format: "Transcription : %.0f s d'audio en %.1f s (×%.0f)", dur, el, dur / max(el, 0.01)))
+                } else {
                 try await AudioExtractor.extract(from: url, to: tmp)
                 if !stream {
                     try await t.transcribeFile(tmp, localeID: locale, startAt: 0) { _ in }
@@ -58,6 +85,7 @@ enum SelfTest {
                         if let out = n.convert(s, speed: speed) { t.feed(out) }
                     }
                     await t.finish()
+                }
                 }
                 print("Moteur utilisé :", t.engineName)
                 print(String(format: "Durée du test : %.1f s ; %d passages", Date().timeIntervalSince(start), box.texts.count))

@@ -144,49 +144,109 @@ final class SessionController: ObservableObject {
                         locale: options.localeID, status: .running)
         session = s
         library.save(s)
-        phase = .preparing("Lecture du fichier…")
+        phase = .preparing("Extraction du son…")
         progress = 0
-        let t = Transcriber()
-        t.onPiece = { [weak self] p in Task { @MainActor in self?.piece(p) } }
-        transcriber = t
-        let lib = library
+        let dest = library.audioURL(s.id.uuidString + ".m4a")
         task = Task {
             do {
-                // L'audio est gardé dans la bibliothèque (extrait en .m4a si c'est une vidéo)
-                let audioName = s.id.uuidString + ".m4a"
-                let dest = lib.audioURL(audioName)
-                phase = .preparing("Extraction du son…")
                 try await AudioExtractor.extract(from: url, to: dest)
-                session?.audioFile = audioName
-                let asset = AVURLAsset(url: dest)
-                let duration = (try? await asset.load(.duration).seconds) ?? 0
-                session?.duration = duration
-                anchors = [(0, 0, Date())]
-                phase = .running
-                detail = "Transcription du fichier (bien plus rapide que le temps réel)"
-                let started = Date()
-                try await t.transcribeFile(dest, localeID: options.localeID, startAt: startAt) { [weak self] f in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.progress = f
-                        let el = Date().timeIntervalSince(started)
-                        if f > 0.02 {
-                            let left = el / f - el
-                            self.detail = "Transcription du fichier · fin dans " + (left < 90 ? "moins de 2 min" : "~\(Int(left / 60)) min")
-                        }
-                    }
-                }
-                finishSession(reason: "")
+                try await transcribeLocal(dest, startAt: startAt, localeID: options.localeID, started: Date())
             } catch {
                 fail(error)
             }
         }
     }
 
+    /// Cours en différé du navigateur intégré : on télécharge le son au lieu de lire la vidéo.
+    /// Si c'est impossible (vidéo protégée…), `fallback` relance en lecture accélérée.
+    func startFetch(_ source: MediaSource, fetcher: Fetcher, startAt: Double, options: CaptureOptions,
+                    fallback: @escaping (String) -> Void) {
+        guard !isActive else { return }
+        reset()
+        let s = Session(title: options.title.isEmpty ? "Cours" : options.title, folder: options.folder,
+                        source: .browser, sourceName: "téléchargement (\(source.label))", speed: 0,
+                        locale: options.localeID, status: .running)
+        session = s
+        library.save(s)
+        phase = .preparing("Recherche du son de la vidéo…")
+        progress = 0
+        let dest = library.audioURL(s.id.uuidString + ".m4a")
+        let started = Date()
+        task = Task {
+            do {
+                try await fetcher.fetchAudio(source, to: dest) { [weak self] f, label in
+                    Task { @MainActor in
+                        guard let self, case .preparing = self.phase else { return }
+                        self.phase = .preparing("\(label) : \(Int(f * 100)) %")
+                        self.progress = f
+                    }
+                }
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    fail(error)
+                    return
+                }
+                library.delete(s)
+                session = nil
+                phase = .idle
+                progress = nil
+                fallback(error.localizedDescription)
+                return
+            }
+            do {
+                try await transcribeLocal(dest, startAt: startAt, localeID: options.localeID, started: started)
+            } catch {
+                fail(error)
+            }
+        }
+    }
+
+    /// Transcrit un fichier .m4a déjà rangé dans la bibliothèque (bien plus vite que le temps réel).
+    private func transcribeLocal(_ dest: URL, startAt: Double, localeID: String, started: Date) async throws {
+        guard let s = session else { return }
+        session?.audioFile = dest.lastPathComponent
+        let duration = (try? await AVURLAsset(url: dest).load(.duration).seconds) ?? 0
+        session?.duration = duration
+        library.save(session ?? s)
+        anchors = [(0, 0, Date())]
+        phase = .running
+        progress = 0
+        let t = Transcriber()
+        t.onPiece = { [weak self] p in Task { @MainActor in self?.piece(p) } }
+        transcriber = t
+        detail = "Transcription"
+        let tStart = Date()
+        try await t.transcribeFile(dest, localeID: localeID, startAt: startAt) { [weak self] f in
+            Task { @MainActor in
+                guard let self else { return }
+                self.progress = f
+                let el = Date().timeIntervalSince(tStart)
+                if f > 0.02 {
+                    let left = el / f - el
+                    self.detail = "Transcription (moteur \(t.engineName)) · fin dans " + (left < 90 ? "moins de 2 min" : "~\(Int(left / 60)) min")
+                }
+            }
+        }
+        let total = Date().timeIntervalSince(started)
+        let covered = max(0, duration - startAt)
+        let ratio = total > 0 ? covered / total : 0
+        finishSession(reason: covered > 60
+            ? "\(Fmt.long(covered)) de cours en \(Fmt.long(total)) (×\(Int(ratio.rounded())))."
+            : "")
+    }
+
     // MARK: - Arrêter
 
     func stop(reason: String = "Arrêté.") {
         guard phase == .running || isPreparing else { return }
+        // Fichier ou téléchargement : on interrompt la tâche en cours
+        if tap == nil && mic == nil, let s = session, s.source == .file || s.speed == 0 {
+            phaseBeforeStop = reason
+            task?.cancel()
+            phase = .finishing
+            detail = "Arrêt…"
+            return
+        }
         phase = .finishing
         detail = "Transcription des derniers passages…"
         tap?.stop()
@@ -203,9 +263,12 @@ final class SessionController: ObservableObject {
         }
     }
 
+    private var phaseBeforeStop: String?
+
     private var isPreparing: Bool { if case .preparing = phase { return true } else { return false } }
 
     private func finishSession(reason: String) {
+        guard phase != .done else { return }
         audioQueue.sync {
             self.recorder?.close()
             self.recorder = nil
@@ -225,11 +288,16 @@ final class SessionController: ObservableObject {
     private func fail(_ error: Error) {
         tap?.stop()
         mic?.stop()
+        if error is CancellationError || Task.isCancelled || phaseBeforeStop != nil {
+            finishSession(reason: phaseBeforeStop ?? "Arrêté.")
+            return
+        }
         warning = error.localizedDescription
         finishSession(reason: "Interrompu.")
     }
 
     private func reset() {
+        phaseBeforeStop = nil
         session = nil
         volatileText = ""
         progress = nil

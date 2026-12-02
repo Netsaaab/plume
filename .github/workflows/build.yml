@@ -44,6 +44,35 @@ jobs:
         run: |
           "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
 
+      - name: Auto-test téléchargement (HLS en TS)
+        continue-on-error: true
+        run: |
+          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          "$APP" --selftest-fetch-only "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" 2>&1 | tail -6
+
+      - name: Auto-test téléchargement (HLS en fMP4, piste audio séparée)
+        continue-on-error: true
+        run: |
+          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          "$APP" --selftest-fetch-only "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8" 2>&1 | tail -6
+
+      - name: Auto-test fichier distant
+        continue-on-error: true
+        run: |
+          afconvert -f m4af -d aac build/test-fr.aiff build/distant.m4a
+          (cd build && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          "$APP" --selftest-fetch "http://localhost:8765/distant.m4a" "$TEST_LANG" 2>&1 | tail -6
+
+      - name: Auto-test complet (film de 12 min avec dialogues, HLS → texte)
+        continue-on-error: true
+        run: |
+          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -vE "^\[" | tail -8
+          echo "--- extrait du texte ---"
+          "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -E "^\[" | head -8 || true
+
       - name: Lancer l'app et faire une capture d'écran
         continue-on-error: true
         run: |

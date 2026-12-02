@@ -21,6 +21,9 @@ final class BrowserModel: NSObject, ObservableObject, WKScriptMessageHandler, WK
     @Published var canGoForward = false
     @Published var loading = false
     @Published var media = MediaState()
+    /// Adresses de médias vues par la page (lecteur, flux HLS, fichiers)
+    @Published var sources: [String] = []
+    private var sourcePage: String?
     var onEnded: (() -> Void)?
     var onMedia: ((MediaState) -> Void)?
 
@@ -65,9 +68,34 @@ final class BrowserModel: NSObject, ObservableObject, WKScriptMessageHandler, WK
         }
     }
 
+    /// Meilleure source téléchargeable : flux HLS, sinon fichier audio/vidéo.
+    var bestSource: MediaSource? {
+        let urls = sources.compactMap { URL(string: $0) }.filter { $0.scheme == "https" || $0.scheme == "http" }
+        let hls = urls.filter { $0.pathExtension.lowercased() == "m3u8" }
+        if let master = hls.last(where: { ["master", "index", "playlist", "manifest"].contains { k in $0.lastPathComponent.lowercased().contains(k) } }) ?? hls.first {
+            return .hls(master)
+        }
+        let files = urls.filter { ["mp4", "m4a", "mp3", "mov", "m4v", "aac", "wav"].contains($0.pathExtension.lowercased()) }
+        return files.last.map { .file($0) }
+    }
+
+    /// Prépare un téléchargeur qui réutilise la connexion du navigateur (cookies, identité).
+    func makeFetcher() async -> Fetcher {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        let ua = (try? await webView.evaluateJavaScript("navigator.userAgent") as? String) ?? "Mozilla/5.0 (Macintosh)"
+        return Fetcher(cookies: cookies, userAgent: ua, referer: sourcePage ?? webView.url?.absoluteString)
+    }
+
     // MARK: WKScriptMessageHandler
     func userContentController(_ ucc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let t = body["t"] as? String else { return }
+        if t == "sources", let list = body["list"] as? [String] {
+            var merged = sources
+            for u in list where !merged.contains(u) { merged.append(u) }
+            if merged != sources { sources = Array(merged.suffix(60)) }
+            if let p = body["page"] as? String, message.frameInfo.isMainFrame || sourcePage == nil { sourcePage = p }
+            return
+        }
         if t == "media" {
             let count = body["count"] as? Int ?? 0
             let dur = body["dur"] as? Double ?? 0
@@ -98,6 +126,8 @@ final class BrowserModel: NSObject, ObservableObject, WKScriptMessageHandler, WK
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         mediaFrame = nil
         media = MediaState()
+        sources = []
+        sourcePage = nil
         update()
     }
     private func update() {
@@ -136,6 +166,19 @@ final class BrowserModel: NSObject, ObservableObject, WKScriptMessageHandler, WK
         }
         return b;
       };
+      try { performance.setResourceTimingBufferSize(5000); } catch (e) {}
+      const sources = () => {
+        const s = new Set();
+        for (const m of all()) {
+          const u = m.currentSrc || m.src;
+          if (u && /^https?:/.test(u)) s.add(u);
+          for (const x of m.querySelectorAll ? m.querySelectorAll('source') : []) if (x.src && /^https?:/.test(x.src)) s.add(x.src);
+        }
+        try { for (const e of performance.getEntriesByType('resource')) if (/\.(m3u8|mp4|m4a|mp3|mov|m4v|aac)(\?|#|$)/i.test(new URL(e.name).pathname + '?')) s.add(e.name); } catch (e) {}
+        try { if (window.videojs && videojs.getPlayers) for (const p of Object.values(videojs.getPlayers())) { const u = p && p.currentSrc && p.currentSrc(); if (u && /^https?:/.test(u)) s.add(u); } } catch (e) {}
+        return [...s].slice(-30);
+      };
+      setInterval(() => { const list = sources(); if (list.length) post({ t: 'sources', list, page: location.href }); }, 3000);
       let speed = 0;
       setInterval(() => {
         const m = best();
