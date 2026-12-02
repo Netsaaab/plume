@@ -1,0 +1,49 @@
+name: Fabriquer l'application
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Fabriquer l'app
+        run: ./scripts/build-app.sh
+
+      - name: Préparer un enregistrement de test
+        run: |
+          say -v '?' | grep -iE 'fr_|fr-' | head -5 || true
+          if say -v Thomas "Bonjour à tous. Aujourd'hui, nous étudions les conventions réglementées dans les sociétés anonymes. Le conseil d'administration doit autoriser ces conventions." -o build/test-fr.aiff 2>/dev/null; then
+            echo "TEST_LANG=fr-FR" >> $GITHUB_ENV
+          else
+            say "Good morning everyone. Today we study regulated agreements in public limited companies." -o build/test-fr.aiff
+            echo "TEST_LANG=en-US" >> $GITHUB_ENV
+          fi
+          ls -la build/test-fr.aiff
+
+      - name: Auto-test (fichier)
+        continue-on-error: true
+        run: |
+          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest build/test-fr.aiff "$TEST_LANG" 2>&1 | tee build/selftest-file.txt
+
+      - name: Auto-test (flux accéléré ×4)
+        continue-on-error: true
+        run: |
+          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cours-en-sourdine
+          path: |
+            build/Cours-en-sourdine.zip
+            build/selftest-*.txt

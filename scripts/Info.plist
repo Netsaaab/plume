@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Cours en sourdine</string>
+  <key>CFBundleDisplayName</key><string>Cours en sourdine</string>
+  <key>CFBundleIdentifier</key><string>fr.coursensourdine.app</string>
+  <key>CFBundleExecutable</key><string>CoursEnSourdine</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>BUILD_NUMBER</string>
+  <key>CFBundleDevelopmentRegion</key><string>fr</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Cours en sourdine écoute le son de l'application de ton cours (Zoom, Teams, navigateur…) pour le retranscrire, sans le faire passer par tes haut-parleurs.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Cours en sourdine utilise le micro pour retranscrire un cours en présentiel.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>La reconnaissance vocale de macOS transforme le cours en texte, directement sur ton Mac.</string>
+</dict>
+</plist>
