@@ -302,14 +302,22 @@ enum Analyzer {
         func score(_ phrase: String, _ n: Int) -> Double {
             let content = coreTerms(phrase)
             guard !content.isEmpty else { return 0 }
-            let idf = content.map { corpus.idf($0) }.reduce(0, +) / Double(content.count)
-            let lengthBonus = content.count >= 3 ? 1.8 : content.count == 2 ? 1.6 : 1.0
-            return Double(n) * idf * lengthBonus
+            var sum: Double = 0
+            for c in content { sum += corpus.idf(c) }
+            let idf: Double = sum / Double(content.count)
+            let lengthBonus: Double = content.count >= 3 ? 1.8 : (content.count == 2 ? 1.6 : 1.0)
+            let total: Double = Double(n) * idf
+            return total * lengthBonus
         }
-        let ranked = counts
-            .filter { $0.value >= (coreTerms($0.key).count >= 2 ? 2 : 4) }
-            .map { ($0.key, score($0.key, $0.value)) }
-            .sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }
+        var ranked: [(String, Double)] = []
+        for (phrase, n) in counts {
+            let minimum = coreTerms(phrase).count >= 2 ? 2 : 4
+            if n >= minimum { ranked.append((phrase, score(phrase, n))) }
+        }
+        ranked.sort { a, b in
+            if a.1 == b.1 { return a.0 < b.0 }
+            return a.1 > b.1
+        }
         var out: [String] = []
         for (p, _) in ranked {
             let np = Words.norm(p)
