@@ -311,6 +311,8 @@ enum Analyzer {
         }
         var ranked: [(String, Double)] = []
         for (phrase, n) in counts {
+            // un groupe ne commence pas par « d' », « l' »… (morceau d'un groupe plus long)
+            if let first = phrase.split(separator: " ").first, first.contains("'"), first.count <= 3 || first.hasPrefix("d'") || first.hasPrefix("l'") { continue }
             let minimum = coreTerms(phrase).count >= 2 ? 2 : 4
             if n >= minimum { ranked.append((phrase, score(phrase, n))) }
         }
@@ -408,7 +410,8 @@ enum Analyzer {
     puis apres pendant vers contre selon dessus dessous dedans dehors partir \
     fais faisons pouvoir vouloir devoir falloir savoir mettre prendre donner venir passer regarder \
     madame monsieur messieurs mesdames bonjour merci revoir semaine slide slides diapo diapos page pages \
-    ligne lignes minute minutes heure heures mot mots phrase phrases
+    ligne lignes minute minutes heure heures mot mots phrase phrases \
+    doit doivent devait devrait peut pourra pourrait serait seraient avait avaient sont etait sera fera faisait dit disait
     """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init))
 
     // MARK: - IA d'Apple
