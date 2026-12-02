@@ -26,7 +26,6 @@ enum TranscriptionError: LocalizedError {
 /// Reconnaissance vocale intégrée à macOS 26 (SpeechAnalyzer + SpeechTranscriber), sur l'appareil.
 final class Transcriber: @unchecked Sendable {
     private var analyzer: SpeechAnalyzer?
-    private var module: SpeechTranscriber?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
     private var analyzerFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
@@ -36,20 +35,57 @@ final class Transcriber: @unchecked Sendable {
     var onPiece: (@Sendable (TranscriptPiece) -> Void)?
 
     static func supportedLocales() async -> [Locale] {
-        await SpeechTranscriber.supportedLocales.sorted { $0.identifier < $1.identifier }
+        var list = await SpeechTranscriber.supportedLocales
+        if list.isEmpty { list = await DictationTranscriber.supportedLocales }
+        return list.sorted { $0.identifier < $1.identifier }
     }
 
-    /// Prépare le module (et télécharge la langue si besoin, avec progression 0…1).
-    static func makeModule(localeID: String, volatile: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> SpeechTranscriber {
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeID)) else {
-            throw TranscriptionError.unsupportedLocale(localeID)
+    /// Moteur réellement utilisé (pour l'affichage) : « avancé » (SpeechTranscriber) ou « dictée ».
+    private(set) var engineName = ""
+
+    /// Prépare le module de reconnaissance (et télécharge la langue si besoin, avec progression 0…1).
+    /// SpeechTranscriber (le plus précis) si le Mac le permet, sinon DictationTranscriber.
+    private func makeModule(localeID: String, live: Bool, progress: @escaping @Sendable (Double) -> Void) async throws -> any SpeechModule {
+        let wanted = Locale(identifier: localeID)
+        var module: (any SpeechModule)?
+        if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) {
+            _ = try? await AssetInventory.reserve(locale: locale)
+            let t = SpeechTranscriber(locale: locale, transcriptionOptions: [],
+                                      reportingOptions: live ? [.volatileResults] : [],
+                                      attributeOptions: [.audioTimeRange])
+            module = t
+            engineName = "avancé"
+            results = AsyncThrowingStream { cont in
+                let task = Task {
+                    do {
+                        for try await r in t.results {
+                            cont.yield(TranscriptPiece(start: r.range.start.seconds, end: r.range.end.seconds,
+                                                       text: String(r.text.characters), isFinal: r.isFinal))
+                        }
+                        cont.finish()
+                    } catch { cont.finish(throwing: error) }
+                }
+                cont.onTermination = { _ in task.cancel() }
+            }
+        } else if let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) {
+            _ = try? await AssetInventory.reserve(locale: locale)
+            let d = DictationTranscriber(locale: locale, preset: live ? .progressiveLongDictation : .longDictation)
+            module = d
+            engineName = "dictée"
+            results = AsyncThrowingStream { cont in
+                let task = Task {
+                    do {
+                        for try await r in d.results {
+                            cont.yield(TranscriptPiece(start: r.range.start.seconds, end: r.range.end.seconds,
+                                                       text: String(r.text.characters), isFinal: r.isFinal))
+                        }
+                        cont.finish()
+                    } catch { cont.finish(throwing: error) }
+                }
+                cont.onTermination = { _ in task.cancel() }
+            }
         }
-        let module = SpeechTranscriber(
-            locale: locale,
-            transcriptionOptions: [],
-            reportingOptions: volatile ? [.volatileResults] : [],
-            attributeOptions: [.audioTimeRange]
-        )
+        guard let module else { throw TranscriptionError.unsupportedLocale(localeID) }
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
             let p = request.progress
             let watcher = Task {
@@ -64,15 +100,15 @@ final class Transcriber: @unchecked Sendable {
         return module
     }
 
-    private func listen(_ module: SpeechTranscriber, offset: Double = 0) {
+    private var results: AsyncThrowingStream<TranscriptPiece, Error>?
+
+    private func listen() {
+        guard let stream = results else { return }
         resultsTask = Task { [weak self] in
             do {
-                for try await r in module.results {
-                    let text = String(r.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    let piece = TranscriptPiece(start: r.range.start.seconds + offset,
-                                                end: r.range.end.seconds + offset,
-                                                text: text, isFinal: r.isFinal)
-                    self?.onPiece?(piece)
+                for try await piece in stream {
+                    let text = piece.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self?.onPiece?(TranscriptPiece(start: piece.start, end: piece.end, text: text, isFinal: piece.isFinal))
                 }
             } catch {}
         }
@@ -81,18 +117,17 @@ final class Transcriber: @unchecked Sendable {
     // MARK: Flux en direct (capture d'application, navigateur, micro)
 
     func start(localeID: String, volatile: Bool, progress: @escaping @Sendable (Double) -> Void) async throws {
-        let module = try await Self.makeModule(localeID: localeID, volatile: volatile, progress: progress)
+        let module = try await makeModule(localeID: localeID, live: volatile, progress: progress)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
             throw TranscriptionError.noFormat
         }
         let analyzer = SpeechAnalyzer(modules: [module])
         try await analyzer.prepareToAnalyze(in: format)
         let (stream, cont) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        self.module = module
         self.analyzer = analyzer
         self.analyzerFormat = format
         self.continuation = cont
-        listen(module)
+        listen()
         analyzeTask = Task { try await analyzer.analyzeSequence(stream) }
     }
 
@@ -153,9 +188,8 @@ final class Transcriber: @unchecked Sendable {
                         progress: @escaping @Sendable (Double) -> Void) async throws {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: url) } catch { throw TranscriptionError.unreadableFile(error.localizedDescription) }
-        let module = try await Self.makeModule(localeID: localeID, volatile: false, progress: { _ in })
+        let module = try await makeModule(localeID: localeID, live: false, progress: { _ in })
         let analyzer = SpeechAnalyzer(modules: [module])
-        self.module = module
         self.analyzer = analyzer
         let rate = file.processingFormat.sampleRate
         let duration = Double(file.length) / rate
@@ -171,7 +205,7 @@ final class Transcriber: @unchecked Sendable {
             if duration > 0 { progress(min(1, p.end / duration)) }
             user?(p)
         }
-        listen(module)
+        listen()
         if let last = try await analyzer.analyzeSequence(from: file) {
             try await analyzer.finalizeAndFinish(through: last)
         } else {

@@ -25,7 +25,9 @@ enum SelfTest {
         Task.detached {
             let start = Date()
             do {
-                print("Langues disponibles :", await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) }.sorted().joined(separator: ", "))
+                print("Reconnaissance avancée disponible :", SpeechTranscriber.isAvailable)
+                print("Langues (avancée) :", await SpeechTranscriber.supportedLocales.map { $0.identifier(.bcp47) }.sorted().joined(separator: ", "))
+                print("Langues (dictée) :", await DictationTranscriber.supportedLocales.map { $0.identifier(.bcp47) }.sorted().joined(separator: ", "))
                 let t = Transcriber()
                 t.onPiece = { p in
                     guard p.isFinal, !p.text.isEmpty else { return }
@@ -57,6 +59,7 @@ enum SelfTest {
                     }
                     await t.finish()
                 }
+                print("Moteur utilisé :", t.engineName)
                 print(String(format: "Durée du test : %.1f s ; %d passages", Date().timeIntervalSince(start), box.texts.count))
                 if box.texts.isEmpty {
                     print("ÉCHEC : aucun texte")
