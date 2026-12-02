@@ -41,9 +41,23 @@ jobs:
         run: |
           "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
 
+      - name: Lancer l'app et faire une capture d'écran
+        continue-on-error: true
+        run: |
+          open "build/Cours en sourdine.app"
+          sleep 12
+          pgrep -fl CoursEnSourdine && echo "APP EN MARCHE" || echo "APP ARRÊTÉE"
+          screencapture -x build/capture-1.png || true
+          osascript -e 'tell application "System Events" to keystroke "b" using {command down, shift down}' || true
+          sleep 4
+          screencapture -x build/capture-2.png || true
+          pkill -f CoursEnSourdine || true
+          log show --last 2m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|error" | head -20 || true
+
       - uses: actions/upload-artifact@v4
         with:
           name: Cours-en-sourdine
           path: |
             build/Cours-en-sourdine.zip
             build/selftest-*.txt
+            build/capture-*.png
