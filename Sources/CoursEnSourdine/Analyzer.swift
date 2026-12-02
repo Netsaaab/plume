@@ -73,7 +73,28 @@ enum Analyzer {
             }
         }
 
-        // 3. Modèle d'Apple, sur le Mac
+        // 3. Ressemblance avec les cours déjà rangés
+        if subject == nil {
+            let mine = Set(significantWords(text, limit: 40))
+            var scores: [(Subject, [String])] = []
+            for subj in subjects {
+                let past = others.filter { $0.subjectID == subj.id && $0.id != s.id }.suffix(6)
+                guard !past.isEmpty else { continue }
+                var bag = Set<String>()
+                for p in past {
+                    bag.formUnion(significantWords(p.title + " " + p.themes.joined(separator: " ") + " " + String(p.fullText.prefix(8000)), limit: 60))
+                }
+                scores.append((subj, mine.intersection(bag).sorted()))
+            }
+            scores.sort { $0.1.count > $1.1.count }
+            if let best = scores.first, best.1.count >= 2, best.1.count >= (scores.dropFirst().first?.1.count ?? 0) + 2 {
+                subject = best.0
+                newSubjectName = nil
+                reasons.append(.init(icon: "square.stack", text: "Ressemble à tes cours de « \(best.0.name) » (\(best.1.prefix(3).joined(separator: ", ")))"))
+            }
+        }
+
+        // 4. Modèle d'Apple, sur le Mac
         let guess = await modelGuess(text: text, subjects: subjects.map(\.name))
         if let g = guess {
             if subject == nil, newSubjectName == nil {
@@ -89,7 +110,7 @@ enum Analyzer {
         }
         let finalKind = kind ?? "CM"
 
-        // 4. Sujet et thèmes
+        // 5. Sujet et thèmes
         var themes = guess?.themes.filter { !$0.isEmpty } ?? []
         if themes.isEmpty { themes = keywordThemes(text) }
         themes = Array(themes.prefix(5))
@@ -100,7 +121,7 @@ enum Analyzer {
             reasons.append(.init(icon: "list.bullet", text: "Thèmes abordés : " + themes.joined(separator: ", ")))
         }
 
-        // 5. Numéro de séance
+        // 6. Numéro de séance
         var title = topic.isEmpty ? "Cours du \(Fmt.dayShort.string(from: s.when))" : topic
         if let subj = subject {
             let previous = others
@@ -185,31 +206,49 @@ enum Analyzer {
     ses si sien son sont sous soit sur t ta te tes toi ton tous tout toute toutes tres tu un une unes uns va vais vas voila vont vos \
     votre vous vu y donc voila alors ensuite justement effectivement simplement egalement exemple chose choses fait faites dire dit \
     disons voir vois voit voyez allez aller cours aujourd hui maintenant premier premiere deuxieme troisieme point partie question \
-    cas sorte facon niveau rapport ok d'accord euh bon bah alors quoi
+    cas sorte facon niveau rapport ok d'accord euh bon bah alors quoi seance seances
     """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init))
 
+    /// Mots du texte (minuscules), avec leur forme « cœur » sans l'élision (l', d', qu'…) ni accents.
+    private static func tokens(_ text: String) -> [(word: String, core: String)] {
+        text.lowercased()
+            .split(whereSeparator: { !$0.isLetter && $0 != "-" && $0 != "'" && $0 != "’" })
+            .map { raw in
+                let w = String(raw).replacingOccurrences(of: "’", with: "'")
+                var core = w
+                if let i = w.firstIndex(of: "'"), w.distance(from: w.startIndex, to: i) <= 3 { core = String(w[w.index(after: i)...]) }
+                return (w, Words.norm(core))
+            }
+    }
+
+    private static func significant(_ core: String, min: Int = 4) -> Bool {
+        core.count >= min && !stopwords.contains(core)
+    }
+
+    /// Mots les plus fréquents et significatifs (forme normalisée), pour comparer des cours.
+    static func significantWords(_ text: String, limit: Int) -> [String] {
+        var freq: [String: Int] = [:]
+        for t in tokens(text) where significant(t.core, min: 5) { freq[t.core, default: 0] += 1 }
+        return freq.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.prefix(limit).map(\.key)
+    }
+
     static func keywordThemes(_ text: String) -> [String] {
-        let words = text.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "-" && $0 != "'" && $0 != "’" }).map { w -> String in
-            var s = String(w)
-            if let i = s.firstIndex(where: { $0 == "'" || $0 == "’" }), s.distance(from: s.startIndex, to: i) <= 2 { s = String(s[s.index(after: i)...]) }
-            return s
-        }
-        func ok(_ w: String) -> Bool { w.count >= 4 && !stopwords.contains(Words.norm(w)) }
+        let words = tokens(text)
         var bigrams: [String: Int] = [:]
         var trigrams: [String: Int] = [:]
         var unigrams: [String: Int] = [:]
+        let links: Set<String> = ["de", "du", "des", "d", "en", "à", "au", "aux"]
         for i in words.indices {
-            let w = words[i]
-            if ok(w) && w.count >= 6 { unigrams[w, default: 0] += 1 }
-            if i + 1 < words.count {
-                let w2 = words[i + 1]
-                if ok(w) && ok(w2) { bigrams["\(w) \(w2)", default: 0] += 1 }
-                if i + 2 < words.count, ok(w), ok(words[i + 2]), ["de", "du", "des", "d", "en", "à", "au"].contains(w2) {
-                    trigrams["\(w) \(w2) \(words[i + 2])", default: 0] += 1
-                }
+            let a = words[i]
+            if significant(a.core, min: 6) { unigrams[a.word, default: 0] += 1 }
+            guard i + 1 < words.count else { continue }
+            let b = words[i + 1]
+            if significant(a.core), significant(b.core) { bigrams["\(a.word) \(b.word)", default: 0] += 1 }
+            if i + 2 < words.count, significant(a.core), links.contains(b.word), significant(words[i + 2].core) {
+                trigrams["\(a.word) \(b.word) \(words[i + 2].word)", default: 0] += 1
             }
         }
-        var phrases = (bigrams.merging(trigrams) { a, b in a + b }).filter { $0.value >= 3 }
+        var phrases = bigrams.merging(trigrams) { x, y in x + y }.filter { $0.value >= 3 }
             .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map(\.key)
         var out: [String] = []
         for p in phrases where !out.contains(where: { $0.contains(p) || p.contains($0) }) {

@@ -47,6 +47,7 @@ final class AppState: ObservableObject {
 
     init() {
         Pref.registerDefaults()
+        if Demo.isOn { try? FileManager.default.removeItem(at: LibraryStore.localRootURL) }
         let lib = LibraryStore()
         library = lib
         controller = SessionController(library: lib)
@@ -67,6 +68,7 @@ final class AppState: ObservableObject {
                 if UserDefaults.standard.bool(forKey: Pref.lock) { self?.locked = true }
             }
         })
+        if Demo.isOn { Demo.seed(self) }
         Task { await schedule.sync() }
         Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.schedule.sync() }

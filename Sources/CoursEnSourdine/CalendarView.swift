@@ -207,6 +207,7 @@ struct CalendarView: View {
             }
             .frame(maxWidth: 620)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

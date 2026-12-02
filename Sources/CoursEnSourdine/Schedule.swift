@@ -183,6 +183,17 @@ final class ScheduleStore: ObservableObject {
         persist()
     }
 
+    /// Mode démonstration (tests de fabrication) : un emploi du temps d'exemple, sans réseau.
+    func loadDemo(_ text: String) {
+        let events = ICSParser.parse(text)
+        var f = ICSFeed(kind: .other, name: "ENT", url: "https://exemple.invalid/edt.ics")
+        f.lastSync = Date()
+        f.eventCount = events.count
+        parsed[f.id] = events
+        feeds = [f]
+        revision += 1
+    }
+
     func sync() async {
         guard !syncing else { return }
         syncing = true
@@ -190,7 +201,7 @@ final class ScheduleStore: ObservableObject {
         refreshMacStatus()
         for i in feeds.indices {
             let f = feeds[i]
-            guard let url = URL(string: f.url) else { continue }
+            guard let url = URL(string: f.url), !(url.host ?? "").hasSuffix(".invalid") else { continue }
             do {
                 let text = try await download(url)
                 let events = ICSParser.parse(text)

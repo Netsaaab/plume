@@ -26,7 +26,10 @@ final class LibraryStore: ObservableObject {
     private var pendingSave: [UUID: DispatchWorkItem] = [:]
 
     static var localRootURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if ProcessInfo.processInfo.environment["COURS_DEMO"] != nil {
+            return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cours-en-sourdine-demo", isDirectory: true)
+        }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Cours en sourdine", isDirectory: true)
     }
 

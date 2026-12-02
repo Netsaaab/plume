@@ -89,29 +89,30 @@ jobs:
           echo "--- extrait du texte ---"
           "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -E "^\[" | head -8 || true
 
-      - name: Lancer l'app et faire des captures d'écran
+      - name: Lancer l'app et faire des captures d'écran (mode démonstration)
         continue-on-error: true
         run: |
-          defaults write fr.coursensourdine.app theme light
-          open "build/Cours en sourdine.app"
-          sleep 12
-          pgrep -fl CoursEnSourdine && echo "APP EN MARCHE" || echo "APP ARRÊTÉE"
-          osascript -e 'tell application "Cours en sourdine" to activate' || true
-          sleep 2
-          screencapture -x build/capture-1.png || true
-          osascript -e 'tell application "System Events" to keystroke "1" using {command down}' || true
-          sleep 3
-          screencapture -x build/capture-2.png || true
-          osascript -e 'tell application "System Events" to keystroke "," using {command down}' || true
-          sleep 3
-          screencapture -x build/capture-3.png || true
-          osascript -e 'tell application "System Events" to keystroke "2" using {command down}' || true
-          sleep 3
-          screencapture -x build/capture-4.png || true
-          pgrep -fl CoursEnSourdine && echo "APP TOUJOURS EN MARCHE" || echo "APP ARRÊTÉE"
-          pkill -f CoursEnSourdine || true
+          APP="build/Cours en sourdine.app"
+          shoot() { # $1 = page, $2 = thème, $3 = numéro
+            defaults write fr.coursensourdine.app theme "$2"
+            open -n --env COURS_DEMO="$1" "$APP"
+            sleep 9
+            osascript -e 'tell application "Cours en sourdine" to activate' || true
+            sleep 2
+            screencapture -x "build/capture-$3.png" || true
+            pgrep -fl CoursEnSourdine >/dev/null && echo "page $1 ($2) : app en marche" || echo "page $1 ($2) : APP ARRÊTÉE"
+            pkill -f CoursEnSourdine || true
+            sleep 2
+          }
+          shoot home light 1
+          shoot courses light 2
+          shoot course light 3
+          shoot calendar light 4
+          shoot settings light 5
+          shoot home dark 6
+          defaults write fr.coursensourdine.app theme system
           log show --last 3m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
-          for i in 1 2 3 4; do
+          for i in 1 2 3 4 5 6; do
             if [ -f build/capture-$i.png ]; then
               sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null
               echo "CAPTURE-$i-DEBUT"

@@ -1,0 +1,104 @@
+import Foundation
+
+/// Mode démonstration, utilisé seulement par les tests de fabrication (variable d'environnement COURS_DEMO) :
+/// une bibliothèque d'exemple dans un dossier temporaire, pour vérifier les écrans remplis.
+@MainActor
+enum Demo {
+    static var page: String? { ProcessInfo.processInfo.environment["COURS_DEMO"] }
+    static var isOn: Bool { page != nil }
+    static func seed(_ state: AppState) {
+        let lib = state.library
+        var soc = lib.addSubject(name: "Droit des sociétés", semester: "S1")
+        soc.icon = "building.columns"
+        soc.keywords = ["DSoc"]
+        lib.saveSubject(soc)
+        var hist = lib.addSubject(name: "Histoire du droit", semester: "S1")
+        hist.icon = "book.closed"
+        lib.saveSubject(hist)
+        var fisc = lib.addSubject(name: "Droit fiscal", semester: "S1")
+        fisc.icon = "eurosign.circle"
+        lib.saveSubject(fisc)
+        var ang = lib.addSubject(name: "Anglais juridique", semester: "S1")
+        ang.icon = "text.bubble"
+        ang.layout = .cards
+        lib.saveSubject(ang)
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        let monday = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        func at(_ day: Int, _ h: Int, _ m: Int = 0) -> Date {
+            cal.date(byAdding: .minute, value: (day * 24 + h) * 60 + m, to: monday) ?? Date()
+        }
+        let lines = [
+            "On arrive maintenant aux conventions réglementées. Toute convention entre la société et l'un de ses dirigeants doit être autorisée au préalable par le conseil d'administration.",
+            "Attention, l'intéressé ne prend pas part au vote. Et si l'autorisation manque, la convention peut être annulée, mais seulement si elle a eu des conséquences dommageables pour la société.",
+            "L'action en nullité se prescrit par trois ans à compter de la convention, ou de sa révélation si elle a été dissimulée.",
+            "Troisième catégorie : les conventions libres, c'est-à-dire les opérations courantes conclues à des conditions normales. Elles échappent à toute procédure.",
+            "Le commissaire aux comptes présente un rapport spécial à l'assemblée générale, qui statue sur les conventions réglementées.",
+            "Retenez bien la différence entre conventions réglementées, conventions libres et conventions interdites.",
+        ]
+        func course(_ title: String, _ subj: Subject?, _ kind: String, _ when: Date, _ dur: Double, read: Double = 0) -> Session {
+            var s = Session(title: title, source: .browser, sourceName: "téléchargement", speed: 0)
+            s.subjectID = subj?.id
+            s.kind = kind
+            s.recordedAt = when
+            s.created = when.addingTimeInterval(dur + 600)
+            s.duration = dur
+            s.lastPosition = read
+            s.segments = lines.enumerated().map { i, t in
+                Segment(start: Double(i) * 45 + 2452, end: Double(i) * 45 + 2490, text: t, mediaTime: Double(i) * 45 + 2452)
+            }
+            return s
+        }
+        lib.save(course("Séance 6 · Le conseil d'administration", soc, "CM", at(-5, 9), 10260, read: 10260))
+        lib.save(course("Séance 7 · Les conventions réglementées", soc, "CM", at(2, 9), 10684, read: 2497))
+        lib.save(course("TD 3 · Abus de majorité", soc, "TD", at(-6, 8, 30), 5400))
+        lib.save(course("L'Ancien Régime", hist, "CM", at(1, 14), 6900, read: 6900))
+        lib.save(course("La TVA", fisc, "CM", at(2, 14), 6000))
+        lib.save(course("Contracts and torts", ang, "CM", at(0, 14), 7200, read: 7200))
+        lib.save(course("Torts, part 2", ang, "CM", at(-3, 14), 7100))
+        // un cours qui vient d'être transcrit, avec sa proposition
+        var fresh = course("enregistrement-03-12", nil, "TD", at(3, 13), 6600)
+        fresh.needsFiling = true
+        fresh.suggestion = Suggestion(
+            title: "TD 4 · Les coutumes", subjectID: hist.id, newSubjectName: nil, kind: "TD",
+            reasons: [.init(icon: "calendar", text: "Enregistré pendant le créneau « TD Histoire du droit gr. 3 » de ton emploi du temps (\(Fmt.dayLong.string(from: at(3, 13))), 13 h – 14 h 50)"),
+                      .init(icon: "arrow.turn.down.right", text: "Fait suite à « L'Ancien Régime » (\(Fmt.dayShort.string(from: at(1, 14))))"),
+                      .init(icon: "list.bullet", text: "Thèmes abordés : coutumes, droit coutumier, rédaction des coutumes, ordonnances royales")],
+            themes: ["coutumes", "droit coutumier"], eventID: nil, byModel: true)
+        lib.save(fresh)
+        state.finishedID = fresh.id
+
+        // emploi du temps de la semaine
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyyMMdd'T'HHmmss"
+        func ev(_ uid: String, _ title: String, _ d: Int, _ h: Int, _ m: Int, _ dur: Int, _ loc: String) -> String {
+            "BEGIN:VEVENT\nUID:\(uid)\nDTSTART:\(f.string(from: at(d, h, m)))\nDTEND:\(f.string(from: at(d, h, m + dur)))\nSUMMARY:\(title)\nLOCATION:\(loc)\nEND:VEVENT\n"
+        }
+        let ics = "BEGIN:VCALENDAR\n"
+            + ev("1", "CM Droit des sociétés", 0, 9, 0, 170, "Amphi B")
+            + ev("2", "Anglais juridique", 0, 14, 0, 120, "Salle 4")
+            + ev("3", "CM Histoire du droit", 1, 14, 0, 115, "Amphi A")
+            + ev("4", "CM Droit des sociétés", 2, 9, 0, 178, "Amphi B")
+            + ev("5", "Droit fiscal", 2, 14, 0, 100, "Salle 12")
+            + ev("6", "TD Droit des sociétés gr. 3", 3, 8, 30, 90, "Salle 8")
+            + ev("7", "TD Histoire du droit gr. 3", 3, 13, 0, 110, "Salle 12")
+            + ev("8", "Anglais juridique", 4, 9, 0, 120, "Salle 4")
+            + "END:VCALENDAR\n"
+        state.schedule.loadDemo(ics)
+        apply(state)
+    }
+
+    private static func apply(_ state: AppState) {
+        switch page {
+        case "courses": state.page = .courses
+        case "calendar": state.page = .calendar
+        case "settings": state.page = .settings
+        case "course":
+            if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
+        default: state.page = .home
+        }
+    }
+}
