@@ -216,7 +216,7 @@ struct CourseView: View {
                     Button(subj.name) { state.move(s.id, to: subj.id) }
                 }
                 Divider()
-                Button("Nouvelle matière…") { state.newSubject() }
+                Button("Nouvelle matière…") { state.newSubject(for: s.id) }
                 Button("À ranger") { state.move(s.id, to: nil) }
             }
             .menuStyle(.borderlessButton).fixedSize()

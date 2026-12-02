@@ -81,6 +81,11 @@ struct Subject: Codable, Identifiable, Hashable {
     static let icons = ["building.columns", "book.closed", "globe.europe.africa", "building.2",
                         "eurosign.circle", "pencil.and.outline", "text.bubble", "star"]
     static let semesters = ["S1", "S2", "S3", "S4", "S5", "S6", "Année"]
+
+    static func semesterLabel(_ s: String) -> String {
+        if s.hasPrefix("S"), let n = Int(s.dropFirst()) { return "Semestre \(n)" }
+        return s
+    }
 }
 
 /// Ce que l'app propose à la fin d'une transcription.
@@ -97,6 +102,8 @@ struct Suggestion: Codable, Hashable {
     var themes: [String] = []
     var eventID: String?
     var byModel = false
+    /// Pourquoi l'IA n'a pas servi (désactivée, indisponible, erreur), pour l'afficher.
+    var note: String?
 }
 
 /// Un passage transcrit.

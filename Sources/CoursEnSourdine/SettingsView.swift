@@ -45,8 +45,13 @@ struct SettingsView: View {
                         storage
                     }
                 }
-                Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                HStack {
+                    Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Revoir la présentation") { UserDefaults.standard.set(false, forKey: "onboarded2") }
+                        .buttonStyle(OutlineButton(compact: true))
+                }
             }
             .frame(maxWidth: 1000)
             .frame(maxWidth: .infinity)
@@ -55,7 +60,8 @@ struct SettingsView: View {
             .padding(.bottom, 30)
         }
         .task { locales = await Transcriber.supportedLocales() }
-        .sheet(item: $feedKind) { k in FeedSheet(kind: k).environmentObject(schedule) }
+        .sheet(item: $feedKind) { k in FeedSheet(kind: k).environmentObject(schedule).environmentObject(state) }
+        .onChange(of: schedule.macAccess) { _, ok in if ok && schedule.useMac { state.offerSubjectImport() } }
         .sheet(item: $pending) { p in CodeSheet(pending: p).environmentObject(library) }
     }
 
@@ -106,8 +112,8 @@ struct SettingsView: View {
             }
             SettingRow(title: "Nommer et ranger les cours après analyse", detail: Analyzer.modelStatus) {
                 Picker("", selection: $naming) {
-                    Text("Me proposer").tag("propose")
-                    Text("Faire automatiquement").tag("auto")
+                    Text("Renommer et me proposer le rangement").tag("propose")
+                    Text("Tout faire automatiquement").tag("auto")
                     Text("Désactivé").tag("off")
                 }
                 .labelsHidden().fixedSize()
@@ -160,6 +166,10 @@ struct SettingsView: View {
             }
             Text("Clique sur une matière pour changer son nom, sa couleur, son icône, son semestre et ses mots-clés.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
+            if schedule.isConfigured {
+                Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
+                    .buttonStyle(OutlineButton(compact: true))
+            }
         }
     }
 
@@ -338,79 +348,25 @@ struct StorageOption: View {
     }
 }
 
-/// Relier un calendrier par son adresse iCal.
+/// Relier un calendrier par son adresse iCal, puis proposer les matières trouvées.
 struct FeedSheet: View {
     let kind: ICSFeed.Kind
-    @EnvironmentObject var schedule: ScheduleStore
+    @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
-    @State private var url = ""
-    @State private var busy = false
-    @State private var error: String?
-
-    private var steps: [String] {
-        switch kind {
-        case .google:
-            return ["Ouvre Google Agenda sur le web, puis Paramètres (roue dentée).",
-                    "À gauche, clique sur ton agenda (ou celui de la fac).",
-                    "Dans « Intégrer l'agenda », copie l'« Adresse secrète au format iCal ».",
-                    "Colle-la ci-dessous."]
-        case .outlook:
-            return ["Ouvre Outlook sur le web › Paramètres › Calendrier › Calendriers partagés.",
-                    "Dans « Publier un calendrier », choisis ton calendrier et « Peut afficher tous les détails », puis Publier.",
-                    "Copie le lien ICS et colle-le ci-dessous."]
-        case .icloud:
-            return ["Le plus simple : active « Calendriers du Mac » (ton compte iCloud y est déjà).",
-                    "Sinon, dans l'app Calendrier : clic droit sur le calendrier › Partager › Calendrier public.",
-                    "Copie le lien (webcal://…) et colle-le ci-dessous."]
-        case .other:
-            return ["Sur ton ENT, Moodle, ADE ou HyperPlanning, cherche « Exporter », « Synchroniser » ou « Lien iCal / ICS ».",
-                    "Copie l'adresse et colle-la ci-dessous."]
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Connecter \(kind.label)").font(.system(size: 18, weight: .bold))
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(i + 1).").foregroundStyle(.secondary).frame(width: 18, alignment: .trailing)
-                        Text(s).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .font(.system(size: 13))
-                }
+            FeedForm(kind: kind) {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { state.offerSubjectImport() }
             }
-            TextField("https://… ou webcal://…", text: $url)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(connect)
-            Text("Le calendrier est lu directement par ce Mac ; l'adresse reste sur ce Mac. Seuls les créneaux sont utilisés, rien n'est envoyé.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
-                Button("Annuler") { dismiss() }.buttonStyle(OutlineButton())
-                Button(busy ? "Connexion…" : "Connecter", action: connect)
-                    .buttonStyle(PrimaryButton())
-                    .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty || busy)
-                    .keyboardShortcut(.defaultAction)
+                Button("Fermer") { dismiss() }.buttonStyle(OutlineButton())
             }
         }
         .padding(24)
-        .frame(width: 500)
-    }
-
-    private func connect() {
-        busy = true
-        error = nil
-        Task {
-            do {
-                _ = try await schedule.add(kind: kind, url: url)
-                dismiss()
-            } catch {
-                self.error = error.localizedDescription
-            }
-            busy = false
-        }
+        .frame(width: 520)
     }
 }
 

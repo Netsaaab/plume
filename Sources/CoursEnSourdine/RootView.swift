@@ -5,6 +5,7 @@ struct RootView: View {
     @EnvironmentObject var controller: SessionController
     @EnvironmentObject var library: LibraryStore
     @AppStorage(Pref.theme) private var theme = "system"
+    @AppStorage("onboarded2") private var onboarded = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,6 +17,24 @@ struct RootView: View {
         .ignoresSafeArea(.container, edges: .top)
         .overlay(alignment: .bottom) { NoticeBanner() }
         .overlay { if state.locked { LockView() } }
+        .sheet(isPresented: Binding(get: { state.finishSheet && state.finishedID != nil },
+                                    set: { if !$0 { state.finishSheet = false; state.finishedID = nil } })) {
+            if let id = state.finishedID {
+                FinishedCard(id: id)
+                    .padding(22)
+                    .frame(width: 660)
+                    .environmentObject(state).environmentObject(library).environmentObject(controller)
+            }
+        }
+        .sheet(isPresented: Binding(get: { state.detected != nil }, set: { if !$0 { state.detected = nil } })) {
+            SubjectImportSheet()
+                .environmentObject(state).environmentObject(library)
+        }
+        .overlay {
+            if !onboarded && !Demo.isOn || Demo.page == "onboarding" {
+                OnboardingView(done: { onboarded = true })
+            }
+        }
         .sheet(item: $state.editingSubject) { s in
             SubjectEditor(subject: s).environmentObject(library).environmentObject(state)
         }
@@ -49,14 +68,21 @@ struct TopBar: View {
     var body: some View {
         HStack(spacing: 4) {
             if state.page != .home {
-                Button { state.back() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
-                        Text(state.backLabel)
-                    }
+                Button { state.home() } label: {
+                    Image(systemName: "house")
                 }
                 .buttonStyle(NavButton())
-                .keyboardShortcut("[", modifiers: .command)
+                .help("Accueil (⌘N)")
+                if let prev = state.history.last, prev != .home {
+                    Button { state.back() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
+                            Text(state.backLabel)
+                        }
+                    }
+                    .buttonStyle(NavButton())
+                    .keyboardShortcut("[", modifiers: .command)
+                }
             }
             Spacer()
             if controller.isActive, state.page != .live, state.page != .home {

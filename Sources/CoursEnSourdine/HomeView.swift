@@ -109,7 +109,7 @@ struct HomeView: View {
                 roundIcon("mic")
                 Text("Écouter la salle avec le micro").font(.system(size: 20, weight: .bold))
                 Text("Pour un cours en présentiel. Le texte s'écrit en direct.").font(.system(size: 14)).foregroundStyle(.secondary)
-                Button("Démarrer l'écoute") { controller.startMic(options: state.options(title: "Cours en présentiel")) }
+                Button("Démarrer l'écoute") { controller.startMic(options: state.liveOptions(title: "Cours en présentiel")) }
                     .buttonStyle(PrimaryButton())
                     .disabled(controller.isActive)
                     .padding(.top, 8)
@@ -179,7 +179,7 @@ struct HomeView: View {
     private func startApp() {
         let target: TapTarget = appChoice == -1 ? .everything : (apps.first { $0.pid == appChoice }.map { .app($0) } ?? .everything)
         let name = appChoice == -1 ? "Cours" : (apps.first { $0.pid == appChoice }?.name ?? "Cours")
-        controller.startApp(target, options: state.options(title: name))
+        controller.startApp(target, options: state.liveOptions(title: name))
     }
 
     private func refreshApps() {
@@ -235,40 +235,8 @@ struct HomeView: View {
                 if let p = controller.progress { ProgressView(value: p).tint(.primary) }
                 if let w = controller.warning { Text(w).font(.system(size: 12.5)).foregroundStyle(.orange) }
             }
-        } else if let id = state.finishedID, let s = library.session(id) {
-            if s.analyzing {
-                Card {
-                    HStack(spacing: 12) {
-                        ProgressView().controlSize(.small)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Transcription terminée").font(.system(size: 14, weight: .semibold))
-                            Text("Analyse du cours sur ce Mac pour lui trouver un nom et une place…")
-                                .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            } else if s.needsFiling, let sug = s.suggestion {
-                SuggestionCard(session: s, suggestion: sug, detail: controller.session?.id == id ? controller.detail : "")
-                    .id(s.id)
-            } else {
-                Card {
-                    HStack {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Transcription terminée : \(s.title)").font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                            if let subj = library.subject(s.subjectID) {
-                                Text("Rangé dans \(subj.name)").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Button("Ouvrir le cours") { state.go(.course(s.id)) }.buttonStyle(OutlineButton(compact: true))
-                        Button { state.finishedID = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary)
-                    }
-                    if let w = controller.warning, controller.session?.id == id {
-                        Text(w).font(.system(size: 12.5)).foregroundStyle(.orange)
-                    }
-                }
-            }
+        } else if let id = state.finishedID, library.session(id) != nil {
+            FinishedCard(id: id)
         }
     }
 
@@ -422,6 +390,7 @@ struct SuggestionCard: View {
     let session: Session
     let suggestion: Suggestion
     var detail = ""
+    var onDelete: (() -> Void)? = nil
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @State private var title = ""
@@ -436,6 +405,8 @@ struct SuggestionCard: View {
                 Text("Transcription terminée").font(.system(size: 13.5, weight: .semibold))
                 Text(detail.isEmpty ? "\(session.sourceName) · \(Fmt.long(session.duration))" : detail)
                     .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                if let onDelete { DeleteIcon(action: onDelete) }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
@@ -482,6 +453,7 @@ struct SuggestionCard: View {
                         .keyboardShortcut(.defaultAction)
                     Button("Ouvrir le cours") {
                         commit()
+                        state.finishedID = nil
                         state.go(.course(session.id))
                     }
                     .buttonStyle(OutlineButton())
@@ -489,7 +461,9 @@ struct SuggestionCard: View {
                     Button("Plus tard") { state.finishedID = nil }
                         .buttonStyle(.plain).foregroundStyle(.secondary).font(.system(size: 13))
                 }
-                Text(suggestion.byModel ? "Proposé sur ton Mac, sans envoyer le cours sur internet." : "Proposé d'après ton emploi du temps et tes matières, sur ton Mac.")
+                Label(suggestion.byModel ? "Analysé par l'IA d'Apple, sur ton Mac : rien n'est envoyé sur internet."
+                      : (suggestion.note ?? "Analyse sans IA, sur ton Mac (emploi du temps, vocabulaire du cours)."),
+                      systemImage: suggestion.byModel ? "sparkles" : "info.circle")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .padding(18)
@@ -533,31 +507,66 @@ struct SubjectMenu: View {
         return n
     }
 
+    @State private var creating = false
+    @State private var newName = ""
+
     var body: some View {
         let parsed = Self.parse(choice)
-        let newName = parsed.1
+        let newName0 = parsed.1
         let subj = library.subject(parsed.0)
-        Menu {
-            ForEach(library.subjects) { s in
-                Button { choice = "id:\(s.id.uuidString)" } label: { Text(s.name) }
+        if creating {
+            HStack(spacing: 6) {
+                TextField("Nom de la nouvelle matière", text: $newName)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .padding(.horizontal, 10)
+                    .frame(width: 220, height: 32)
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.accentColor.opacity(0.6)))
+                    .onSubmit(confirmNew)
+                Button(action: confirmNew) { Image(systemName: "checkmark") }
+                    .buttonStyle(OutlineButton(compact: true))
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button { creating = false } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
             }
-            if let p = proposedNew, !library.subjects.contains(where: { Words.norm($0.name) == Words.norm(p) }) {
+        } else {
+            Menu {
+                ForEach(library.subjects) { s in
+                    Button { choice = "id:\(s.id.uuidString)" } label: { Text(s.name) }
+                }
+                if let p = proposedNew, !library.subjects.contains(where: { Words.norm($0.name) == Words.norm(p) }) {
+                    Divider()
+                    Button("Nouvelle matière : \(p)") { choice = "new:\(p)" }
+                }
                 Divider()
-                Button("Nouvelle matière : \(p)") { choice = "new:\(p)" }
+                Button("Créer une nouvelle matière…") {
+                    newName = newName0 ?? ""
+                    creating = true
+                }
+                Button("Sans matière") { choice = "none" }
+            } label: {
+                HStack(spacing: 8) {
+                    SubjectDot(color: subj?.color ?? (newName0 != nil ? .accentColor : .secondary), size: 11, square: true)
+                    Text(subj?.name ?? newName0.map { "\($0) (nouvelle)" } ?? "Sans matière")
+                }
             }
-            Divider()
-            Button("Sans matière") { choice = "none" }
-        } label: {
-            HStack(spacing: 8) {
-                SubjectDot(color: subj?.color ?? (newName != nil ? .accentColor : .secondary), size: 11, square: true)
-                Text(subj?.name ?? newName.map { "\($0) (nouvelle)" } ?? "Sans matière")
-            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .padding(.horizontal, 12)
-        .frame(height: 32)
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+    }
+
+    private func confirmNew() {
+        let n = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        if let existing = library.subjects.first(where: { Words.norm($0.name) == Words.norm(n) }) {
+            choice = "id:\(existing.id.uuidString)"
+        } else {
+            choice = "new:\(n)"
+        }
+        creating = false
     }
 }
 
@@ -584,5 +593,92 @@ struct CodeCard: View {
             }
             if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(.red) }
         }
+    }
+}
+
+
+/// Fin de transcription (terminée ou arrêtée) : analyse en cours, proposition de nom et de rangement, ou simple bilan.
+struct FinishedCard: View {
+    let id: UUID
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var controller: SessionController
+    @State private var confirmDelete = false
+
+    var body: some View {
+        if let s = library.session(id) {
+            Group {
+                if s.analyzing {
+                    Card {
+                        HStack(spacing: 12) {
+                            ProgressView().controlSize(.small)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Transcription terminée").font(.system(size: 14, weight: .semibold))
+                                Text(Analyzer.modelAvailable ? "L'IA d'Apple lit le cours sur ce Mac pour lui trouver un nom et une place…" : "Analyse du cours sur ce Mac pour lui trouver un nom et une place…")
+                                    .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            DeleteIcon { confirmDelete = true }
+                        }
+                    }
+                } else if s.needsFiling, let sug = s.suggestion {
+                    SuggestionCard(session: s, suggestion: sug, detail: controller.session?.id == id ? controller.detail : "",
+                                   onDelete: { confirmDelete = true })
+                        .id(s.id)
+                } else {
+                    Card {
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Transcription terminée : \(s.title)").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                if let subj = library.subject(s.subjectID) {
+                                    Text("Rangé dans \(subj.name)").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                } else if s.segments.isEmpty {
+                                    Text("Aucun texte n'a été transcrit.").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if !s.segments.isEmpty {
+                                Button("Ouvrir le cours") {
+                                    state.finishedID = nil
+                                    state.go(.course(s.id))
+                                }
+                                .buttonStyle(OutlineButton(compact: true))
+                            }
+                            DeleteIcon { confirmDelete = true }
+                            Button { state.finishedID = nil } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.plain).foregroundStyle(.secondary).help("Fermer")
+                        }
+                        if let w = controller.warning, controller.session?.id == id {
+                            Text(w).font(.system(size: 12.5)).foregroundStyle(.orange)
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Supprimer « \(s.title) » ?", isPresented: $confirmDelete) {
+                Button("Supprimer le texte et l'audio", role: .destructive) {
+                    state.finishedID = nil
+                    library.delete(s)
+                }
+            } message: {
+                Text("Cette action est définitive.")
+            }
+        }
+    }
+}
+
+/// Petite poubelle rouge.
+struct DeleteIcon: View {
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "trash")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.red)
+                .frame(width: 30, height: 30)
+                .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .help("Supprimer cette transcription")
     }
 }

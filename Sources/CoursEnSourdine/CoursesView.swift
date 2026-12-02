@@ -3,6 +3,7 @@ import SwiftUI
 struct CoursesView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var schedule: ScheduleStore
 
     @AppStorage(Pref.semester) private var semester = "Tout"
     @AppStorage(Pref.sort) private var sort = "recent"
@@ -23,10 +24,7 @@ struct CoursesView: View {
         return Subject.semesters.filter(used.contains) + used.subtracting(Subject.semesters).sorted()
     }
 
-    static func semesterLabel(_ s: String) -> String {
-        if s.hasPrefix("S"), let n = Int(s.dropFirst()) { return "Semestre \(n)" }
-        return s
-    }
+    static func semesterLabel(_ s: String) -> String { Subject.semesterLabel(s) }
 
     private var visibleSubjects: [Subject] {
         library.subjects
@@ -86,8 +84,15 @@ struct CoursesView: View {
                         }
                         .padding(.top, 20)
                     } else if library.subjects.isEmpty {
-                        Text("Crée tes matières (« + Matière ») : chaque cours y sera rangé, avec sa couleur.")
-                            .foregroundStyle(.secondary).padding(.top, 8)
+                        HStack {
+                            Text("Crée tes matières (« + Matière ») : chaque cours y sera rangé, avec sa couleur.")
+                                .foregroundStyle(.secondary)
+                            if schedule.isConfigured {
+                                Button("Les créer depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
+                                    .buttonStyle(OutlineButton(compact: true))
+                            }
+                        }
+                        .padding(.top, 8)
                     }
                 }
             }
@@ -167,7 +172,7 @@ struct ToFileRow: View {
                 }
                 if library.subjects.isEmpty { Text("Crée d'abord une matière") }
                 Divider()
-                Button("Nouvelle matière…") { state.newSubject() }
+                Button("Nouvelle matière…") { state.newSubject(for: session.id) }
             } label: {
                 Text("Choisir…")
             }
@@ -347,6 +352,7 @@ struct CourseContextMenu: View {
                 Button(s.name) { state.move(session.id, to: s.id) }
             }
             Divider()
+            Button("Nouvelle matière…") { state.newSubject(for: session.id) }
             Button("À ranger") { state.move(session.id, to: nil) }
         }
         Menu("Type") {

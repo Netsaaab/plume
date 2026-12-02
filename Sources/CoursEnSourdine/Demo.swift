@@ -4,10 +4,36 @@ import Foundation
 /// une bibliothèque d'exemple dans un dossier temporaire, pour vérifier les écrans remplis.
 @MainActor
 enum Demo {
-    static var page: String? { ProcessInfo.processInfo.environment["COURS_DEMO"] }
-    static var isOn: Bool { page != nil }
+    nonisolated static var page: String? { ProcessInfo.processInfo.environment["COURS_DEMO"] }
+    nonisolated static var isOn: Bool { page != nil }
     static func seed(_ state: AppState) {
         let lib = state.library
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        let monday = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        func at(_ day: Int, _ h: Int, _ m: Int = 0) -> Date {
+            cal.date(byAdding: .minute, value: (day * 24 + h) * 60 + m, to: monday) ?? Date()
+        }
+        // emploi du temps de la semaine
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyyMMdd'T'HHmmss"
+        func ev(_ uid: String, _ title: String, _ d: Int, _ h: Int, _ m: Int, _ dur: Int, _ loc: String) -> String {
+            "BEGIN:VEVENT\nUID:\(uid)\nDTSTART:\(f.string(from: at(d, h, m)))\nDTEND:\(f.string(from: at(d, h, m + dur)))\nSUMMARY:\(title)\nLOCATION:\(loc)\nEND:VEVENT\n"
+        }
+        let ics = "BEGIN:VCALENDAR\n"
+            + ev("1", "CM - DROIT DES SOCIETES - L3 Droit", 0, 9, 0, 170, "Amphi B")
+            + ev("2", "Anglais juridique", 0, 14, 0, 120, "Salle 4")
+            + ev("3", "Histoire du droit (CM) - M. Durand", 1, 14, 0, 115, "Amphi A")
+            + ev("4", "CM Droit des sociétés", 2, 9, 0, 178, "Amphi B")
+            + ev("5", "DROIT FISCAL - UE5", 2, 14, 0, 100, "Salle 12")
+            + ev("6", "TD Droit des sociétés gr. 3", 3, 8, 30, 90, "Salle 8")
+            + ev("7", "TD Histoire du droit gr. 3", 3, 13, 0, 110, "Salle 12")
+            + ev("8", "Anglais juridique", 4, 9, 0, 120, "Salle 4")
+            + "END:VCALENDAR\n"
+        state.schedule.loadDemo(ics)
+        if page == "onboarding" { return }
         var soc = lib.addSubject(name: "Droit des sociétés", semester: "S1")
         soc.icon = "building.columns"
         soc.keywords = ["DSoc"]
@@ -23,12 +49,7 @@ enum Demo {
         ang.layout = .cards
         lib.saveSubject(ang)
 
-        var cal = Calendar(identifier: .gregorian)
-        cal.firstWeekday = 2
-        let monday = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-        func at(_ day: Int, _ h: Int, _ m: Int = 0) -> Date {
-            cal.date(byAdding: .minute, value: (day * 24 + h) * 60 + m, to: monday) ?? Date()
-        }
+
         let lines = [
             "On arrive maintenant aux conventions réglementées. Toute convention entre la société et l'un de ses dirigeants doit être autorisée au préalable par le conseil d'administration.",
             "Attention, l'intéressé ne prend pas part au vote. Et si l'autorisation manque, la convention peut être annulée, mais seulement si elle a eu des conséquences dommageables pour la société.",
@@ -69,25 +90,6 @@ enum Demo {
         lib.save(fresh)
         state.finishedID = fresh.id
 
-        // emploi du temps de la semaine
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .current
-        f.dateFormat = "yyyyMMdd'T'HHmmss"
-        func ev(_ uid: String, _ title: String, _ d: Int, _ h: Int, _ m: Int, _ dur: Int, _ loc: String) -> String {
-            "BEGIN:VEVENT\nUID:\(uid)\nDTSTART:\(f.string(from: at(d, h, m)))\nDTEND:\(f.string(from: at(d, h, m + dur)))\nSUMMARY:\(title)\nLOCATION:\(loc)\nEND:VEVENT\n"
-        }
-        let ics = "BEGIN:VCALENDAR\n"
-            + ev("1", "CM Droit des sociétés", 0, 9, 0, 170, "Amphi B")
-            + ev("2", "Anglais juridique", 0, 14, 0, 120, "Salle 4")
-            + ev("3", "CM Histoire du droit", 1, 14, 0, 115, "Amphi A")
-            + ev("4", "CM Droit des sociétés", 2, 9, 0, 178, "Amphi B")
-            + ev("5", "Droit fiscal", 2, 14, 0, 100, "Salle 12")
-            + ev("6", "TD Droit des sociétés gr. 3", 3, 8, 30, 90, "Salle 8")
-            + ev("7", "TD Histoire du droit gr. 3", 3, 13, 0, 110, "Salle 12")
-            + ev("8", "Anglais juridique", 4, 9, 0, 120, "Salle 4")
-            + "END:VCALENDAR\n"
-        state.schedule.loadDemo(ics)
         apply(state)
     }
 
@@ -96,6 +98,9 @@ enum Demo {
         case "courses": state.page = .courses
         case "calendar": state.page = .calendar
         case "settings": state.page = .settings
+        case "sheet":
+            state.page = .courses
+            state.finishSheet = true
         case "course":
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
         default: state.page = .home

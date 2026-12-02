@@ -31,8 +31,10 @@ final class AppState: ObservableObject {
     @Published var page: Page = .home
     @Published private(set) var history: [Page] = []
     @Published private(set) var queue: [URL] = []
-    /// Cours qui vient d'être transcrit (carte de fin sur l'accueil).
+    /// Cours qui vient d'être transcrit (carte de fin sur l'accueil, ou fenêtre ailleurs).
     @Published var finishedID: UUID?
+    /// La carte de fin s'ouvre en fenêtre quand on n'est pas sur l'accueil (arrêt depuis le direct, le navigateur…).
+    @Published var finishSheet = false
     @Published var locked = false
     @Published var editingSubject: Subject?
     /// Lien ouvert dans le navigateur : la transcription démarre dès que la vidéo joue.
@@ -40,6 +42,8 @@ final class AppState: ObservableObject {
     @Published var notice: String?
     /// Mot recherché depuis « Mes cours », surligné dans le cours ouvert.
     @Published var findText = ""
+    /// Matières trouvées dans l'emploi du temps, à proposer (fenêtre de création).
+    @Published var detected: [DetectedSubject]?
 
     private var pendingEvent: CourseEvent?
     private var resignedAt: Date?
@@ -104,6 +108,17 @@ final class AppState: ObservableObject {
     }
 
     // MARK: - Lancer une transcription
+
+    /// Écoute en direct : si un cours de l'emploi du temps a lieu maintenant, on le relie tout de suite.
+    func liveOptions(title: String) -> CaptureOptions {
+        var o = options(title: title)
+        if UserDefaults.standard.bool(forKey: Pref.useCalendar),
+           let e = schedule.event(covering: Date().addingTimeInterval(-60), duration: 120) {
+            o.eventID = e.id
+            o.title = "\(e.title) · \(Fmt.dayShort.string(from: Date()))"
+        }
+        return o
+    }
 
     func options(title: String = "", subjectID: UUID? = nil, eventID: String? = nil, recordedAt: Date? = nil) -> CaptureOptions {
         let d = UserDefaults.standard
@@ -202,7 +217,8 @@ final class AppState: ObservableObject {
 
     private func finished(_ s: Session) {
         if let a = s.audioFile { library.storeAudio(a) }
-        if s.source == .file || s.speed == 0 || page == .home { finishedID = s.id }
+        finishedID = s.id
+        finishSheet = page != .home
         analyze(s)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startNext() }
     }
@@ -239,6 +255,9 @@ final class AppState: ObservableObject {
                     notice = "« \(f.title) » rangé dans \(library.subject(f.subjectID)?.name ?? "Mes cours")."
                 }
             } else {
+                // le nom est changé tout de suite ; le rangement attend ta confirmation
+                if !sug.title.isEmpty { cur.title = sug.title }
+                if cur.kind == nil { cur.kind = sug.kind }
                 cur.suggestion = sug
                 cur.needsFiling = true
                 library.save(cur)
@@ -288,8 +307,62 @@ final class AppState: ObservableObject {
         library.save(s)
     }
 
-    func newSubject() {
-        var s = Subject(name: "", colorHex: Subject.palette[library.subjects.count % Subject.palette.count])
+    // MARK: - Matières tirées de l'emploi du temps
+
+    func detectSubjects() -> [DetectedSubject] {
+        let now = Date()
+        let events = schedule.events(from: now.addingTimeInterval(-120 * 86400), to: now.addingTimeInterval(160 * 86400))
+        return SubjectDetector.detect(events, existing: library.subjects)
+    }
+
+    /// Propose de créer les matières trouvées dans l'emploi du temps.
+    func offerSubjectImport(quiet: Bool = true) {
+        let d = detectSubjects()
+        if !d.isEmpty { detected = d }
+        else if !quiet { notice = "Aucune nouvelle matière trouvée dans ton emploi du temps." }
+    }
+
+    @discardableResult
+    func createSubjects(_ list: [DetectedSubject]) -> Int {
+        var n = 0
+        for d in list where d.selected && !d.name.trimmingCharacters(in: .whitespaces).isEmpty {
+            var s = library.addSubject(name: d.name, semester: d.semester)
+            s.colorHex = d.colorHex
+            s.icon = Self.guessIcon(d.name)
+            library.saveSubject(s)
+            n += 1
+        }
+        detected = nil
+        if n > 0 {
+            notice = n == 1 ? "1 matière créée." : "\(n) matières créées."
+            // les cours en attente de rangement sont réanalysés avec les nouvelles matières
+            for s in library.sessions where s.needsFiling && !s.analyzing { analyze(s, force: true) }
+        }
+        return n
+    }
+
+    static func guessIcon(_ name: String) -> String {
+        let n = Words.norm(name)
+        let table: [(String, [String])] = [
+            ("text.bubble", ["anglais", "english", "langue", "espagnol", "allemand", "italien", "chinois", "arabe", "russe"]),
+            ("eurosign.circle", ["fiscal", "financ", "econom", "compta", "gestion", "banc", "monnaie", "budget"]),
+            ("globe.europe.africa", ["international", "europe", "union europeenne", "geo", "monde", "relations"]),
+            ("book.closed", ["histoire", "historique", "philosophie", "lettres", "litterature", "culture"]),
+            ("pencil.and.outline", ["methodo", "redaction", "expression", "ecrit", "dissertation"]),
+            ("building.2", ["societe", "entreprise", "commercial", "affaires", "travail", "social"]),
+            ("building.columns", ["droit", "juridique", "justice", "penal", "civil", "constitution", "administratif", "institution", "public"]),
+        ]
+        for (icon, words) in table where words.contains(where: { n.contains($0) }) { return icon }
+        return "book.closed"
+    }
+
+    /// Cours à ranger dans la matière en cours de création (menus « Nouvelle matière… »).
+    @Published var assignNewSubjectTo: UUID?
+
+    func newSubject(for course: UUID? = nil) {
+        assignNewSubjectTo = course
+        let used = Set(library.subjects.map(\.colorHex))
+        var s = Subject(name: "", colorHex: Subject.palette.first { !used.contains($0) } ?? Subject.palette[library.subjects.count % Subject.palette.count])
         s.semester = library.subjects.last?.semester ?? "S1"
         editingSubject = s
     }

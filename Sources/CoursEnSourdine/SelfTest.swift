@@ -15,6 +15,7 @@ enum SelfTest {
         if args.contains("--selftest-ics") { icsTest(); exit(0) }
         if args.contains("--selftest-suggest") { suggestTest(); exit(0) }
         if args.contains("--selftest-vault") { vaultTest(); exit(0) }
+        if args.contains("--selftest-detect") { detectTest(); exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
         let fetchOnly = args.contains("--selftest-fetch-only")
@@ -254,5 +255,31 @@ extension SelfTest {
         } catch {
             print("COFFRE ÉCHEC :", error.localizedDescription)
         }
+    }
+}
+
+
+extension SelfTest {
+    static func detectTest() {
+        let titles: [(String, Int)] = [
+            ("CM - DROIT DES SOCIETES - L3 Droit - Amphi B", 3), ("TD Droit des sociétés gr. 3", 2),
+            ("L3 DROIT - Droit civil - TD gr. 2", 2), ("Histoire du droit (CM) - M. Durand", 3),
+            ("Dentiste", 1), ("Anglais juridique - Salle 4", 2), ("UE5 DROIT FISCAL", 2), ("Cours de Droit administratif", 2),
+        ]
+        var events: [CourseEvent] = []
+        var d = Date()
+        for (t, n) in titles {
+            for i in 0..<n {
+                d = d.addingTimeInterval(86400)
+                events.append(CourseEvent(id: "\(t)\(i)", title: t, start: d, end: d.addingTimeInterval(5400)))
+            }
+        }
+        for (t, _) in titles { print(t, "→", CourseEvent.subjectName(from: t)) }
+        let found = SubjectDetector.detect(events, existing: [Subject(name: "Anglais juridique", colorHex: "#3b82f6")])
+        print("— matières trouvées —")
+        for f in found { print(f.selected ? "[x]" : "[ ]", f.name, "·", f.detail) }
+        let keys = Set(found.map { Words.norm($0.name) })
+        let ok = keys == ["droit des societes", "droit civil", "histoire du droit", "droit fiscal", "droit administratif"]
+        print(ok ? "DÉTECTION OK" : "DÉTECTION ÉCHEC")
     }
 }

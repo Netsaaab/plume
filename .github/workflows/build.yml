@@ -44,6 +44,11 @@ jobs:
         run: |
           "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-suggest 2>&1 | tee build/selftest-suggest.txt
 
+      - name: Auto-test matières tirées de l'emploi du temps
+        continue-on-error: true
+        run: |
+          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-detect 2>&1 | tee build/selftest-detect.txt
+
       - name: Auto-test chiffrement
         continue-on-error: true
         timeout-minutes: 2
@@ -110,9 +115,11 @@ jobs:
           shoot calendar light 4
           shoot settings light 5
           shoot home dark 6
+          shoot onboarding dark 7
+          shoot sheet light 8
           defaults write fr.coursensourdine.app theme system
           log show --last 3m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
-          for i in 1 2 3 4 5 6; do
+          for i in 1 2 3 4 5 6 7 8; do
             if [ -f build/capture-$i.png ]; then
               sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null
               echo "CAPTURE-$i-DEBUT"

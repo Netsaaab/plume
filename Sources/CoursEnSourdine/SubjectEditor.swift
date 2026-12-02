@@ -4,6 +4,7 @@ import SwiftUI
 struct SubjectEditor: View {
     @State var subject: Subject
     @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var state: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var newKeyword = ""
     @State private var customColor: Color
@@ -108,11 +109,18 @@ struct SubjectEditor: View {
                         .buttonStyle(.plain).foregroundStyle(.red).font(.system(size: 13))
                 }
                 Spacer()
-                Button("Annuler") { dismiss() }.buttonStyle(OutlineButton())
+                Button("Annuler") {
+                    state.assignNewSubjectTo = nil
+                    dismiss()
+                }
+                .buttonStyle(OutlineButton())
                 Button("Enregistrer") {
                     addKeyword()
                     subject.name = subject.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let wasNew = isNew
                     library.saveSubject(subject)
+                    if wasNew, let course = state.assignNewSubjectTo { state.move(course, to: subject.id) }
+                    state.assignNewSubjectTo = nil
                     dismiss()
                 }
                 .buttonStyle(PrimaryButton())

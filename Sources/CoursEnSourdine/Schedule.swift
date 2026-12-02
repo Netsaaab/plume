@@ -21,25 +21,40 @@ struct CourseEvent: Identifiable, Hashable {
         return nil
     }
 
-    /// Intitulé sans « CM », « TD », groupes et salles : un nom de matière possible.
-    var subjectGuess: String {
+    /// Intitulé sans « CM », « TD », codes, groupes, salles ni enseignants : un nom de matière possible.
+    /// « L3 DROIT - Droit civil - TD gr. 2 » → « Droit civil » ; « CM Droit des sociétés - Amphi B » → « Droit des sociétés »
+    var subjectGuess: String { Self.subjectName(from: title) }
+
+    static func subjectName(from title: String) -> String {
         func clean(_ raw: String) -> String {
             var t = raw
-            for pattern in [#"(?i)\b(CM|TD|TP|cours magistral|travaux dirig[ée]s|amphi\w*)\b"#,
-                            #"(?i)\bgr(ou)?p?e?\.?\s*\d+\w*\b"#, #"(?i)\bs[ée]ance\s*\d+\b"#,
-                            #"\(.*?\)"#, #"\[.*?\]"#, #"(?i)\b(salle|bât(iment)?)\b.*$"#] {
+            let patterns = [
+                #"(?i)\b(CM|TD|TP|TDs|CMs|cours magistral|cours|travaux dirig[ée]s|travaux pratiques|amphi\w*|conf[ée]rence de m[ée]thode|s[ée]minaire)\b"#,
+                #"(?i)\b(groupes?|grp|gpe)\.?\s*\w+\b"#, #"(?i)\bgr\.?\s*\d+\w*\b"#, #"(?i)\bs[ée]ance\s*\d+\b"#,
+                #"\b(L|M)\s?\d\b"#, #"(?i)\b(UE|EC|ECUE|UEF|UEC)\s*[\w.]*\d[\w.]*\b"#, #"\bS\d\b"#,
+                #"\b[A-Z]{2,}[0-9]{2,}[A-Z0-9]*\b"#, #"\b[A-Z0-9]{3,}-[A-Z0-9]{2,}\b"#,
+                #"\b(M|Mme|Mr|Pr|Prof|Dr)\.?\s+\p{Lu}[\p{L}-]+"#,
+                #"\(.*?\)"#, #"\[.*?\]"#, #"(?i)\b(salle|bât(iment)?|amphith[ée][aâ]tre|en ligne|distanciel|visio)\b.*$"#,
+            ]
+            for pattern in patterns {
                 t = t.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
             }
-            return t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
-                .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-–—:|/·,.")))
+            t = t.replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-–—:|/·,.;")))
+            t = t.replacingOccurrences(of: #"(?i)^(?:(?:de la|de|du|des)\s+|de l'|d')"#, with: "", options: .regularExpression)
+            // TOUT EN MAJUSCULES → « Tout en majuscules »
+            let letters = t.filter(\.isLetter)
+            if letters.count >= 4, Double(letters.filter(\.isUppercase).count) / Double(letters.count) > 0.7 {
+                t = t.lowercased()
+            }
+            return Words.capitalizedFirst(t)
         }
-        let parts = title.replacingOccurrences(of: #"\s+[-–—|/]\s+|:"#, with: "\u{1}", options: .regularExpression)
+        let parts = title.replacingOccurrences(of: #"\s+[-–—|/]\s+|:|\s-|-\s"#, with: "\u{1}", options: .regularExpression)
             .components(separatedBy: "\u{1}")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-        for p in parts {
-            let c = clean(p)
-            if c.filter(\.isLetter).count >= 3 { return c }
-        }
+            .map { clean($0) }
+            .filter { $0.filter(\.isLetter).count >= 3 }
+        // la partie la plus parlante (la plus longue) : évite « Droit » dans « L3 DROIT - Droit civil »
+        if let best = parts.max(by: { $0.filter(\.isLetter).count < $1.filter(\.isLetter).count }) { return best }
         let whole = clean(title)
         return whole.isEmpty ? title : whole
     }
@@ -523,5 +538,70 @@ enum ICSParser {
             }
         }
         return total > 0 ? total : nil
+    }
+}
+
+
+// MARK: - Matières tirées de l'emploi du temps
+
+struct DetectedSubject: Identifiable, Hashable {
+    var key: String
+    var name: String
+    var count: Int
+    var hours: Double
+    var kinds: [String]
+    var semester: String
+    var colorHex: String
+    var selected: Bool
+    var id: String { key }
+
+    var detail: String {
+        var parts = ["\(count) créneau\(count > 1 ? "x" : "")"]
+        if !kinds.isEmpty { parts.append(kinds.joined(separator: ", ")) }
+        parts.append(Subject.semesterLabel(semester))
+        return parts.joined(separator: " · ")
+    }
+}
+
+enum SubjectDetector {
+    /// Regroupe les créneaux par matière (d'après leur intitulé), sans celles qui existent déjà.
+    static func detect(_ events: [CourseEvent], existing: [Subject]) -> [DetectedSubject] {
+        let ignored = ["reunion", "rdv", "rendez-vous", "anniversaire", "dejeuner", "diner", "pause", "vacances", "ferie",
+                       "conge", "medecin", "dentiste", "sport", "soiree", "apero", "rappel", "anniv", "fete"]
+        var groups: [String: [CourseEvent]] = [:]
+        var names: [String: [String: Int]] = [:]
+        for e in events where e.duration >= 30 * 60 && e.duration <= 6 * 3600 {
+            let name = e.subjectGuess
+            let key = Words.norm(name)
+            guard key.filter(\.isLetter).count >= 3, !ignored.contains(where: { key.contains($0) }) else { continue }
+            if Analyzer.matchSubject(e.title, existing) != nil { continue }
+            if existing.contains(where: { Words.norm($0.name) == key }) { continue }
+            groups[key, default: []].append(e)
+            names[key, default: [:]][name, default: 0] += 1
+        }
+        let used = Set(existing.map(\.colorHex))
+        var palette = Subject.palette.filter { !used.contains($0) }
+        if palette.isEmpty { palette = Subject.palette }
+        var out: [DetectedSubject] = []
+        let cal = Calendar.current
+        for (key, list) in groups {
+            let kinds = Array(Set(list.compactMap(\.kind))).sorted()
+            // un cours revient plusieurs fois ; un événement isolé sans « CM »/« TD » est sans doute personnel
+            guard list.count >= 2 || !kinds.isEmpty else { continue }
+            // la variante la plus fréquente, en préférant celle qui a ses accents (« sociétés » plutôt que « SOCIETES »)
+            func score(_ kv: (key: String, value: Int)) -> Int {
+                kv.value + (kv.key != kv.key.folding(options: .diacriticInsensitive, locale: nil) ? 1000 : 0)
+            }
+            let name = names[key]?.max { score($0) < score($1) }?.key ?? key
+            let months = list.map { cal.component(.month, from: $0.start) }
+            let firstHalf = months.filter { $0 >= 8 || $0 == 1 }.count
+            let semester = firstHalf * 2 >= months.count ? "S1" : "S2"
+            let hours = list.reduce(0) { $0 + $1.duration } / 3600
+            out.append(DetectedSubject(key: key, name: name, count: list.count, hours: hours, kinds: kinds,
+                                       semester: semester, colorHex: "", selected: list.count >= 3 || !kinds.isEmpty))
+        }
+        out.sort { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
+        for i in out.indices { out[i].colorHex = palette[i % palette.count] }
+        return out
     }
 }
