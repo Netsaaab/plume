@@ -34,6 +34,22 @@ jobs:
           fi
           ls -la build/test-fr.aiff
 
+      - name: Auto-test emploi du temps (iCal, récurrences)
+        continue-on-error: true
+        run: |
+          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-ics 2>&1 | tee build/selftest-ics.txt
+
+      - name: Auto-test analyse (nom et rangement proposés)
+        continue-on-error: true
+        run: |
+          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-suggest 2>&1 | tee build/selftest-suggest.txt
+
+      - name: Auto-test chiffrement
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-vault 2>&1 | tee build/selftest-vault.txt
+
       - name: Auto-test (fichier)
         continue-on-error: true
         run: |
@@ -73,18 +89,36 @@ jobs:
           echo "--- extrait du texte ---"
           "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -E "^\[" | head -8 || true
 
-      - name: Lancer l'app et faire une capture d'écran
+      - name: Lancer l'app et faire des captures d'écran
         continue-on-error: true
         run: |
+          defaults write fr.coursensourdine.app theme light
           open "build/Cours en sourdine.app"
           sleep 12
           pgrep -fl CoursEnSourdine && echo "APP EN MARCHE" || echo "APP ARRÊTÉE"
+          osascript -e 'tell application "Cours en sourdine" to activate' || true
+          sleep 2
           screencapture -x build/capture-1.png || true
-          osascript -e 'tell application "System Events" to keystroke "b" using {command down, shift down}' || true
-          sleep 4
+          osascript -e 'tell application "System Events" to keystroke "1" using {command down}' || true
+          sleep 3
           screencapture -x build/capture-2.png || true
+          osascript -e 'tell application "System Events" to keystroke "," using {command down}' || true
+          sleep 3
+          screencapture -x build/capture-3.png || true
+          osascript -e 'tell application "System Events" to keystroke "2" using {command down}' || true
+          sleep 3
+          screencapture -x build/capture-4.png || true
+          pgrep -fl CoursEnSourdine && echo "APP TOUJOURS EN MARCHE" || echo "APP ARRÊTÉE"
           pkill -f CoursEnSourdine || true
-          log show --last 2m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|error" | head -20 || true
+          log show --last 3m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
+          for i in 1 2 3 4; do
+            if [ -f build/capture-$i.png ]; then
+              sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null
+              echo "CAPTURE-$i-DEBUT"
+              base64 -i build/petit-$i.jpg | fold -w 2000
+              echo "CAPTURE-$i-FIN"
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:

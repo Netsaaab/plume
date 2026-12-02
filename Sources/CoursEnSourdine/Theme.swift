@@ -1,0 +1,219 @@
+import AppKit
+import SwiftUI
+
+extension Color {
+    init(hex: String) {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        let v = UInt64(s, radix: 16) ?? 0x3b82f6
+        self.init(.sRGB, red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+
+    /// Fond des pages (blanc en clair, gris foncé en sombre).
+    static let page = Color(nsColor: .textBackgroundColor)
+    static let line = Color.primary.opacity(0.09)
+    static let soft = Color.primary.opacity(0.04)
+    static let softer = Color.primary.opacity(0.025)
+
+    var hexString: String {
+        let c = NSColor(self).usingColorSpace(.sRGB) ?? .systemBlue
+        return String(format: "#%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+}
+
+extension Subject {
+    var color: Color { Color(hex: colorHex) }
+    /// Texte lisible posé sur la couleur de la matière (noir sur les couleurs claires).
+    var onColor: Color { Self.onColor(colorHex) }
+
+    static func onColor(_ hex: String) -> Color {
+        var s = hex
+        if s.hasPrefix("#") { s.removeFirst() }
+        let v = UInt64(s, radix: 16) ?? 0
+        let r = Double((v >> 16) & 0xff) / 255, g = Double((v >> 8) & 0xff) / 255, b = Double(v & 0xff) / 255
+        return 0.299 * r + 0.587 * g + 0.114 * b > 0.62 ? Color.black.opacity(0.85) : Color.white
+    }
+}
+
+/// Taille du texte des cours (réglage).
+enum TextSize {
+    static func body(_ v: Int) -> CGFloat { [14, 16, 18][max(0, min(2, v))] }
+}
+
+// MARK: - Boutons
+
+/// Bouton principal : noir en clair, blanc en sombre.
+struct PrimaryButton: ButtonStyle {
+    var tint: Color? = nil
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13.5, weight: .semibold))
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .foregroundStyle(tint == nil ? Color.page : Color.white)
+            .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: 10))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Bouton secondaire : bordure fine.
+struct OutlineButton: ButtonStyle {
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: compact ? 12.5 : 13.5))
+            .padding(.horizontal, compact ? 10 : 13)
+            .frame(height: compact ? 28 : 34)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: compact ? 8 : 9))
+            .overlay(RoundedRectangle(cornerRadius: compact ? 8 : 9).stroke(Color.line))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Bouton de la barre du haut.
+struct NavButton: ButtonStyle {
+    var active = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 11)
+            .frame(height: 32)
+            .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.75))
+            .background(active ? Color.soft : (configuration.isPressed ? Color.softer : Color.clear), in: RoundedRectangle(cornerRadius: 9))
+            .contentShape(Rectangle())
+    }
+}
+
+/// Pastille (filtres, choix rapides).
+struct ChipButton: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12.5))
+            .padding(.horizontal, 11)
+            .frame(height: 28)
+            .foregroundStyle(selected ? Color.page : Color.primary)
+            .background(selected ? Color.primary : Color.page, in: Capsule())
+            .overlay(Capsule().stroke(selected ? Color.clear : Color.line))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Capsule())
+    }
+}
+
+// MARK: - Conteneurs
+
+struct Card<Content: View>: View {
+    var padding: CGFloat = 16
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) { content }
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.line))
+    }
+}
+
+/// Sélecteur en pilule (segments), comme dans la maquette.
+struct PillPicker<T: Hashable>: View {
+    let options: [(T, String)]
+    @Binding var selection: T
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(options, id: \.0) { opt in
+                let value = opt.0
+                Button { selection = value } label: {
+                    Text(opt.1)
+                        .font(.system(size: 12.5))
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(selection == value ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                        .shadow(color: selection == value ? .black.opacity(0.12) : .clear, radius: 1, y: 1)
+                        .foregroundStyle(selection == value ? Color.primary : Color.secondary)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Mise en page « qui va à la ligne » (pastilles).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? 600
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, widest: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > maxW { x = 0; y += rowH + spacing; rowH = 0 }
+            x += s.width + spacing
+            rowH = max(rowH, s.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: min(maxW, widest), height: y + rowH)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + s.width > bounds.maxX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            rowH = max(rowH, s.height)
+        }
+    }
+}
+
+/// Petit carré de couleur d'une matière.
+struct SubjectDot: View {
+    var color: Color
+    var size: CGFloat = 10
+    var square = false
+    var body: some View {
+        RoundedRectangle(cornerRadius: square ? size * 0.3 : size / 2)
+            .fill(color)
+            .frame(width: size, height: size)
+    }
+}
+
+/// Champ de recherche discret.
+struct SearchField: View {
+    var prompt = "Rechercher"
+    @Binding var text: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+            TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 13))
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+/// Interrupteur avec intitulé, sur une ligne de réglage.
+struct SettingRow<Trailing: View>: View {
+    let title: String
+    var detail: String? = nil
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13.5))
+                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(minHeight: 32)
+    }
+}

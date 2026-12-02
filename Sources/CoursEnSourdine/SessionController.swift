@@ -4,7 +4,10 @@ import SwiftUI
 /// Réglages communs d'une transcription.
 struct CaptureOptions {
     var title: String
-    var folder: String
+    var subjectID: UUID?
+    var eventID: String?
+    /// Heure réelle du cours, si on la connaît (cours en direct, fichier daté, créneau choisi).
+    var recordedAt: Date?
     var localeID: String
     var record: Bool
     var mute: Bool
@@ -22,6 +25,8 @@ final class SessionController: ObservableObject {
     @Published var detail = ""
     @Published var warning: String?
     @Published var effectiveSpeed: Double = 1
+    /// Appelé quand une transcription se termine (pour l'analyse et le rangement).
+    var onFinished: ((Session) -> Void)?
 
     private let library: LibraryStore
     private nonisolated(unsafe) var transcriber: Transcriber?
@@ -104,8 +109,11 @@ final class SessionController: ObservableObject {
         effectiveSpeed = speed
         audioQueue.sync { self.speedForAudio = speed }
         var s = Session(title: options.title.isEmpty ? (name.isEmpty ? "Cours" : name) : options.title,
-                        folder: options.folder, source: source, sourceName: name, speed: speed,
-                        locale: options.localeID, status: .running)
+                        source: source, sourceName: name, speed: speed, locale: options.localeID, status: .running)
+        s.subjectID = options.subjectID
+        s.eventID = options.eventID
+        // en direct (application, micro, vidéo à vitesse normale) : l'heure du cours est maintenant
+        s.recordedAt = options.recordedAt ?? (speed == 1 ? Date() : nil)
         if options.record {
             let fileName = s.id.uuidString + ".m4a"
             if let r = try? Recorder(url: library.audioURL(fileName)) {
@@ -139,9 +147,11 @@ final class SessionController: ObservableObject {
     func startFile(_ url: URL, startAt: Double, options: CaptureOptions) {
         guard !isActive else { return }
         reset()
-        let s = Session(title: options.title.isEmpty ? url.deletingPathExtension().lastPathComponent : options.title,
-                        folder: options.folder, source: .file, sourceName: url.lastPathComponent,
-                        locale: options.localeID, status: .running)
+        var s = Session(title: options.title.isEmpty ? url.deletingPathExtension().lastPathComponent : options.title,
+                        source: .file, sourceName: url.lastPathComponent, locale: options.localeID, status: .running)
+        s.subjectID = options.subjectID
+        s.eventID = options.eventID
+        s.recordedAt = options.recordedAt
         session = s
         library.save(s)
         phase = .preparing("Extraction du son…")
@@ -163,9 +173,12 @@ final class SessionController: ObservableObject {
                     fallback: @escaping (String) -> Void) {
         guard !isActive else { return }
         reset()
-        let s = Session(title: options.title.isEmpty ? "Cours" : options.title, folder: options.folder,
+        var s = Session(title: options.title.isEmpty ? "Cours" : options.title,
                         source: .browser, sourceName: "téléchargement (\(source.label))", speed: 0,
                         locale: options.localeID, status: .running)
+        s.subjectID = options.subjectID
+        s.eventID = options.eventID
+        s.recordedAt = options.recordedAt
         session = s
         library.save(s)
         phase = .preparing("Recherche du son de la vidéo…")
@@ -287,6 +300,7 @@ final class SessionController: ObservableObject {
         progress = nil
         detail = reason
         phase = .done
+        if let s = session { onFinished?(s) }
     }
 
     private func fail(_ error: Error) {

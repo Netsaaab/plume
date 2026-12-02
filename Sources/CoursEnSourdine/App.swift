@@ -1,19 +1,22 @@
+import AVFoundation
+import AppKit
+import LocalAuthentication
 import SwiftUI
+import UniformTypeIdentifiers
 
-enum Route: Hashable {
-    case new, browser, live
-    case session(UUID)
-}
+enum Page: Hashable {
+    case home, courses, calendar, settings, browser, live
+    case course(UUID)
 
-enum SortOrder: String, CaseIterable, Identifiable {
-    case recent, oldest, title, longest
-    var id: String { rawValue }
     var label: String {
         switch self {
-        case .recent: return "Plus récentes"
-        case .oldest: return "Plus anciennes"
-        case .title: return "Titre (A → Z)"
-        case .longest: return "Plus longues"
+        case .home: return "Transcrire"
+        case .courses: return "Mes cours"
+        case .calendar: return "Emploi du temps"
+        case .settings: return "Réglages"
+        case .browser: return "Navigateur"
+        case .live: return "Transcription"
+        case .course: return "Cours"
         }
     }
 }
@@ -23,15 +26,300 @@ final class AppState: ObservableObject {
     let library: LibraryStore
     let controller: SessionController
     let browser: BrowserModel
-    @Published var route: Route? = .new
-    @Published var search = ""
-    @Published var sort: SortOrder = .recent
+    let schedule: ScheduleStore
+
+    @Published var page: Page = .home
+    @Published private(set) var history: [Page] = []
+    @Published private(set) var queue: [URL] = []
+    /// Cours qui vient d'être transcrit (carte de fin sur l'accueil).
+    @Published var finishedID: UUID?
+    @Published var locked = false
+    @Published var editingSubject: Subject?
+    /// Lien ouvert dans le navigateur : la transcription démarre dès que la vidéo joue.
+    @Published var autoTranscribe = false
+    @Published var notice: String?
+    /// Mot recherché depuis « Mes cours », surligné dans le cours ouvert.
+    @Published var findText = ""
+
+    private var pendingEvent: CourseEvent?
+    private var resignedAt: Date?
+    private var observers: [NSObjectProtocol] = []
 
     init() {
+        Pref.registerDefaults()
         let lib = LibraryStore()
         library = lib
         controller = SessionController(library: lib)
         browser = BrowserModel()
+        schedule = ScheduleStore()
+        locked = UserDefaults.standard.bool(forKey: Pref.lock)
+        controller.onFinished = { [weak self] s in self?.finished(s) }
+
+        let nc = NotificationCenter.default
+        observers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resignedAt = Date() }
+        })
+        observers.append(nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.becameActive() }
+        })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if UserDefaults.standard.bool(forKey: Pref.lock) { self?.locked = true }
+            }
+        })
+        Task { await schedule.sync() }
+        Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.schedule.sync() }
+        }
+    }
+
+    private func becameActive() {
+        if UserDefaults.standard.bool(forKey: Pref.lock), let r = resignedAt, Date().timeIntervalSince(r) > 300 {
+            locked = true
+        }
+        resignedAt = nil
+        if !controller.isActive { library.reloadIfShared() }
+    }
+
+    // MARK: - Navigation
+
+    var backLabel: String { history.last?.label ?? "Transcrire" }
+
+    func go(_ p: Page) {
+        guard p != page else { return }
+        history.append(page)
+        if history.count > 30 { history.removeFirst() }
+        page = p
+    }
+
+    func back() {
+        page = history.popLast() ?? .home
+    }
+
+    func home() {
+        history = []
+        page = .home
+    }
+
+    // MARK: - Lancer une transcription
+
+    func options(title: String = "", subjectID: UUID? = nil, eventID: String? = nil, recordedAt: Date? = nil) -> CaptureOptions {
+        let d = UserDefaults.standard
+        return CaptureOptions(title: title, subjectID: subjectID, eventID: eventID, recordedAt: recordedAt,
+                              localeID: d.string(forKey: Pref.locale) ?? "fr-FR",
+                              record: d.bool(forKey: Pref.record), mute: d.bool(forKey: Pref.mute))
+    }
+
+    /// Fichiers ou dossiers déposés : transcrits l'un après l'autre.
+    func enqueue(_ urls: [URL], event: CourseEvent? = nil) {
+        let files = Self.expand(urls)
+        guard !files.isEmpty else {
+            notice = "Aucun fichier audio ou vidéo trouvé."
+            return
+        }
+        if let event { pendingEvent = event }
+        queue.append(contentsOf: files)
+        startNext()
+    }
+
+    func clearQueue() { queue.removeAll() }
+
+    private func startNext() {
+        guard !controller.isActive, !queue.isEmpty else { return }
+        let url = queue.removeFirst()
+        let ev = pendingEvent
+        pendingEvent = nil
+        Task {
+            let date = await Self.recordingDate(url)
+            let opts = options(title: url.deletingPathExtension().lastPathComponent, eventID: ev?.id, recordedAt: ev?.start ?? date)
+            controller.startFile(url, startAt: 0, options: opts)
+        }
+    }
+
+    static func expand(_ urls: [URL]) -> [URL] {
+        var out: [URL] = []
+        let fm = FileManager.default
+        func isMedia(_ u: URL) -> Bool {
+            guard let t = UTType(filenameExtension: u.pathExtension.lowercased()) else { return false }
+            return t.conforms(to: .audiovisualContent) || t.conforms(to: .audio) || t.conforms(to: .movie)
+        }
+        for u in urls {
+            _ = u.startAccessingSecurityScopedResource()
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: u.path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                let items = fm.enumerator(at: u, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?
+                    .compactMap { $0 as? URL }.filter(isMedia) ?? []
+                out += items.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            } else if isMedia(u) {
+                out.append(u)
+            }
+        }
+        return out
+    }
+
+    /// Date d'enregistrement inscrite dans le fichier (dictaphone, caméra…), si elle existe.
+    static func recordingDate(_ url: URL) async -> Date? {
+        let asset = AVURLAsset(url: url)
+        if let item = try? await asset.load(.creationDate), let d = try? await item.load(.dateValue) { return d }
+        return nil
+    }
+
+    /// Lien collé : fichier ou flux → téléchargé directement ; page de cours → navigateur intégré.
+    func transcribeLink(_ raw: String) {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if !text.contains("://") { text = "https://" + text }
+        guard let url = URL(string: text), url.host != nil else {
+            notice = "Cette adresse n'est pas valide."
+            return
+        }
+        let path = url.path.lowercased()
+        let mediaExt = ["mp4", "m4a", "mp3", "mov", "m4v", "aac", "wav"]
+        if path.hasSuffix(".m3u8") || mediaExt.contains(url.pathExtension.lowercased()) {
+            let src: MediaSource = path.hasSuffix(".m3u8") ? .hls(url) : .file(url)
+            let fetcher = Fetcher(cookies: [], userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", referer: nil)
+            controller.startFetch(src, fetcher: fetcher, startAt: 0, options: options(title: url.deletingPathExtension().lastPathComponent)) { [weak self] why in
+                guard let self else { return }
+                self.notice = "Téléchargement direct impossible (\(why)). Le lien s'ouvre dans le navigateur intégré."
+                self.openInBrowser(url)
+            }
+        } else {
+            openInBrowser(url)
+        }
+    }
+
+    private func openInBrowser(_ url: URL) {
+        browser.address = url.absoluteString
+        browser.go()
+        autoTranscribe = true
+        go(.browser)
+    }
+
+    // MARK: - Fin de transcription : analyse et rangement
+
+    private func finished(_ s: Session) {
+        if let a = s.audioFile { library.storeAudio(a) }
+        if s.source == .file || s.speed == 0 || page == .home { finishedID = s.id }
+        analyze(s)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startNext() }
+    }
+
+    /// Propose (ou applique) un nom et une matière. `force` : à la demande, même si le réglage est désactivé.
+    func analyze(_ s0: Session, force: Bool = false) {
+        let mode = UserDefaults.standard.string(forKey: Pref.naming) ?? "propose"
+        guard var s = library.session(s0.id) else { return }
+        if s.wordCount < 20 || (mode == "off" && !force) {
+            if s.subjectID == nil {
+                s.needsFiling = true
+                library.save(s)
+            }
+            return
+        }
+        var event: CourseEvent?
+        if UserDefaults.standard.bool(forKey: Pref.useCalendar) {
+            if let eid = s.eventID { event = schedule.event(id: eid, around: s.when) }
+            if event == nil, let r = s.recordedAt { event = schedule.event(covering: r, duration: s.duration) }
+        }
+        s.analyzing = true
+        library.save(s)
+        let subjects = library.subjects
+        let others = library.sessions
+        let snapshot = s
+        Task {
+            let sug = await Analyzer.suggest(for: snapshot, subjects: subjects, others: others, event: event)
+            guard var cur = library.session(snapshot.id) else { return }
+            cur.analyzing = false
+            if mode == "auto" && !force {
+                library.save(cur)
+                file(cur.id, title: sug.title, subjectID: sug.subjectID, newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
+                if let f = library.session(cur.id) {
+                    notice = "« \(f.title) » rangé dans \(library.subject(f.subjectID)?.name ?? "Mes cours")."
+                }
+            } else {
+                cur.suggestion = sug
+                cur.needsFiling = true
+                library.save(cur)
+            }
+        }
+    }
+
+    /// Range un cours : nom, matière (créée si besoin), type.
+    func file(_ id: UUID, title: String, subjectID: UUID?, newSubjectName: String?, kind: String, suggestion: Suggestion?) {
+        guard var s = library.session(id) else { return }
+        var sid = subjectID
+        if sid == nil, let n = newSubjectName?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
+            sid = (library.subjects.first { Words.norm($0.name) == Words.norm(n) } ?? library.addSubject(name: n)).id
+        }
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { s.title = t }
+        s.subjectID = sid
+        s.kind = kind
+        if let sug = suggestion {
+            if let e = sug.eventID { s.eventID = e }
+            if !sug.themes.isEmpty { s.themes = sug.themes }
+        }
+        s.needsFiling = sid == nil
+        s.suggestion = nil
+        library.save(s)
+        if controller.session?.id == id { controller.session = s }
+        if finishedID == id { finishedID = nil }
+    }
+
+    func accept(_ s: Session) {
+        guard let sug = s.suggestion else { return }
+        file(s.id, title: sug.title, subjectID: sug.subjectID, newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
+    }
+
+    func move(_ id: UUID, to subject: UUID?) {
+        guard var s = library.session(id) else { return }
+        s.subjectID = subject
+        s.needsFiling = subject == nil
+        if subject != nil { s.suggestion = nil }
+        library.save(s)
+        if finishedID == id, subject != nil { finishedID = nil }
+    }
+
+    func setKind(_ id: UUID, _ kind: String) {
+        guard var s = library.session(id) else { return }
+        s.kind = kind
+        library.save(s)
+    }
+
+    func newSubject() {
+        var s = Subject(name: "", colorHex: Subject.palette[library.subjects.count % Subject.palette.count])
+        s.semester = library.subjects.last?.semester ?? "S1"
+        editingSubject = s
+    }
+
+    // MARK: - Verrou Touch ID
+
+    func unlock() {
+        let ctx = LAContext()
+        var err: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
+            locked = false
+            return
+        }
+        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "ouvrir tes cours") { ok, _ in
+            Task { @MainActor in if ok { self.locked = false } }
+        }
+    }
+
+    /// Vérifie l'identité avant d'activer le verrou.
+    func confirmIdentity() async -> Bool {
+        let ctx = LAContext()
+        var err: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return false }
+        return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "activer le verrouillage de Cours en sourdine")) ?? false
+    }
+
+    static func applyTheme(_ value: String) {
+        switch value {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
     }
 }
 
@@ -40,17 +328,24 @@ struct CoursApp: App {
 
     var body: some Scene {
         WindowGroup("Cours en sourdine") {
-            ContentView()
+            RootView()
                 .environmentObject(state)
                 .environmentObject(state.library)
                 .environmentObject(state.controller)
                 .environmentObject(state.browser)
-                .frame(minWidth: 1000, minHeight: 660)
+                .environmentObject(state.schedule)
+                .frame(minWidth: 940, minHeight: 640)
         }
+        .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Nouvelle transcription") { state.route = .new }.keyboardShortcut("n")
-                Button("Navigateur") { state.route = .browser }.keyboardShortcut("b", modifiers: [.command, .shift])
+                Button("Transcrire") { state.home() }.keyboardShortcut("n")
+                Button("Mes cours") { state.go(.courses) }.keyboardShortcut("1")
+                Button("Emploi du temps") { state.go(.calendar) }.keyboardShortcut("2")
+                Button("Navigateur intégré") { state.go(.browser) }.keyboardShortcut("b", modifiers: [.command, .shift])
+            }
+            CommandGroup(replacing: .appSettings) {
+                Button("Réglages…") { state.go(.settings) }.keyboardShortcut(",")
             }
         }
     }

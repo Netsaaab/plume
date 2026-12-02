@@ -1,0 +1,369 @@
+import AVFoundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class PlayerModel: ObservableObject {
+    @Published var current: Double = 0
+    @Published var duration: Double = 0
+    @Published var playing = false
+    @Published var rate: Float = 1
+    private var player: AVPlayer?
+    private var observer: Any?
+
+    func load(_ url: URL?) {
+        if let o = observer { player?.removeTimeObserver(o) }
+        player?.pause()
+        player = nil
+        observer = nil
+        playing = false
+        current = 0
+        duration = 0
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return }
+        let p = AVPlayer(url: url)
+        player = p
+        observer = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.current = t.seconds
+                if let d = p.currentItem?.duration.seconds, d.isFinite { self.duration = d }
+                self.playing = p.rate != 0
+            }
+        }
+    }
+
+    var available: Bool { player != nil }
+
+    func toggle() {
+        guard let p = player else { return }
+        if p.rate == 0 { p.playImmediately(atRate: rate) } else { p.pause() }
+    }
+
+    func seek(_ t: Double, play: Bool = true) {
+        guard let p = player else { return }
+        p.seek(to: CMTime(seconds: max(0, t), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        current = t
+        if play { p.playImmediately(atRate: rate) }
+    }
+
+    func setRate(_ r: Float) {
+        rate = r
+        if let p = player, p.rate != 0 { p.rate = r }
+    }
+
+    func stop() { player?.pause() }
+}
+
+struct CourseView: View {
+    let id: UUID
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var controller: SessionController
+    @EnvironmentObject var state: AppState
+    @StateObject private var player = PlayerModel()
+    @AppStorage(Pref.textSize) private var textSize = 1
+    @State private var title = ""
+    @State private var follow = true
+    @State private var confirmDelete = false
+    @State private var copied = false
+    @State private var find = ""
+    @State private var loadingAudio = false
+    @State private var savedPosition: Double = 0
+
+    private var session: Session? {
+        if let s = controller.session, s.id == id, s.status == .running { return s }
+        return library.session(id)
+    }
+
+    var body: some View {
+        if let s = session {
+            if s.status == .running {
+                LiveView()
+            } else {
+                content(s)
+            }
+        } else {
+            ContentUnavailableView("Cours introuvable", systemImage: "doc.questionmark")
+        }
+    }
+
+    private func content(_ s: Session) -> some View {
+        let subj = library.subject(s.subjectID)
+        let color = subj?.color ?? Color(hex: "#57534e")
+        let ink = subj?.onColor ?? .white
+        return VStack(spacing: 0) {
+            band(s, subj: subj, color: color, ink: ink)
+            actions(s)
+                .frame(maxWidth: 820)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+            if s.needsFiling, let sug = s.suggestion {
+                proposal(s, sug)
+                    .frame(maxWidth: 820)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 8)
+            }
+            Divider()
+            transcript(s, color: color)
+        }
+        .task(id: s.id) {
+            title = s.title
+            if !state.findText.isEmpty {
+                find = state.findText
+                state.findText = ""
+            }
+            savedPosition = s.lastPosition
+            if let a = s.audioFile {
+                loadingAudio = true
+                let url = await library.localAudio(a)
+                player.load(url)
+                loadingAudio = false
+                if s.lastPosition > 5, s.lastPosition < s.duration - 5 { player.seek(s.lastPosition, play: false) }
+            }
+        }
+        .onChange(of: player.current) { _, t in
+            if abs(t - savedPosition) > 15 { savePosition(t) }
+        }
+        .onDisappear {
+            if player.current > 0 { savePosition(player.current) }
+            player.stop()
+        }
+        .confirmationDialog("Supprimer « \(s.title) » ?", isPresented: $confirmDelete) {
+            Button("Supprimer le texte et l'audio", role: .destructive) {
+                player.stop()
+                library.delete(s)
+                state.back()
+            }
+        } message: {
+            Text("Cette action est définitive.")
+        }
+    }
+
+    // MARK: - Bandeau (titre + lecteur)
+
+    private func band(_ s: Session, subj: Subject?, color: Color, ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(subj?.name ?? "À ranger")\(s.kind.map { " · \($0)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(ink.opacity(0.8))
+            TextField("Titre", text: $title)
+                .textFieldStyle(.plain)
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(ink)
+                .onSubmit { commitTitle(s) }
+            if player.available {
+                HStack(spacing: 12) {
+                    Button { player.toggle() } label: {
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(color)
+                            .frame(width: 42, height: 42)
+                            .background(ink, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    Text(Fmt.time(player.current)).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(ink)
+                    Slider(value: Binding(get: { player.current }, set: { player.seek($0, play: player.playing) }),
+                           in: 0...max(1, player.duration))
+                        .tint(ink)
+                    Text(Fmt.time(player.duration)).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(ink.opacity(0.8))
+                    Menu {
+                        ForEach([Float(1), 1.25, 1.5, 1.75, 2], id: \.self) { r in
+                            Button(String(format: "%g×", r).replacingOccurrences(of: ".", with: ",")) { player.setRate(r) }
+                        }
+                    } label: {
+                        Text(String(format: "%g×", player.rate).replacingOccurrences(of: ".", with: ","))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .foregroundStyle(ink)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .overlay(Capsule().stroke(ink.opacity(0.5)))
+                }
+                .padding(.top, 4)
+            } else if loadingAudio {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Récupération de l'audio…").font(.system(size: 12.5)).foregroundStyle(ink.opacity(0.85))
+                }
+            } else {
+                Text("Pas d'audio enregistré pour ce cours.").font(.system(size: 12.5)).foregroundStyle(ink.opacity(0.8))
+            }
+        }
+        .frame(maxWidth: 820, alignment: .leading)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity)
+        .background(color)
+    }
+
+    // MARK: - Actions
+
+    private func actions(_ s: Session) -> some View {
+        HStack(spacing: 8) {
+            Button(copied ? "Copié ✓" : "Copier le texte") { copy(s) }.buttonStyle(OutlineButton(compact: true))
+            Menu("Exporter") {
+                Button("Texte (.txt)…") { export(s, srt: false) }
+                Button("Sous-titres (.srt)…") { export(s, srt: true) }
+                if let a = s.audioFile {
+                    Button("Afficher l'audio dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.audioURL(a)]) }
+                }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .padding(.horizontal, 10).frame(height: 28)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+            Menu("Matière") {
+                ForEach(library.subjects) { subj in
+                    Button(subj.name) { state.move(s.id, to: subj.id) }
+                }
+                Divider()
+                Button("Nouvelle matière…") { state.newSubject() }
+                Button("À ranger") { state.move(s.id, to: nil) }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .padding(.horizontal, 10).frame(height: 28)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+            Menu(s.kind ?? "Type") {
+                Button("Cours magistral (CM)") { state.setKind(s.id, "CM") }
+                Button("Travaux dirigés (TD)") { state.setKind(s.id, "TD") }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .padding(.horizontal, 10).frame(height: 28)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+            if player.available {
+                Toggle("Suivre la lecture", isOn: $follow).toggleStyle(.checkbox).font(.system(size: 12.5))
+            }
+            Spacer()
+            SearchField(prompt: "Chercher dans ce cours", text: $find).frame(width: 190)
+            Button { confirmDelete = true } label: { Image(systemName: "trash") }
+                .buttonStyle(OutlineButton(compact: true))
+                .foregroundStyle(.red)
+                .help("Supprimer")
+        }
+    }
+
+    private func proposal(_ s: Session, _ sug: Suggestion) -> some View {
+        let target = library.subject(sug.subjectID)?.name ?? sug.newSubjectName
+        return HStack(spacing: 10) {
+            Image(systemName: "sparkles").foregroundStyle(.secondary)
+            (Text("Nom proposé : ") + Text(sug.title).bold() + Text(target.map { " · \($0)" } ?? ""))
+                .font(.system(size: 13)).lineLimit(1)
+            Spacer()
+            Button(target.map { "Ranger dans \($0)" } ?? "Accepter") {
+                state.accept(s)
+                title = sug.title
+            }
+            .buttonStyle(OutlineButton(compact: true))
+        }
+        .padding(10)
+        .background(Color.softer, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    // MARK: - Texte
+
+    private func currentIndex(_ s: Session) -> Int? {
+        guard player.available, player.current > 0 else { return nil }
+        return s.segments.lastIndex { $0.start <= player.current + 0.2 }
+    }
+
+    private func transcript(_ s: Session, color: Color) -> some View {
+        let cur = currentIndex(s)
+        let q = find.trimmingCharacters(in: .whitespaces)
+        let matches = q.isEmpty ? [] : s.segments.filter { Words.norm($0.text).contains(Words.norm(q)) }.map(\.id)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if !q.isEmpty {
+                        Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "\(matches.count) passage\(matches.count > 1 ? "s" : "") avec « \(q) »")
+                            .font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.bottom, 6)
+                    }
+                    ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            Text(Fmt.stamp(seg))
+                                .font(.system(size: 12).monospacedDigit())
+                                .foregroundStyle(i == cur ? color : .secondary)
+                                .fontWeight(i == cur ? .semibold : .regular)
+                                .frame(width: 66, alignment: .leading)
+                            Text(highlighted(seg.text, q))
+                                .font(.system(size: TextSize.body(textSize)))
+                                .lineSpacing(4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, 12)
+                        .background(i == cur ? color.opacity(0.1) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                        .onTapGesture { if player.available { player.seek(seg.start) } }
+                        .id(seg.id)
+                    }
+                    if s.segments.isEmpty {
+                        Text("Aucun texte.").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: 820)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity)
+                .textSelection(.enabled)
+            }
+            .onChange(of: cur) { _, new in
+                if follow, player.playing, let i = new, i < s.segments.count {
+                    withAnimation { proxy.scrollTo(s.segments[i].id, anchor: .center) }
+                }
+            }
+            .onChange(of: matches.first) { _, first in
+                if let first { withAnimation { proxy.scrollTo(first, anchor: .center) } }
+            }
+        }
+    }
+
+    private func highlighted(_ text: String, _ q: String) -> AttributedString {
+        var a = AttributedString(text)
+        guard !q.isEmpty else { return a }
+        var searchRange = a.startIndex..<a.endIndex
+        while let r = a[searchRange].range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) {
+            a[r].backgroundColor = Color.yellow.opacity(0.45)
+            searchRange = r.upperBound..<a.endIndex
+        }
+        return a
+    }
+
+    // MARK: - Enregistrer
+
+    private func savePosition(_ t: Double) {
+        savedPosition = t
+        guard var s = library.session(id) else { return }
+        s.lastPosition = t
+        library.save(s, soon: true)
+    }
+
+    private func commitTitle(_ s: Session) {
+        let t = title.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, var cur = library.session(s.id), cur.title != t else { return }
+        cur.title = t
+        library.save(cur)
+    }
+
+    private func copy(_ s: Session) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("\(s.title)\n\n\(s.plainText)", forType: .string)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+    }
+
+    private func export(_ s: Session, srt: Bool) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = s.title.replacingOccurrences(of: "/", with: "-") + (srt ? ".srt" : ".txt")
+        panel.allowedContentTypes = [srt ? UTType(filenameExtension: "srt") ?? .plainText : .plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let content: String
+        if srt {
+            content = s.segments.enumerated().map { i, seg in
+                "\(i + 1)\n\(Fmt.srtTime(seg.mediaTime ?? seg.start)) --> \(Fmt.srtTime((seg.mediaTime ?? seg.start) + seg.end - seg.start))\n\(seg.text)\n"
+            }.joined(separator: "\n")
+        } else {
+            let subj = library.subject(s.subjectID)?.name
+            content = "\(s.title)\n\(subj.map { $0 + " — " } ?? "")\(Fmt.day.string(from: s.when))\n\n\(s.plainText)\n"
+        }
+        try? content.write(to: url, atomically: true, encoding: .utf8)
+    }
+}

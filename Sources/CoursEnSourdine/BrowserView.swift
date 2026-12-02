@@ -5,12 +5,9 @@ struct BrowserView: View {
     @EnvironmentObject var controller: SessionController
     @EnvironmentObject var state: AppState
 
-    @AppStorage("browserSpeed") private var speed = 0.0 // 0 = le plus rapide (téléchargement)
-    @AppStorage("locale") private var localeID = "fr-FR"
+    @AppStorage(Pref.browserSpeed) private var speed = 0.0 // 0 = le plus rapide (téléchargement)
     @State private var startMode = 0 // 0 début, 1 position actuelle, 2 moment précis
     @State private var startText = ""
-    @State private var folder = ""
-    @State private var title = ""
 
     private var running: Bool { controller.isActive && controller.session?.source == .browser }
 
@@ -44,7 +41,12 @@ struct BrowserView: View {
                 .padding(.vertical, 10)
                 .background(.bar)
         }
-        .navigationTitle(browser.pageTitle.isEmpty ? "Navigateur" : browser.pageTitle)
+        .onReceive(browser.$media) { m in
+            // lien collé sur l'accueil : on démarre dès que la vidéo joue
+            guard state.autoTranscribe, !controller.isActive, m.count > 0, !m.paused, Date().timeIntervalSince(m.at) < 3 else { return }
+            state.autoTranscribe = false
+            start()
+        }
     }
 
     @ViewBuilder private var bar: some View {
@@ -55,7 +57,7 @@ struct BrowserView: View {
                     Text(statusText).lineLimit(1)
                     Spacer()
                     if controller.phase == .running || isPreparing {
-                        Button("Voir le texte") { state.route = .live }
+                        Button("Voir le texte") { state.go(.live) }
                         Button("Arrêter") { controller.stop() }.keyboardShortcut(".", modifiers: .command)
                     }
                 }
@@ -91,7 +93,6 @@ struct BrowserView: View {
                     if startMode == 2 {
                         TextField("0:45:00", text: $startText).frame(width: 80)
                     }
-                    FolderField(folder: $folder).frame(maxWidth: 240)
                     Spacer()
                     Button(action: start) {
                         Label(speed == 0 ? "Transcrire au plus vite" : speed > 1 ? "Transcrire en accéléré" : "Transcrire", systemImage: "waveform")
@@ -101,6 +102,8 @@ struct BrowserView: View {
                 }
                 if controller.isActive {
                     Text("Une autre transcription est en cours.").font(.caption).foregroundStyle(.secondary)
+                } else if state.autoTranscribe {
+                    Text("Lance la vidéo du cours : la transcription démarrera toute seule.").font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -109,8 +112,9 @@ struct BrowserView: View {
     private var isPreparing: Bool { if case .preparing = controller.phase { return true } else { return false } }
 
     private func start() {
-        let opts = CaptureOptions(title: title.isEmpty ? browser.pageTitle : title, folder: folder,
-                                  localeID: localeID, record: true, mute: true)
+        var opts = state.options(title: browser.pageTitle)
+        opts.record = true
+        opts.mute = true
         let at: Double? = startMode == 0 ? 0 : startMode == 2 ? (TimeParse.seconds(startText) ?? 0) : nil
         guard speed == 0 else {
             controller.startBrowser(browser, speed: speed, startAt: at, options: opts)

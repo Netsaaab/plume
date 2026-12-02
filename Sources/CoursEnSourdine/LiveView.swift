@@ -31,7 +31,6 @@ struct LiveView: View {
                 .onChange(of: controller.volatileText) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
             }
         }
-        .navigationTitle(controller.session?.title ?? "Transcription")
     }
 
     private var header: some View {
@@ -44,10 +43,10 @@ struct LiveView: View {
                 Spacer()
                 switch controller.phase {
                 case .running, .preparing(_):
-                    Button("Arrêter") { controller.stop() }.controlSize(.large).keyboardShortcut(".", modifiers: .command)
+                    Button("Arrêter") { controller.stop() }.buttonStyle(OutlineButton()).keyboardShortcut(".", modifiers: .command)
                 case .done:
                     if let id = controller.session?.id {
-                        Button("Ouvrir dans la bibliothèque") { state.route = .session(id) }.buttonStyle(.borderedProminent)
+                        Button("Ouvrir le cours") { state.go(.course(id)) }.buttonStyle(PrimaryButton())
                     }
                 default:
                     EmptyView()
@@ -62,7 +61,7 @@ struct LiveView: View {
 
     private var statusText: String {
         switch controller.phase {
-        case .idle: return "Lance une transcription depuis « Nouvelle transcription » ou le navigateur."
+        case .idle: return "Lance une transcription depuis l'accueil."
         case .preparing(let s): return s
         case .running: return controller.detail.isEmpty ? "Transcription en cours" : controller.detail
         case .finishing: return "Transcription des derniers passages…"
@@ -81,7 +80,7 @@ struct SegmentLine: View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(stamp)
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(current ? Color.orange : Color.secondary)
+                .foregroundStyle(current ? Color.primary : Color.secondary)
                 .frame(width: 64, alignment: .leading)
             Text(text)
                 .font(.system(size: 15))
@@ -90,6 +89,6 @@ struct SegmentLine: View {
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 8)
-        .background(current ? Color.orange.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(current ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 6))
     }
 }

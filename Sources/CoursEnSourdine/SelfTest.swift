@@ -12,6 +12,9 @@ enum SelfTest {
 
     static func run() {
         let args = CommandLine.arguments
+        if args.contains("--selftest-ics") { icsTest(); exit(0) }
+        if args.contains("--selftest-suggest") { suggestTest(); exit(0) }
+        if args.contains("--selftest-vault") { vaultTest(); exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
         let fetchOnly = args.contains("--selftest-fetch-only")
@@ -113,5 +116,143 @@ enum SelfTest {
         }
         sem.wait()
         exit(box.code)
+    }
+}
+
+
+// MARK: - Emploi du temps, analyse, chiffrement
+
+extension SelfTest {
+    static let sampleICS = """
+    BEGIN:VCALENDAR\r
+    VERSION:2.0\r
+    BEGIN:VTIMEZONE\r
+    TZID:Europe/Paris\r
+    END:VTIMEZONE\r
+    BEGIN:VEVENT\r
+    UID:cm-societes@test\r
+    DTSTART;TZID=Europe/Paris:20261104T090000\r
+    DTEND;TZID=Europe/Paris:20261104T120000\r
+    RRULE:FREQ=WEEKLY;UNTIL=20261231T000000Z;BYDAY=WE\r
+    EXDATE;TZID=Europe/Paris:20261111T090000\r
+    SUMMARY:CM Droit des sociétés - Amphi B\r
+    LOCATION:Amphi B\r
+    BEGIN:VALARM\r
+    TRIGGER:-PT10M\r
+    END:VALARM\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:cm-societes@test\r
+    RECURRENCE-ID;TZID=Europe/Paris:20261118T090000\r
+    DTSTART;TZID=Europe/Paris:20261118T100000\r
+    DTEND;TZID=Europe/Paris:20261118T130000\r
+    SUMMARY:CM Droit des sociétés (déplacé)\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:td-histoire@test\r
+    DTSTART:20261203T120000Z\r
+    DURATION:PT1H30M\r
+    SUMMARY:TD Histoire du droit gr. 3\r
+    LOCATION:Salle 12\\, bâtiment\r
+     C\r
+    END:VEVENT\r
+    BEGIN:VEVENT\r
+    UID:ferie@test\r
+    DTSTART;VALUE=DATE:20261225\r
+    SUMMARY:Noël\r
+    END:VEVENT\r
+    END:VCALENDAR\r
+    """
+
+    static func icsTest() {
+        let events = ICSParser.parse(sampleICS.replacingOccurrences(of: "\\r", with: "\r"))
+        print("VEVENT lus :", events.count)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.timeZone = TimeZone(identifier: "Europe/Paris")
+        f.dateFormat = "EEE d MMM HH:mm"
+        let from = f.date(from: "lun. 2 nov. 00:00") ?? Date(timeIntervalSince1970: 1_793_000_000)
+        let a = ISO8601DateFormatter().date(from: "2026-11-01T00:00:00Z")!
+        let b = ISO8601DateFormatter().date(from: "2027-01-01T00:00:00Z")!
+        _ = from
+        var all: [(Date, String)] = []
+        for e in events {
+            for o in e.occurrences(from: a, to: b) {
+                all.append((o.start, "\(f.string(from: o.start)) → \(f.string(from: o.end))  \(e.summary)  [\(e.location)]"))
+            }
+        }
+        for line in all.sorted(by: { $0.0 < $1.0 }) { print(line.1) }
+        let cm = all.filter { $0.1.contains("CM Droit des sociétés") }.count
+        let ok = cm == 8 && all.contains { $0.1.contains("déplacé") } && all.contains { $0.1.contains("TD Histoire") } && !all.contains { $0.1.contains("Noël") }
+        print("Occurrences du CM :", cm, "(attendu 8 : 9 mercredis − 1 exception, dont 1 déplacé)")
+        let ev = CourseEvent(id: "x", title: "TD Histoire du droit gr. 3", start: a, end: b)
+        print("Type :", ev.kind ?? "?", "· matière devinée :", ev.subjectGuess)
+        print(ok ? "ICS OK" : "ICS ÉCHEC")
+    }
+
+    static func suggestTest() {
+        print("Modèle :", Analyzer.modelStatus)
+        let text = """
+        Bonjour à tous. Aujourd'hui nous étudions les conventions réglementées. Les conventions réglementées sont \
+        celles conclues entre la société et l'un de ses dirigeants. Le conseil d'administration doit autoriser les \
+        conventions réglementées au préalable. L'intéressé ne prend pas part au vote. Sans autorisation, la convention \
+        peut être annulée si elle a eu des conséquences dommageables pour la société. L'action en nullité se prescrit \
+        par trois ans. Les conventions libres, elles, portent sur des opérations courantes conclues à des conditions \
+        normales. Le commissaire aux comptes présente un rapport spécial sur les conventions réglementées à l'assemblée \
+        générale. Le conseil d'administration doit motiver son autorisation. Retenez bien la différence entre conventions \
+        réglementées et conventions libres, et le rôle du conseil d'administration.
+        """
+        var s = Session(title: "enregistrement-02-12", source: .file)
+        s.segments = [Segment(start: 0, end: 60, text: text)]
+        s.duration = 3 * 3600
+        s.recordedAt = ISO8601DateFormatter().date(from: "2026-12-02T08:05:00Z")
+        var subj = Subject(name: "Droit des sociétés", colorHex: "#3b82f6")
+        subj.keywords = ["DSoc"]
+        let hist = Subject(name: "Histoire du droit", colorHex: "#f97316")
+        var prev = Session(title: "Séance 6 · le conseil d'administration", source: .file)
+        prev.subjectID = subj.id
+        prev.kind = "CM"
+        prev.recordedAt = ISO8601DateFormatter().date(from: "2026-11-25T08:00:00Z")
+        let event = CourseEvent(id: "ics|cm|1", title: "CM Droit des sociétés - Amphi B",
+                                start: ISO8601DateFormatter().date(from: "2026-12-02T08:00:00Z")!,
+                                end: ISO8601DateFormatter().date(from: "2026-12-02T11:00:00Z")!)
+        let box = Box()
+        let sem = DispatchSemaphore(value: 0)
+        let course = s, societes = subj, previous = prev
+        Task.detached {
+            let cases: [(String, CourseEvent?)] = [("avec emploi du temps", event), ("sans emploi du temps", nil)]
+            for (label, ev) in cases {
+                let sug = await Analyzer.suggest(for: course, subjects: [societes, hist], others: [previous], event: ev)
+                print("— \(label) —")
+                print("Nom :", sug.title)
+                print("Matière :", sug.subjectID == societes.id ? societes.name : sug.subjectID == hist.id ? hist.name : (sug.newSubjectName ?? "aucune"))
+                print("Type :", sug.kind, "· modèle :", sug.byModel)
+                for r in sug.reasons { print("  ·", r.text) }
+                if sug.subjectID == societes.id && sug.title.hasPrefix("Séance 2") { box.add("ok") }
+            }
+            let nouveau = await Analyzer.suggest(for: course, subjects: [], others: [], event: event)
+            print("— sans matières —\nNom :", nouveau.title, "· nouvelle matière :", nouveau.newSubjectName ?? "aucune")
+            if nouveau.newSubjectName == "Droit des sociétés" { box.add("ok") }
+            sem.signal()
+        }
+        sem.wait()
+        print(box.texts.count == 3 ? "ANALYSE OK" : "ANALYSE ÉCHEC (\(box.texts.count)/3)")
+    }
+
+    static func vaultTest() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("coffre-\(UUID().uuidString)")
+        do {
+            try Vault.unlock(code: "un code de test", root: dir)
+            guard let k = Vault.key else { print("COFFRE ÉCHEC (clé absente du trousseau)"); return }
+            let sealed = try Vault.seal(Data("Bonjour".utf8), key: k)
+            let back = try Vault.open(sealed, key: k)
+            var wrong = false
+            do { try Vault.unlock(code: "mauvais code", root: dir) } catch { wrong = true }
+            print("Déchiffré :", String(data: back, encoding: .utf8) ?? "?", "· mauvais code refusé :", wrong)
+            Vault.clearKey()
+            print(String(data: back, encoding: .utf8) == "Bonjour" && wrong ? "COFFRE OK" : "COFFRE ÉCHEC")
+        } catch {
+            print("COFFRE ÉCHEC :", error.localizedDescription)
+        }
     }
 }

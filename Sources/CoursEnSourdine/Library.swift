@@ -1,119 +1,109 @@
+import CryptoKit
 import Foundation
 
-/// Un passage transcrit.
-struct Segment: Codable, Hashable, Identifiable {
-    var id = UUID()
-    /// Début et fin, en secondes, dans l'audio enregistré (ou le fichier importé).
-    var start: Double
-    var end: Double
-    var text: String
-    /// Position dans la vidéo du cours (mode navigateur ou fichier), sinon nil.
-    var mediaTime: Double?
-    /// Heure réelle (cours en direct).
-    var clock: Date?
-}
-
-enum SourceKind: String, Codable, CaseIterable, Identifiable {
-    case browser, app, mic, file
-    var id: String { rawValue }
-    var label: String {
-        switch self {
-        case .browser: return "Navigateur intégré"
-        case .app: return "Application"
-        case .mic: return "Micro"
-        case .file: return "Fichier"
-        }
-    }
-}
-
-struct Session: Codable, Identifiable, Hashable {
-    enum Status: String, Codable { case running, done }
-
-    var id = UUID()
-    var title: String
-    var folder: String = ""
-    var created = Date()
-    var source: SourceKind
-    var sourceName: String = ""
-    var speed: Double = 1
-    var locale: String = "fr-FR"
-    var duration: Double = 0
-    var segments: [Segment] = []
-    var audioFile: String?
-    var status: Status = .done
-
-    var wordCount: Int {
-        segments.reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
-    }
-
-    var plainText: String {
-        segments.map { "[\(Fmt.stamp($0))] \($0.text)" }.joined(separator: "\n\n")
-    }
-}
-
-enum Fmt {
-    static func time(_ s: Double) -> String {
-        let t = max(0, Int(s.rounded(.down)))
-        let h = t / 3600, m = (t % 3600) / 60, x = t % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, x) : String(format: "%d:%02d", m, x)
-    }
-    static func long(_ s: Double) -> String {
-        let t = Int(s.rounded())
-        if t < 60 { return "\(t) s" }
-        let h = t / 3600, m = (t % 3600 + 30) / 60
-        return h > 0 ? String(format: "%d h %02d", h, m) : "\(m) min"
-    }
-    static let clock: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
-        f.dateFormat = "HH:mm:ss"
-        return f
-    }()
-    static let day: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return f
-    }()
-    static func stamp(_ seg: Segment) -> String {
-        if let m = seg.mediaTime { return time(m) }
-        if let c = seg.clock { return clock.string(from: c) }
-        return time(seg.start)
-    }
-    static func srtTime(_ s: Double) -> String {
-        let ms = Int((s * 1000).rounded())
-        return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60, ms % 1000)
-    }
-}
-
-/// Bibliothèque : un fichier JSON par transcription + l'audio, dans
-/// ~/Library/Application Support/Cours en sourdine
+/// Bibliothèque : un fichier par transcription + les matières, rangés là où l'utilisateur l'a choisi
+/// (sur le Mac par défaut, ou dans iCloud Drive / un autre dossier synchronisé, chiffrés si demandé).
+/// L'audio de travail reste toujours sur le Mac ; une copie part dans le cloud si on l'a choisi.
 @MainActor
 final class LibraryStore: ObservableObject {
+    enum Location: String, CaseIterable, Identifiable {
+        case local, icloud, custom
+        var id: String { rawValue }
+    }
+
     @Published private(set) var sessions: [Session] = []
-    let root: URL
+    @Published private(set) var subjects: [Subject] = []
+    @Published var status = ""
+    @Published private(set) var moving = false
+    /// Fichiers chiffrés qu'on ne peut pas lire faute de code sur ce Mac.
+    @Published private(set) var unreadable = 0
+
+    let localRoot: URL
+    private(set) var root: URL
+    private(set) var location: Location
+    private var key: SymmetricKey?
+    private let io = DispatchQueue(label: "cours.bibliotheque", qos: .utility)
     private var pendingSave: [UUID: DispatchWorkItem] = [:]
 
-    init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static var localRootURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Cours en sourdine", isDirectory: true)
-        root = base
-        for sub in ["sessions", "audio"] {
-            try? FileManager.default.createDirectory(at: base.appendingPathComponent(sub), withIntermediateDirectories: true)
+    }
+
+    static func iCloudDrive() -> URL? {
+        let u = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    static func resolve(_ loc: Location, customPath: String?) -> URL? {
+        switch loc {
+        case .local: return localRootURL
+        case .icloud: return iCloudDrive()?.appendingPathComponent("Cours en sourdine", isDirectory: true)
+        case .custom:
+            guard let p = customPath, !p.isEmpty else { return nil }
+            return URL(fileURLWithPath: p, isDirectory: true).appendingPathComponent("Cours en sourdine", isDirectory: true)
         }
+    }
+
+    init() {
+        localRoot = Self.localRootURL
+        let d = UserDefaults.standard
+        var loc = Location(rawValue: d.string(forKey: Pref.storage) ?? "local") ?? .local
+        var r = Self.resolve(loc, customPath: d.string(forKey: Pref.storagePath))
+        var message = ""
+        if r == nil || (loc != .local && !FileManager.default.fileExists(atPath: r!.deletingLastPathComponent().path)) {
+            message = "Le dossier de stockage choisi est introuvable : les cours sont rangés sur ce Mac en attendant."
+            loc = .local
+            r = Self.localRootURL
+        }
+        location = loc
+        root = r!
+        status = message
+        for sub in ["sessions", "audio"] {
+            try? FileManager.default.createDirectory(at: localRoot.appendingPathComponent(sub), withIntermediateDirectories: true)
+        }
+        if root != localRoot {
+            try? FileManager.default.createDirectory(at: root.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: root.appendingPathComponent("audio"), withIntermediateDirectories: true)
+        }
+        configureKey()
         load()
     }
 
-    var folders: [String] {
-        Array(Set(sessions.map(\.folder).filter { !$0.isEmpty })).sorted { $0.localizedCompare($1) == .orderedAscending }
+    // MARK: - Chiffrement
+
+    /// Chiffrement voulu (cloud + réglage activé).
+    var wantsEncryption: Bool { location != .local && UserDefaults.standard.bool(forKey: Pref.encrypt) }
+    var encrypted: Bool { key != nil }
+    /// Le chiffrement est voulu mais le code n'a pas été saisi sur ce Mac.
+    var needsCode: Bool { wantsEncryption && key == nil }
+
+    private func configureKey() {
+        key = nil
+        guard wantsEncryption else { return }
+        if Vault.keyMatches(root: root) { key = Vault.key }
     }
 
-    func audioURL(_ name: String) -> URL { root.appendingPathComponent("audio").appendingPathComponent(name) }
-
-    private func fileURL(_ id: UUID) -> URL {
-        root.appendingPathComponent("sessions").appendingPathComponent(id.uuidString + ".json")
+    /// Saisie du code sur ce Mac (ou création du coffre), puis rangement des cours en attente.
+    func unlock(code: String) throws {
+        try Vault.unlock(code: code, root: root)
+        configureKey()
+        flushLocal()
+        load()
     }
+
+    /// Les cours s'écrivent dans le cloud, sauf s'il faut un code qu'on n'a pas encore : ils attendent sur le Mac.
+    private var writeRoot: URL { needsCode ? localRoot : root }
+
+    // MARK: - Chemins
+
+    private func sessionsDir(_ base: URL) -> URL { base.appendingPathComponent("sessions", isDirectory: true) }
+    private func audioDir(_ base: URL) -> URL { base.appendingPathComponent("audio", isDirectory: true) }
+    private func subjectsURL(_ base: URL, enc: Bool) -> URL { base.appendingPathComponent(enc ? "matieres.json.enc" : "matieres.json") }
+
+    /// Audio de travail, toujours sur le Mac.
+    func audioURL(_ name: String) -> URL { audioDir(localRoot).appendingPathComponent(name) }
 
     private let encoder: JSONEncoder = {
         let e = JSONEncoder()
@@ -126,18 +116,82 @@ final class LibraryStore: ObservableObject {
         return d
     }()
 
+    // MARK: - Lecture
+
     func load() {
-        let dir = root.appendingPathComponent("sessions")
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        var list: [Session] = []
-        for f in files where f.pathExtension == "json" {
-            if let data = try? Data(contentsOf: f), var s = try? decoder.decode(Session.self, from: data) {
+        var list: [UUID: Session] = [:]
+        var locked = 0
+        var waiting = false
+        var dirs = [sessionsDir(root)]
+        if root != localRoot { dirs.append(sessionsDir(localRoot)) }
+        for dir in dirs {
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            for f in files {
+                let name = f.lastPathComponent
+                if name.hasPrefix("."), name.hasSuffix(".icloud") {
+                    // fichier iCloud pas encore téléchargé sur ce Mac
+                    let real = f.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(7)))
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: real)
+                    waiting = true
+                    continue
+                }
+                guard let data = readFile(f) else {
+                    if name.hasSuffix(".enc") { locked += 1 }
+                    continue
+                }
+                guard var s = try? decoder.decode(Session.self, from: data) else { continue }
                 if s.status == .running { s.status = .done } // l'app s'est fermée pendant une transcription
-                list.append(s)
+                s.analyzing = false
+                if let old = list[s.id], old.segments.count > s.segments.count { continue }
+                list[s.id] = s
             }
         }
-        sessions = list.sorted { $0.created > $1.created }
+        subjects = loadSubjects()
+        sessions = list.values.sorted { $0.when > $1.when }
+        unreadable = locked
+        migrateFolders()
+        if waiting {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.load() }
+        }
     }
+
+    private func readFile(_ url: URL) -> Data? {
+        guard let raw = try? Data(contentsOf: url) else { return nil }
+        if url.pathExtension == "enc" {
+            guard let k = key else { return nil }
+            return try? Vault.open(raw, key: k)
+        }
+        return raw
+    }
+
+    private func loadSubjects() -> [Subject] {
+        for base in [root, localRoot] {
+            for enc in [true, false] {
+                let u = subjectsURL(base, enc: enc)
+                if let d = readFile(u), let list = try? decoder.decode([Subject].self, from: d) { return list }
+            }
+            if base == localRoot { break }
+        }
+        return []
+    }
+
+    /// Anciennes versions : les « dossiers » deviennent des matières.
+    private func migrateFolders() {
+        let old = sessions.filter { !$0.folder.isEmpty && $0.subjectID == nil }
+        guard !old.isEmpty else { return }
+        for var s in old {
+            let subj = subjects.first { Words.norm($0.name) == Words.norm(s.folder) } ?? addSubject(name: s.folder)
+            s.subjectID = subj.id
+            s.folder = ""
+            save(s)
+        }
+    }
+
+    func reloadIfShared() {
+        if root != localRoot { load() }
+    }
+
+    // MARK: - Écriture
 
     func session(_ id: UUID) -> Session? { sessions.first { $0.id == id } }
 
@@ -145,17 +199,233 @@ final class LibraryStore: ObservableObject {
     func save(_ s: Session, soon: Bool = false) {
         if let i = sessions.firstIndex(where: { $0.id == s.id }) { sessions[i] = s } else { sessions.insert(s, at: 0) }
         pendingSave[s.id]?.cancel()
-        let write = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            if let data = try? self.encoder.encode(s) { try? data.write(to: self.fileURL(s.id), options: .atomic) }
+        let work = DispatchWorkItem { [weak self] in self?.write(s) }
+        pendingSave[s.id] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (soon ? 2 : 0), execute: work)
+    }
+
+    private func write(_ s: Session) {
+        guard let data = try? encoder.encode(s) else { return }
+        let base = writeRoot
+        let k = base == localRoot ? nil : key
+        let dir = sessionsDir(base)
+        let id = s.id.uuidString
+        io.async {
+            Self.writeVariant(data, dir: dir, name: id + ".json", key: k)
         }
-        pendingSave[s.id] = write
-        DispatchQueue.main.asyncAfter(deadline: .now() + (soon ? 2 : 0), execute: write)
+    }
+
+    /// Écrit `name` (en clair) ou `name.enc` (chiffré) et retire l'autre variante.
+    nonisolated private static func writeVariant(_ data: Data, dir: URL, name: String, key: SymmetricKey?) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let plain = dir.appendingPathComponent(name)
+        let enc = dir.appendingPathComponent(name + ".enc")
+        if let k = key, let sealed = try? Vault.seal(data, key: k) {
+            if (try? sealed.write(to: enc, options: .atomic)) != nil { try? FileManager.default.removeItem(at: plain) }
+        } else {
+            if (try? data.write(to: plain, options: .atomic)) != nil { try? FileManager.default.removeItem(at: enc) }
+        }
     }
 
     func delete(_ s: Session) {
         sessions.removeAll { $0.id == s.id }
-        try? FileManager.default.removeItem(at: fileURL(s.id))
-        if let a = s.audioFile { try? FileManager.default.removeItem(at: audioURL(a)) }
+        pendingSave[s.id]?.cancel()
+        for base in Set([root, localRoot]) {
+            for n in [s.id.uuidString + ".json", s.id.uuidString + ".json.enc"] {
+                try? FileManager.default.removeItem(at: sessionsDir(base).appendingPathComponent(n))
+            }
+            if let a = s.audioFile {
+                try? FileManager.default.removeItem(at: audioDir(base).appendingPathComponent(a))
+                try? FileManager.default.removeItem(at: audioDir(base).appendingPathComponent(a + ".enc"))
+            }
+        }
+    }
+
+    /// Cours écrits sur le Mac en attendant le code : on les range dans le cloud.
+    private func flushLocal() {
+        guard root != localRoot, !needsCode else { return }
+        let dir = sessionsDir(localRoot)
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for f in files where f.pathExtension == "json" {
+            if let d = try? Data(contentsOf: f), let s = try? decoder.decode(Session.self, from: d) {
+                write(s)
+                if let a = s.audioFile { storeAudio(a) }
+                try? FileManager.default.removeItem(at: f)
+            }
+        }
+        saveSubjects()
+    }
+
+    // MARK: - Audio
+
+    /// Copie l'audio terminé dans le cloud (chiffré si demandé).
+    func storeAudio(_ name: String) {
+        let base = writeRoot
+        guard base != localRoot else { return }
+        let src = audioURL(name)
+        let dir = audioDir(base)
+        let k = key
+        io.async {
+            guard let data = try? Data(contentsOf: src) else { return }
+            Self.writeVariant(data, dir: dir, name: name, key: k)
+        }
+    }
+
+    /// Audio lisible sur ce Mac : récupéré depuis le cloud (et déchiffré) si besoin.
+    func localAudio(_ name: String) async -> URL? {
+        let local = audioURL(name)
+        if FileManager.default.fileExists(atPath: local.path) { return local }
+        guard root != localRoot else { return nil }
+        let plain = audioDir(root).appendingPathComponent(name)
+        let enc = audioDir(root).appendingPathComponent(name + ".enc")
+        let k = key
+        return await Task.detached { () -> URL? in
+            let fm = FileManager.default
+            for candidate in [enc, plain] {
+                let placeholder = candidate.deletingLastPathComponent().appendingPathComponent("." + candidate.lastPathComponent + ".icloud")
+                if fm.fileExists(atPath: placeholder.path) {
+                    try? fm.startDownloadingUbiquitousItem(at: candidate)
+                    for _ in 0..<120 where !fm.fileExists(atPath: candidate.path) {
+                        try? await Task.sleep(nanoseconds: 500_000_000)
+                    }
+                }
+                guard fm.fileExists(atPath: candidate.path), let raw = try? Data(contentsOf: candidate) else { continue }
+                let data: Data?
+                if candidate.pathExtension == "enc" {
+                    guard let k else { continue }
+                    data = try? Vault.open(raw, key: k)
+                } else {
+                    data = raw
+                }
+                if let data, (try? data.write(to: local, options: .atomic)) != nil { return local }
+            }
+            return nil
+        }.value
+    }
+
+    // MARK: - Matières
+
+    func subject(_ id: UUID?) -> Subject? {
+        guard let id else { return nil }
+        return subjects.first { $0.id == id }
+    }
+
+    @discardableResult
+    func addSubject(name: String, semester: String? = nil) -> Subject {
+        let used = Set(subjects.map(\.colorHex))
+        let color = Subject.palette.first { !used.contains($0) } ?? Subject.palette[subjects.count % Subject.palette.count]
+        var s = Subject(name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: color)
+        if let semester { s.semester = semester } else if let last = subjects.last { s.semester = last.semester }
+        subjects.append(s)
+        saveSubjects()
+        return s
+    }
+
+    func saveSubject(_ s: Subject) {
+        if let i = subjects.firstIndex(where: { $0.id == s.id }) { subjects[i] = s } else { subjects.append(s) }
+        saveSubjects()
+    }
+
+    func deleteSubject(_ s: Subject) {
+        subjects.removeAll { $0.id == s.id }
+        saveSubjects()
+        for var x in sessions where x.subjectID == s.id {
+            x.subjectID = nil
+            x.needsFiling = true
+            save(x)
+        }
+    }
+
+    private func saveSubjects() {
+        guard let data = try? encoder.encode(subjects) else { return }
+        let base = writeRoot
+        let k = base == localRoot ? nil : key
+        io.async {
+            Self.writeVariant(data, dir: base, name: "matieres.json", key: k)
+        }
+    }
+
+    /// Matière dont le nom ou un mot-clé apparaît dans `text` (le plus long gagne).
+    func subjectMatching(_ text: String) -> Subject? {
+        let t = Words.norm(text)
+        var best: (Subject, Int)?
+        for s in subjects {
+            for term in s.matchTerms where Words.containsWord(t, term) {
+                if term.count > (best?.1 ?? 0) { best = (s, term.count) }
+            }
+        }
+        return best?.0
+    }
+
+    // MARK: - Déplacer la bibliothèque
+
+    enum MoveError: LocalizedError {
+        case unavailable(String)
+        var errorDescription: String? {
+            switch self { case .unavailable(let s): return s }
+        }
+    }
+
+    /// Range tous les cours au nouvel emplacement (et chiffre/déchiffre), puis retire l'ancienne copie.
+    func relocate(to loc: Location, customPath: String?, encrypt: Bool) async throws {
+        guard let newRoot = Self.resolve(loc, customPath: customPath) else {
+            throw MoveError.unavailable(loc == .icloud
+                ? "iCloud Drive n'est pas activé sur ce Mac (Réglages Système › ton nom › iCloud › iCloud Drive)."
+                : "Choisis d'abord un dossier.")
+        }
+        moving = true
+        defer { moving = false }
+        status = "Préparation…"
+        // tout l'audio doit être sur le Mac avant de bouger
+        for s in sessions {
+            if let a = s.audioFile { _ = await localAudio(a) }
+        }
+        let oldRoot = root
+        let d = UserDefaults.standard
+        location = loc
+        root = newRoot
+        d.set(loc.rawValue, forKey: Pref.storage)
+        if let customPath { d.set(customPath, forKey: Pref.storagePath) }
+        d.set(encrypt, forKey: Pref.encrypt)
+        configureKey()
+        if needsCode {
+            status = "Saisis le code de chiffrement pour terminer."
+            return
+        }
+        let k = newRoot == localRoot ? nil : key
+        let all = sessions
+        let subjectsData = try? encoder.encode(subjects)
+        let encoded = all.compactMap { s in (try? encoder.encode(s)).map { (s, $0) } }
+        let local = localRoot
+        status = "Rangement de \(all.count) cours…"
+        try await Task.detached {
+            let fm = FileManager.default
+            try fm.createDirectory(at: newRoot.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: newRoot.appendingPathComponent("audio"), withIntermediateDirectories: true)
+            for (s, data) in encoded {
+                Self.writeVariant(data, dir: newRoot.appendingPathComponent("sessions"), name: s.id.uuidString + ".json", key: k)
+                if newRoot != local, let a = s.audioFile,
+                   let audio = try? Data(contentsOf: local.appendingPathComponent("audio").appendingPathComponent(a)) {
+                    Self.writeVariant(audio, dir: newRoot.appendingPathComponent("audio"), name: a, key: k)
+                }
+            }
+            if let subjectsData { Self.writeVariant(subjectsData, dir: newRoot, name: "matieres.json", key: k) }
+            // ancienne copie
+            if oldRoot != newRoot {
+                if oldRoot == local {
+                    try? fm.removeItem(at: local.appendingPathComponent("sessions"))
+                    try? fm.createDirectory(at: local.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+                    try? fm.removeItem(at: local.appendingPathComponent("matieres.json"))
+                } else {
+                    for n in ["sessions", "audio", "matieres.json", "matieres.json.enc", "coffre.json"] {
+                        try? fm.removeItem(at: oldRoot.appendingPathComponent(n))
+                    }
+                }
+            }
+            if newRoot != local { try? fm.removeItem(at: local.appendingPathComponent("matieres.json")) }
+        }.value
+        status = loc == .local ? "Tes cours sont rangés sur ce Mac uniquement."
+            : "Tes cours sont rangés dans « \(newRoot.deletingLastPathComponent().lastPathComponent) »\(key != nil ? ", chiffrés" : "")."
+        load()
     }
 }
