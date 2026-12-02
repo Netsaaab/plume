@@ -72,7 +72,8 @@ final class BrowserModel: NSObject, ObservableObject, WKScriptMessageHandler, WK
     var bestSource: MediaSource? {
         let urls = sources.compactMap { URL(string: $0) }.filter { $0.scheme == "https" || $0.scheme == "http" }
         let hls = urls.filter { $0.pathExtension.lowercased() == "m3u8" }
-        if let master = hls.last(where: { ["master", "index", "playlist", "manifest"].contains { k in $0.lastPathComponent.lowercased().contains(k) } }) ?? hls.first {
+        let keywords = ["master", "index", "playlist", "manifest"]
+        if let master = hls.last(where: { u in keywords.contains { u.lastPathComponent.lowercased().contains($0) } }) ?? hls.first {
             return .hls(master)
         }
         let files = urls.filter { ["mp4", "m4a", "mp3", "mov", "m4v", "aac", "wav"].contains($0.pathExtension.lowercased()) }
