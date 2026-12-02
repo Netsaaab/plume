@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-26
@@ -52,6 +55,11 @@ jobs:
           sleep 4
           screencapture -x build/capture-2.png || true
           pkill -f CoursEnSourdine || true
+          for f in build/capture-1.png build/capture-2.png; do
+            [ -f "$f" ] || continue
+            sips -Z 900 -s format jpeg -s formatOptions 55 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "=== $f (base64) ==="; base64 -i "${f%.png}.jpg" | tr -d '\n'; echo; echo "=== fin ==="
+          done
           log show --last 2m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|error" | head -20 || true
 
       - uses: actions/upload-artifact@v4
@@ -61,3 +69,13 @@ jobs:
             build/Cours-en-sourdine.zip
             build/selftest-*.txt
             build/capture-*.png
+
+      - name: Publier l'app (page « Releases » du dépôt)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" build/Cours-en-sourdine.zip \
+            --title "Cours en sourdine (version ${{ github.run_number }})" \
+            --notes "Télécharge Cours-en-sourdine.zip, double-clique pour le décompresser, puis glisse l'app dans Applications." \
+            --latest
