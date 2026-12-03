@@ -11,7 +11,6 @@ struct SettingsView: View {
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @State private var archiving = false
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
-    @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
     @AppStorage(Pref.lock) private var lock = false
     @AppStorage(Pref.encrypt) private var encrypt = true
     @AppStorage(Pref.storagePath) private var storagePath = ""
@@ -166,16 +165,6 @@ struct SettingsView: View {
                     }
                 }
                 .labelsHidden().uiFrame(width: 180)
-            }
-            SettingRow(title: "Cours en différé", info: "Pour un cours en vidéo ouvert dans le navigateur intégré : le lire en accéléré, en silence, ou télécharger la vidéo puis la transcrire.") {
-                Picker("", selection: $browserSpeed) {
-                    Text("Le plus rapide").tag(0.0)
-                    Text("Direct (×1)").tag(1.0)
-                    Text("Lecture ×2").tag(2.0)
-                    Text("Lecture ×3").tag(3.0)
-                    Text("Lecture ×4").tag(4.0)
-                }
-                .labelsHidden().fixedSize()
             }
         }
     }

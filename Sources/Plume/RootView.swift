@@ -27,6 +27,7 @@ struct RootView: View {
         .ignoresSafeArea(.container, edges: .top)
         .overlay(alignment: .bottom) { NoticeBanner() }
         .overlay(alignment: .bottomTrailing) { UpdateBanner() }
+        .overlay(alignment: .topTrailing) { quickPanel }
         .overlay { if state.locked { LockView() } }
         .sheet(isPresented: Binding(get: { state.finishSheet && state.finishedID != nil },
                                     set: { if !$0 { state.finishSheet = false; state.finishedID = nil } })) {
@@ -65,6 +66,27 @@ struct RootView: View {
 
     private var scale: CGFloat { UIScale.value(for: windowSize, pref: scalePref) }
 
+    /// Menu rapide des réglages : un panneau dans la fenêtre, sous la roue ; un clic à côté le ferme.
+    @ViewBuilder private var quickPanel: some View {
+        if state.quickSettings {
+            let close = { withAnimation(.easeOut(duration: 0.14)) { state.quickSettings = false } }
+            ZStack(alignment: .topTrailing) {
+                Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .onTapGesture { close() }
+                QuickSettings(close: close)
+                    .environmentObject(state.updater)
+                    .background(Color.page, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.1), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.16), radius: 18, y: 8)
+                    .padding(.top, 30)
+                    .padding(.trailing, 8)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+                Button("", action: close).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
+            }
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch state.page {
         case .home: HomeView()
@@ -89,7 +111,6 @@ struct TopBar: View {
     @EnvironmentObject var controller: SessionController
     @Environment(\.uiScale) private var scale
     @Namespace private var tabSpace
-    @State private var quickSettings = false
 
     /// Onglet allumé selon la page.
     private var tab: Page? {
@@ -122,18 +143,14 @@ struct TopBar: View {
                         .keyboardShortcut("]", modifiers: .command)
                         .help(state.forwardStack.isEmpty ? "Suivant (⌘])" : "Aller à « \(state.forwardLabel) » (⌘])")
                     Spacer()
-                    navIcon("gearshape") { quickSettings.toggle() }
+                    navIcon("gearshape") { withAnimation(.easeOut(duration: 0.16)) { state.quickSettings.toggle() } }
                         .help("Réglages")
-                        .popover(isPresented: $quickSettings, arrowEdge: .bottom) {
-                            QuickSettings { quickSettings = false }
-                                .environmentObject(state).environmentObject(state.updater).environmentObject(state.library)
-                        }
                 }
                 .padding(.trailing, 10)
             }
             .frame(height: 30)
             .onAppear {
-                if Demo.page == "quick" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { quickSettings = true } }
+                if Demo.page == "quick" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { state.quickSettings = true } }
             }
             bar
         }

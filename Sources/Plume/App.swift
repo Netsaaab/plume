@@ -33,6 +33,8 @@ final class AppState: ObservableObject {
     let updater = Updater()
     /// Thème des réglages à ouvrir (depuis un autre écran).
     @Published var settingsSection: SettingsSection?
+    /// Menu rapide des réglages (sous la roue), ouvert dans la fenêtre.
+    @Published var quickSettings = false
     let schedule: ScheduleStore
 
     @Published var page: Page = .home
