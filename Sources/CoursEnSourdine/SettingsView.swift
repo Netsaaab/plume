@@ -162,6 +162,11 @@ struct SettingsView: View {
                         }
                     }
                     .buttonStyle(ChipButton())
+                    .contextMenu {
+                        Button("Modifier la matière…") { state.editingSubject = s }
+                        Button("Nouveau sous-dossier…") { state.newSubject(parent: s.id) }
+                        Button("Voir ses cours") { state.go(.courses) }
+                    }
                 }
                 Button("+ Ajouter") { state.newSubject() }.buttonStyle(ChipButton())
             }

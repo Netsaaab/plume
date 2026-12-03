@@ -61,8 +61,23 @@ struct CoursesView: View {
                     .padding(.horizontal, 12)
                     .frame(height: 30)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-                    Button("+ Matière") { state.newSubject() }.buttonStyle(OutlineButton())
-                        .help("Nouvelle matière. Pour un sous-dossier, utilise le menu ••• d'une matière.")
+                    Menu {
+                        Button("Nouvelle matière…") { state.newSubject() }
+                        Menu("Nouveau dossier dans") {
+                            FolderMenuItems { state.newSubject(parent: $0) }
+                        }
+                        if schedule.isConfigured {
+                            Divider()
+                            Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
+                        }
+                    } label: {
+                        Text("+ Nouveau")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .padding(.horizontal, 12)
+                    .frame(height: 34)
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 }
                 if semesters.count > 1 {
                     PillPicker(options: semesters.map { ($0, Self.semesterLabel($0)) } + [("Tout", "Tout")], selection: $semester)
@@ -101,6 +116,29 @@ struct CoursesView: View {
             .padding(.horizontal, 24)
             .padding(.top, 6)
             .padding(.bottom, 30)
+            .frame(maxWidth: .infinity, minHeight: 500, alignment: .top)
+            .contentShape(Rectangle())
+            .contextMenu {
+                Button("Nouvelle matière…") { state.newSubject() }
+                if schedule.isConfigured {
+                    Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
+                }
+                Divider()
+                Button("Tout déplier") { collapsedRaw = "" }
+                Button("Tout replier") { collapsedRaw = library.subjects.map(\.id.uuidString).joined(separator: ",") }
+                Menu("Trier") {
+                    Button((sort == "recent" ? "✓ " : "") + "Plus récents") { sort = "recent" }
+                    Button((sort == "oldest" ? "✓ " : "") + "Plus anciens") { sort = "oldest" }
+                    Button((sort == "title" ? "✓ " : "") + "Titre (A → Z)") { sort = "title" }
+                    Button((sort == "longest" ? "✓ " : "") + "Plus longs") { sort = "longest" }
+                }
+            }
+        }
+        .onAppear {
+            if !state.findText.isEmpty {
+                search = state.findText
+                state.findText = ""
+            }
         }
         .confirmationDialog("Supprimer « \(toDelete?.name ?? "") » ?",
                             isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
@@ -132,6 +170,7 @@ struct ToFileRow: View {
     let session: Session
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
+    @State private var confirmDelete = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -169,6 +208,18 @@ struct ToFileRow: View {
             .frame(height: 30)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
         }
+        .contentShape(Rectangle())
+        .contextMenu {
+            if session.suggestion != nil { Button("Accepter la proposition") { state.accept(session) } }
+            Menu("Ranger dans") { FolderMenuItems { state.move(session.id, to: $0) } }
+            Button("Analyser à nouveau") { state.analyze(session, force: true) }
+            Button("Ouvrir") { state.go(.course(session.id)) }
+            Divider()
+            Button("Supprimer…", role: .destructive) { confirmDelete = true }
+        }
+        .confirmationDialog("Supprimer « \(session.title) » ?", isPresented: $confirmDelete) {
+            Button("Supprimer le texte et l'audio", role: .destructive) { library.delete(session) }
+        } message: { Text("Cette action est définitive.") }
     }
 }
 
@@ -225,14 +276,7 @@ struct FolderSection: View {
                 .buttonStyle(.plain)
                 Spacer()
                 Menu {
-                    Button("Nouveau sous-dossier…") { state.newSubject(parent: folder.id) }
-                    Button(folder.isRoot ? "Modifier la matière…" : "Modifier le dossier…") { state.editingSubject = folder }
-                    Menu("Déplacer vers") {
-                        if !folder.isRoot { Button("Mes cours (en faire une matière)") { library.moveFolder(folder.id, to: nil) } }
-                        FolderMenuItems { library.moveFolder(folder.id, to: $0) }
-                    }
-                    Divider()
-                    Button("Supprimer…", role: .destructive) { onDelete(folder) }
+                    FolderContextMenu(folder: folder, onDelete: onDelete)
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -244,6 +288,8 @@ struct FolderSection: View {
             .padding(.horizontal, 6)
             .padding(.leading, CGFloat(depth) * 22)
             .background(dropTarget ? color.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+            .contextMenu { FolderContextMenu(folder: folder, onDelete: onDelete) }
             .draggable("f:" + folder.id.uuidString)
             .dropDestination(for: String.self) { items, _ in
                 for i in items { DropPayload.handle(i, into: folder.id, state: state, library: library) }
@@ -313,10 +359,7 @@ struct CourseRow: View {
         }
         .buttonStyle(RowButton())
         .draggable("s:" + session.id.uuidString)
-        .contextMenu { CourseContextMenu(session: session, confirmDelete: $confirmDelete) }
-        .confirmationDialog("Supprimer « \(session.title) » ?", isPresented: $confirmDelete) {
-            Button("Supprimer le texte et l'audio", role: .destructive) { library.delete(session) }
-        } message: { Text("Cette action est définitive.") }
+        .courseMenu(session)
     }
 }
 
@@ -348,10 +391,7 @@ struct CourseCardItem: View {
         }
         .buttonStyle(.plain)
         .draggable("s:" + session.id.uuidString)
-        .contextMenu { CourseContextMenu(session: session, confirmDelete: $confirmDelete) }
-        .confirmationDialog("Supprimer « \(session.title) » ?", isPresented: $confirmDelete) {
-            Button("Supprimer le texte et l'audio", role: .destructive) { library.delete(session) }
-        } message: { Text("Cette action est définitive.") }
+        .courseMenu(session)
     }
 }
 
@@ -375,26 +415,135 @@ struct CourseStatus: View {
     }
 }
 
+/// Clic droit sur un cours (liste, cartes, récents, recherche).
 struct CourseContextMenu: View {
     let session: Session
     @Binding var confirmDelete: Bool
+    @Binding var renaming: Bool
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
 
     var body: some View {
         Button("Ouvrir") { state.go(.course(session.id)) }
+        Button("Renommer…") { renaming = true }
+        Divider()
         Menu("Ranger dans") {
             FolderMenuItems { state.move(session.id, to: $0) }
             Divider()
             Button("Nouvelle matière…") { state.newSubject(for: session.id) }
+            if let f = session.subjectID { Button("Nouveau dossier ici…") { state.newSubject(for: session.id, parent: f) } }
             Button("À ranger") { state.move(session.id, to: nil) }
         }
         Menu("Type") {
-            ForEach(Kinds.all, id: \.self) { k in Button(k) { state.setKind(session.id, k) } }
+            ForEach(Kinds.all, id: \.self) { k in
+                Button(session.kind == k ? "✓ \(k)" : k) { state.setKind(session.id, k) }
+            }
         }
-        Button("Proposer un nom") { state.analyze(session, force: true) }
+        Button("Proposer un nom et un rangement") { state.analyze(session, force: true) }
+        Divider()
+        if session.isRead {
+            Button("Marquer comme non lu") { setPosition(0) }
+        } else {
+            Button("Marquer comme lu") { setPosition(session.duration) }
+        }
+        Button("Copier le texte") { CourseExport.copy(session) }
+        Menu("Exporter") {
+            Button("Texte (.txt)…") { CourseExport.export(session, srt: false, folderPath: library.path(of: session.subjectID)) }
+            Button("Sous-titres (.srt)…") { CourseExport.export(session, srt: true, folderPath: library.path(of: session.subjectID)) }
+        }
+        if let a = session.audioFile {
+            Button("Afficher l'audio dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.audioURL(a)]) }
+        }
         Divider()
         Button("Supprimer…", role: .destructive) { confirmDelete = true }
+    }
+
+    private func setPosition(_ t: Double) {
+        guard var s = library.session(session.id) else { return }
+        s.lastPosition = t
+        library.save(s)
+    }
+}
+
+/// Ajoute à une ligne de cours : clic droit, renommage et confirmation de suppression.
+struct CourseMenuModifier: ViewModifier {
+    let session: Session
+    @EnvironmentObject var library: LibraryStore
+    @State private var confirmDelete = false
+    @State private var renaming = false
+    @State private var newTitle = ""
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu { CourseContextMenu(session: session, confirmDelete: $confirmDelete, renaming: $renaming) }
+            .confirmationDialog("Supprimer « \(session.title) » ?", isPresented: $confirmDelete) {
+                Button("Supprimer le texte et l'audio", role: .destructive) { library.delete(session) }
+            } message: { Text("Cette action est définitive.") }
+            .alert("Renommer le cours", isPresented: $renaming) {
+                TextField("Nom du cours", text: $newTitle)
+                Button("Renommer") {
+                    let t = newTitle.trimmingCharacters(in: .whitespaces)
+                    if !t.isEmpty, var s = library.session(session.id) {
+                        s.title = t
+                        library.save(s)
+                    }
+                }
+                Button("Annuler", role: .cancel) {}
+            }
+            .onChange(of: renaming) { _, on in if on { newTitle = session.title } }
+    }
+}
+
+extension View {
+    func courseMenu(_ s: Session) -> some View { modifier(CourseMenuModifier(session: s)) }
+}
+
+/// Clic droit (et menu •••) sur un dossier ou une matière.
+struct FolderContextMenu: View {
+    let folder: Subject
+    var onDelete: (Subject) -> Void
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var library: LibraryStore
+
+    static let colorNames = ["Bleu", "Orange", "Vert", "Violet", "Rose", "Turquoise", "Jaune", "Rouge", "Indigo", "Cyan", "Gris"]
+
+    var body: some View {
+        Button("Nouveau sous-dossier…") { state.newSubject(parent: folder.id) }
+        if folder.isRoot { Button("Nouvelle matière…") { state.newSubject() } }
+        Divider()
+        Button(folder.isRoot ? "Modifier la matière…" : "Renommer / modifier le dossier…") { state.editingSubject = folder }
+        if folder.isRoot {
+            Menu("Couleur") {
+                ForEach(Array(Subject.palette.enumerated()), id: \.offset) { i, hex in
+                    Button((folder.colorHex == hex ? "✓ " : "") + Self.colorNames[i % Self.colorNames.count]) {
+                        var f = folder
+                        f.colorHex = hex
+                        library.saveSubject(f)
+                    }
+                }
+            }
+        }
+        Menu("Présentation des cours") {
+            ForEach(Subject.Layout.allCases) { l in
+                Button((folder.layout == l ? "✓ " : "") + l.label) {
+                    var f = folder
+                    f.layout = l
+                    library.saveSubject(f)
+                }
+            }
+        }
+        Menu("Déplacer vers") {
+            if !folder.isRoot { Button("Mes cours (en faire une matière)") { library.moveFolder(folder.id, to: nil) } }
+            FolderMenuItems { library.moveFolder(folder.id, to: $0) }
+        }
+        let toFile = library.sessions.filter { $0.needsFiling && $0.suggestion?.subjectID == library.root(of: folder.id)?.id }
+        if !toFile.isEmpty {
+            Button("Ranger ici les \(toFile.count) cours proposés pour cette matière") {
+                for s in toFile { state.move(s.id, to: folder.id) }
+            }
+        }
+        Divider()
+        Button("Supprimer…", role: .destructive) { onDelete(folder) }
     }
 }
 
@@ -441,6 +590,7 @@ struct SearchResults: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowButton())
+                .courseMenu(hit.session)
             }
         }
     }

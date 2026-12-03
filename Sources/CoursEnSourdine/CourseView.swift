@@ -304,6 +304,22 @@ struct CourseView: View {
                         .background(i == cur ? color.opacity(0.1) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
                         .contentShape(Rectangle())
                         .onTapGesture { if player.available { player.seek(seg.start) } }
+                        .contextMenu {
+                            if player.available {
+                                Button("Écouter à partir d'ici") { player.seek(seg.start) }
+                            }
+                            Button("Copier ce passage") { CourseExport.copyText(seg.text) }
+                            Button("Copier avec l'horodatage") { CourseExport.copyText("[\(Fmt.stamp(seg))] \(seg.text)") }
+                            Button("Copier d'ici à la fin") {
+                                CourseExport.copyText(s.segments[i...].map { "[\(Fmt.stamp($0))] \($0.text)" }.joined(separator: "\n\n"))
+                            }
+                            Divider()
+                            Button("Chercher ce passage dans tous mes cours") {
+                                let words = seg.text.split(separator: " ").prefix(4).joined(separator: " ")
+                                state.findText = words
+                                state.go(.courses)
+                            }
+                        }
                         .id(seg.id)
                     }
                     if s.segments.isEmpty {
@@ -355,13 +371,29 @@ struct CourseView: View {
     }
 
     private func copy(_ s: Session) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("\(s.title)\n\n\(s.plainText)", forType: .string)
+        CourseExport.copy(s)
         copied = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
     }
 
     private func export(_ s: Session, srt: Bool) {
+        CourseExport.export(s, srt: srt, folderPath: library.path(of: s.subjectID))
+    }
+}
+
+/// Copier et exporter un cours (page du cours, clics droits).
+enum CourseExport {
+    static func copy(_ s: Session) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("\(s.title)\n\n\(s.plainText)", forType: .string)
+    }
+
+    static func copyText(_ t: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(t, forType: .string)
+    }
+
+    @MainActor static func export(_ s: Session, srt: Bool, folderPath: String?) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = s.title.replacingOccurrences(of: "/", with: "-") + (srt ? ".srt" : ".txt")
         panel.allowedContentTypes = [srt ? UTType(filenameExtension: "srt") ?? .plainText : .plainText]
@@ -372,8 +404,7 @@ struct CourseView: View {
                 "\(i + 1)\n\(Fmt.srtTime(seg.mediaTime ?? seg.start)) --> \(Fmt.srtTime((seg.mediaTime ?? seg.start) + seg.end - seg.start))\n\(seg.text)\n"
             }.joined(separator: "\n")
         } else {
-            let subj = library.path(of: s.subjectID)
-            content = "\(s.title)\n\(subj.map { $0 + " — " } ?? "")\(Fmt.day.string(from: s.when))\n\n\(s.plainText)\n"
+            content = "\(s.title)\n\(folderPath.map { $0 + " — " } ?? "")\(Fmt.day.string(from: s.when))\n\n\(s.plainText)\n"
         }
         try? content.write(to: url, atomically: true, encoding: .utf8)
     }

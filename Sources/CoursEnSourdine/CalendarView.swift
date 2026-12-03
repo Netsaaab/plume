@@ -217,6 +217,7 @@ struct EventBlock: View {
     var onImport: () -> Void
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var controller: SessionController
     @State private var reminded = false
 
     private var linked: Session? {
@@ -273,6 +274,37 @@ struct EventBlock: View {
         .overlay(alignment: .leading) { UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8).fill(color).frame(width: 3) }
         .contentShape(Rectangle())
         .onTapGesture { if let s = session { state.go(.course(s.id)) } }
+        .contextMenu {
+            if let s = session {
+                Button("Ouvrir la transcription") { state.go(.course(s.id)) }
+            }
+            if event.start <= Date() && event.end >= Date() && session == nil {
+                Button("Transcrire ce cours au micro") {
+                    controller.startMic(options: state.liveOptions(title: event.title))
+                }
+            }
+            if past && session == nil {
+                Button("Importer l'enregistrement…", action: onImport)
+            }
+            if !past {
+                Button(reminded ? "Annuler le rappel" : "Me le rappeler 5 min avant") {
+                    Task { reminded = await Reminders.toggle(event) }
+                }
+            }
+            Divider()
+            if subj == nil {
+                Button("Créer la matière « \(event.subjectGuess) »") {
+                    var d = DetectedSubject(key: SubjectDetector.key(event.subjectGuess), name: event.subjectGuess, count: 1, hours: event.duration / 3600,
+                                            kinds: event.kind.map { [$0] } ?? [], semester: "S1", colorHex: "", selected: true)
+                    let used = Set(library.roots.map(\.colorHex))
+                    d.colorHex = Subject.palette.first { !used.contains($0) } ?? "#3b82f6"
+                    state.createSubjects([d])
+                }
+            } else if let subj {
+                Button("Voir la matière « \(subj.name) »") { state.go(.courses) }
+            }
+            Button("Copier l'intitulé du créneau") { CourseExport.copyText(event.title) }
+        }
         .help("\(event.title)\n\(Fmt.hourText(event.start)) – \(Fmt.hourText(event.end))\(event.location.isEmpty ? "" : "\n" + event.location)")
         .onAppear { reminded = Reminders.isScheduled(event) }
     }

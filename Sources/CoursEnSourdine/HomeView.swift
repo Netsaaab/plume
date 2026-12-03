@@ -344,6 +344,7 @@ struct RecentRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButton())
+        .courseMenu(session)
     }
 }
 
