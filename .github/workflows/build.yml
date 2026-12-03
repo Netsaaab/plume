@@ -140,6 +140,8 @@ jobs:
           shoot ai dark 11
           shoot settings dark 18
           shoot kinds light 14
+          shoot quick light 19
+          shoot quick dark 20
           # grande fenêtre : l'interface grandit avec elle
           defaults write fr.plume.app theme light
           open -n --env COURS_DEMO=course "$APP"
@@ -223,7 +225,7 @@ jobs:
           rclick menu-course "Séance 7 · Les conventions réglementées" 13
           defaults write fr.plume.app theme system
           log show --last 3m --predicate 'process == "Plume"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
             if [ -f build/capture-$i.png ]; then
               sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null
               echo "CAPTURE-$i-DEBUT"

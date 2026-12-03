@@ -132,6 +132,9 @@ struct TopBar: View {
                 .padding(.trailing, 10)
             }
             .frame(height: 30)
+            .onAppear {
+                if Demo.page == "quick" { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { quickSettings = true } }
+            }
             bar
         }
     }
