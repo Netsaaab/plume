@@ -98,30 +98,29 @@ struct SettingsView: View {
     /// Fin d'année, bien en vue ; l'archivage demande une confirmation.
     private var archiveCard: some View {
         Card {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Image(systemName: "archivebox.fill")
-                    .uiFont(18)
+                    .uiFont(16)
                     .foregroundStyle(.white)
-                    .uiFrame(width: 40, height: 40)
-                    .background(Color(hex: "#f59e0b"), in: RoundedRectangle(cornerRadius: 11))
-                VStack(alignment: .leading, spacing: 3) {
+                    .uiFrame(width: 34, height: 34)
+                    .background(Color(hex: "#f59e0b"), in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Fin d'année").uiFont(15, weight: .semibold)
-                    Text("Mets toute l'année de côté, rangée comme aujourd'hui, et repars de zéro pour la nouvelle. Rien n'est effacé, et tu peux la remettre à tout moment.")
+                    Text("Mets l'année de côté, rangée comme aujourd'hui, et repars de zéro. Rien n'est effacé.")
                         .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            HStack {
+                Spacer(minLength: 12)
                 if !library.archiveLabels.isEmpty {
-                    Menu("Années archivées") {
+                    Menu("Archives") {
                         ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
                     }
                     .menuStyle(.borderlessButton).fixedSize()
                 }
-                Spacer()
-                Button("Archiver l'année…") { archiving = true }.buttonStyle(PrimaryButton())
+                Button("Archiver l'année…") { archiving = true }
+                    .buttonStyle(OutlineButton())
+                    .fixedSize()
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(hex: "#f59e0b").opacity(0.45), lineWidth: 1.5))
         .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
     }
 
