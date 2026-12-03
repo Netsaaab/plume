@@ -107,10 +107,27 @@ struct TopBar: View {
             // gris clair en thème clair, gris moyen en thème sombre, différente du fond de la page
             // place des boutons de la fenêtre (fermer, réduire, agrandir), sans bandeau de couleur :
             // la barre des onglets garde sa position, en fenêtre comme en plein écran
-            Color.clear
-                .uiHeight(32)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { Self.titleDoubleClick() }
+            // la ligne des boutons de la fenêtre : précédent et suivant juste après eux, réglages tout à droite,
+            // à la même taille qu'eux (comme dans le Finder)
+            ZStack {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { Self.titleDoubleClick() }
+                HStack(spacing: 2) {
+                    Color.clear.frame(width: 74, height: 1)
+                    navIcon("chevron.left", enabled: !state.history.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.back() } }
+                        .keyboardShortcut("[", modifiers: .command)
+                        .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
+                    navIcon("chevron.right", enabled: !state.forwardStack.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.forward() } }
+                        .keyboardShortcut("]", modifiers: .command)
+                        .help(state.forwardStack.isEmpty ? "Suivant (⌘])" : "Aller à « \(state.forwardLabel) » (⌘])")
+                    Spacer()
+                    navIcon("gearshape") { withAnimation(.easeInOut(duration: 0.2)) { state.go(.settings) } }
+                        .help("Réglages (⌘,)")
+                }
+                .padding(.trailing, 10)
+            }
+            .frame(height: 30)
             bar
         }
     }
@@ -132,18 +149,18 @@ struct TopBar: View {
     /// Place libre de chaque côté des onglets centrés.
     private var sideRoom: CGFloat { barWidth / 2 - 225 * scale }
 
-    /// Précédent, suivant et réglages : de simples icônes, comme dans le Finder, qui s'allument au survol.
-    private func navIcon(_ symbol: String, enabled: Bool = true, size: CGFloat = 15, action: @escaping () -> Void) -> some View {
+    /// Précédent, suivant et réglages : de simples icônes à la taille des boutons de la fenêtre,
+    /// toutes de la même couleur, qui s'allument au survol.
+    private func navIcon(_ symbol: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button { if enabled { action() } } label: {
             Image(systemName: symbol)
-                .uiFont(size, weight: .medium)
-                .foregroundStyle(Color.primary.opacity(enabled ? 0.7 : 0.25))
-                .frame(width: 30 * scale, height: 28 * scale)
-                .hoverFill(RoundedRectangle(cornerRadius: 7 * scale), enabled ? 0.09 : 0)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.6))
+                .frame(width: 26, height: 22)
+                .hoverFill(RoundedRectangle(cornerRadius: 6), enabled ? 0.09 : 0)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .animation(.easeOut(duration: 0.15), value: enabled)
     }
 
     private var bar: some View {
@@ -152,18 +169,8 @@ struct TopBar: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { Self.titleDoubleClick() }
             HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    navIcon("chevron.left", enabled: !state.history.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.back() } }
-                        .keyboardShortcut("[", modifiers: .command)
-                        .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
-                    navIcon("chevron.right", enabled: !state.forwardStack.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.forward() } }
-                        .keyboardShortcut("]", modifiers: .command)
-                        .help(state.forwardStack.isEmpty ? "Suivant (⌘])" : "Aller à « \(state.forwardLabel) » (⌘])")
-                }
                 Spacer()
                 tasks
-                navIcon("gearshape", size: 16) { withAnimation(.easeInOut(duration: 0.2)) { state.go(.settings) } }
-                    .help("Réglages (⌘,)")
             }
             // onglets au centre de la barre
             HStack(spacing: 2) {
