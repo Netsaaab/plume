@@ -100,14 +100,33 @@ struct CourseView: View {
                 .uiPadding(.horizontal, 24)
                 .uiPadding(.top, 22)
                 .frame(maxWidth: .infinity)
-            transcript(s, color: color)
-                .overlay(alignment: .bottom) {
-                    if player.available { floatingPlayer.uiPadding(.bottom, 16) }
+            Group {
+                if tab == 1 {
+                    // la mise en page IA, sous le même en-tête que le texte
+                    AIWindowView(payload: AIWindowPayload(ids: [s.id]), inCourse: true)
+                        .uiMaxWidth(1180)
+                        .uiPadding(.horizontal, 24)
+                        .uiPadding(.top, 14)
+                        .uiPadding(.bottom, 18)
+                        .frame(maxWidth: .infinity)
+                        .transition(.opacity)
+                } else {
+                    transcript(s, color: color)
+                        .overlay(alignment: .bottom) {
+                            if player.available { floatingPlayer.uiPadding(.bottom, 16) }
+                        }
+                        .transition(.opacity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .animation(.easeInOut(duration: 0.2), value: tab)
+        .onChange(of: state.courseTabRequest) { _, t in
+            if let t { tab = t; state.courseTabRequest = nil }
         }
         .task(id: s.id) {
             title = s.title
+            if let t = state.courseTabRequest { tab = t; state.courseTabRequest = nil }
             if !state.findText.isEmpty {
                 find = state.findText
                 searching = true
@@ -163,6 +182,8 @@ struct CourseView: View {
                 proposal(s, sug).uiPadding(.top, 12)
             }
             HStack(spacing: 8) {
+                SegTabs(options: [(0, "Texte"), (1, "Mise en page IA" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)"))],
+                        selection: $tab)
                 if state.rewritingIDs.contains(s.id), let st = state.rewriteStatus {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
@@ -176,10 +197,9 @@ struct CourseView: View {
                         .uiFrame(width: 200)
                         .onExitCommand { find = ""; searching = false }
                 } else {
-                    IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { searching = true }
+                    IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
-                Button("") { searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
-                RewriteButton(ids: [s.id], label: s.title, compact: false)
+                Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
                 moreMenu(s)
             }
             .uiPadding(.top, 16)

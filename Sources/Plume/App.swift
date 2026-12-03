@@ -8,6 +8,7 @@ enum Page: Hashable {
     case home, courses, calendar, settings, browser, live
     case course(UUID)
     case archive(String)
+    case ai(AIWindowPayload)
 
     var label: String {
         switch self {
@@ -19,6 +20,7 @@ enum Page: Hashable {
         case .live: return "Transcription"
         case .course: return "Cours"
         case .archive(let y): return "Année \(y)"
+        case .ai: return "Mise en page IA"
         }
     }
 }
@@ -52,8 +54,8 @@ final class AppState: ObservableObject {
     @Published var detected: [DetectedSubject]?
     /// Cours à mettre en page par une IA (fenêtre de choix).
     @Published var rewriteTarget: RewriteTarget?
-    /// Fenêtre « Mise en page IA » à ouvrir.
-    @Published var aiWindowRequest: AIWindowPayload?
+    /// Onglet à ouvrir dans la page du cours (1 : mise en page IA).
+    @Published var courseTabRequest: Int?
     @Published private(set) var rewriteStatus: String?
     @Published private(set) var rewritingIDs: Set<UUID> = []
 
@@ -391,7 +393,12 @@ final class AppState: ObservableObject {
             notice = "Rien à mettre en page : aucun texte transcrit."
             return
         }
-        aiWindowRequest = AIWindowPayload(ids: list)
+        if list.count == 1, let id = list.first {
+            courseTabRequest = 1
+            go(.course(id))
+        } else {
+            go(.ai(AIWindowPayload(ids: list)))
+        }
     }
 
     /// Cours précédent du même dossier, déjà mis en page, et son plan (les titres de sa mise en page).
@@ -437,7 +444,7 @@ final class AppState: ObservableObject {
             }
             rewriteStatus = nil
             if done > 0 {
-                notice = done == 1 ? "Mise en page terminée : copie-la depuis la fenêtre Mise en page IA." : "\(done) cours mis en page."
+                notice = done == 1 ? "Mise en page terminée : copie-la et colle-la à la suite de ton cours." : "\(done) cours mis en page."
             }
         }
     }
@@ -578,18 +585,6 @@ struct PlumeApp: App {
                 .frame(minWidth: 940, minHeight: 640)
         }
         .windowStyle(.hiddenTitleBar)
-
-        WindowGroup("Mise en page IA", id: "ia", for: AIWindowPayload.self) { $payload in
-            if let p = payload {
-                AIWindowView(payload: p)
-                    .environmentObject(state)
-                    .environmentObject(state.library)
-                    .environmentObject(state.controller)
-                    .environmentObject(state.schedule)
-            }
-        }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1120, height: 780)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Transcrire") { state.home() }.keyboardShortcut("n")

@@ -307,7 +307,6 @@ struct SourcePicker: View {
                 Button { selection = item.0 } label: {
                     Image(systemName: item.1)
                         .uiFont(17)
-                        .symbolEffect(.bounce, value: on)
                         .uiFrame(width: 64, height: 42)
                         .foregroundStyle(on ? Color.primary : Color.secondary)
                         .background {

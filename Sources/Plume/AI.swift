@@ -204,8 +204,8 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .apple: return Analyzer.modelAvailable
         case .local: return enabled && !baseURL.isEmpty
-        case .custom: return enabled && !baseURL.isEmpty && !(key ?? "").isEmpty && !model.isEmpty
-        default: return !(key ?? "").isEmpty
+        case .custom: return enabled && !baseURL.isEmpty && AIKeys.has(self) && !model.isEmpty
+        default: return AIKeys.has(self)
         }
     }
 
@@ -218,36 +218,84 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
 }
 
 /// Clés des IA en ligne, gardées dans le trousseau du Mac.
+/// Clés d'API, dans le trousseau du Mac.
+///
+/// L'app n'étant pas signée par Apple, chaque nouvelle version est vue par le trousseau comme une autre app :
+/// une clé enregistrée par une version précédente peut demander une autorisation, ou refuser d'être modifiée.
+/// D'où : jamais de lecture du trousseau pendant l'affichage (un simple indicateur suffit), une lecture au plus
+/// par lancement (gardée en mémoire), et une écriture qui passe toujours (nouvelle entrée si l'ancienne est verrouillée).
 enum AIKeys {
     private static let service = "fr.plume.ia"
     /// Ancien nom de l'app : les clés enregistrées avant le changement de nom sont reprises.
     private static let oldService = "fr.coursensourdine.ia"
+    nonisolated(unsafe) private static var cache: [String: String?] = [:]
+    private static let lock = NSLock()
 
-    static func get(_ p: AIProvider) -> String? {
-        if let k = read(p, service) { return k }
-        guard let old = read(p, oldService) else { return nil }
-        set(p, old)
-        return old
+    /// Une clé est enregistrée (sans lire le trousseau).
+    static func has(_ p: AIProvider) -> Bool {
+        let d = UserDefaults.standard
+        if let v = d.object(forKey: "ai.\(p.rawValue).hasKey") as? Bool { return v }
+        // première fois avec cette version : on regarde une fois
+        let found = !(get(p) ?? "").isEmpty
+        d.set(found, forKey: "ai.\(p.rawValue).hasKey")
+        return found
     }
 
-    private static func read(_ p: AIProvider, _ service: String) -> String? {
+    /// Nom du compte dans le trousseau (change si une ancienne entrée est verrouillée).
+    private static func account(_ p: AIProvider) -> String {
+        UserDefaults.standard.string(forKey: "ai.\(p.rawValue).account") ?? p.rawValue
+    }
+
+    static func get(_ p: AIProvider) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        if let c = cache[p.rawValue] { return c }
+        var k = read(account(p), service)
+        if k == nil, account(p) == p.rawValue { k = read(p.rawValue, oldService) }
+        cache[p.rawValue] = .some(k)
+        return k
+    }
+
+    private static func read(_ account: String, _ service: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                kSecAttrAccount as String: p.rawValue, kSecReturnData as String: true,
+                                kSecAttrAccount as String: account, kSecReturnData as String: true,
                                 kSecMatchLimit as String: kSecMatchLimitOne]
         var item: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let d = item as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
 
+    /// Enregistre (ou retire, avec nil) la clé. Ne bloque jamais : si l'ancienne entrée refuse d'être modifiée,
+    /// la clé est rangée dans une nouvelle entrée.
     static func set(_ p: AIProvider, _ key: String?) {
+        let value = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        lock.lock()
+        cache[p.rawValue] = .some(value.isEmpty ? nil : value)
+        lock.unlock()
+        UserDefaults.standard.set(!value.isEmpty, forKey: "ai.\(p.rawValue).hasKey")
+        var acc = account(p)
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                   kSecAttrAccount as String: p.rawValue]
-        SecItemDelete(base as CFDictionary)
-        guard let key, !key.isEmpty else { return }
+                                   kSecAttrAccount as String: acc]
+        let deleted = SecItemDelete(base as CFDictionary)
+        guard !value.isEmpty else {
+            if deleted != errSecSuccess && deleted != errSecItemNotFound {
+                // entrée verrouillée : on l'abandonne, la prochaine clé ira ailleurs
+                UserDefaults.standard.set("\(p.rawValue)-\(Int(Date().timeIntervalSince1970))", forKey: "ai.\(p.rawValue).account")
+            }
+            return
+        }
         var add = base
-        add[kSecValueData as String] = Data(key.utf8)
+        add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrLabel as String] = "Plume — clé \(p.short)"
-        SecItemAdd(add as CFDictionary, nil)
+        var status = SecItemAdd(add as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: Data(value.utf8)] as CFDictionary)
+        }
+        if status != errSecSuccess {
+            acc = "\(p.rawValue)-\(Int(Date().timeIntervalSince1970))"
+            UserDefaults.standard.set(acc, forKey: "ai.\(p.rawValue).account")
+            add[kSecAttrAccount as String] = acc
+            SecItemAdd(add as CFDictionary, nil)
+        }
     }
 }
 
@@ -298,10 +346,15 @@ enum AIClient {
             return try nonEmpty(parts.joined())
         case .gemini:
             guard let key = p.key, !key.isEmpty else { throw AIError.notConfigured(p.short) }
-            let model = p.model.hasPrefix("models/") ? String(p.model.dropFirst(7)) : p.model
-            var comps = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!
+            // un nom de modèle mal tapé (espaces, accents…) ne doit jamais faire planter l'app
+            let raw = p.model.trimmingCharacters(in: .whitespacesAndNewlines)
+            let model = raw.hasPrefix("models/") ? String(raw.dropFirst(7)) : raw
+            guard !model.isEmpty, let safe = model.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+                  var comps = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models/\(safe):generateContent")
+            else { throw AIError.http(400, "nom de modèle invalide : « \(model) »") }
             comps.queryItems = [URLQueryItem(name: "key", value: key)]
-            var req = URLRequest(url: comps.url!)
+            guard let url = comps.url else { throw AIError.http(400, "nom de modèle invalide : « \(model) »") }
+            var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "content-type")
             req.httpBody = try JSONSerialization.data(withJSONObject: [
@@ -365,9 +418,10 @@ enum AIClient {
             return (json["data"] as? [[String: Any]])?.compactMap { $0["id"] as? String } ?? []
         case .gemini:
             guard let key = p.key else { throw AIError.notConfigured(p.short) }
-            var comps = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models")!
-            comps.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "pageSize", value: "200")]
-            let json = try await send(URLRequest(url: comps.url!))
+            var comps = URLComponents(string: "https://generativelanguage.googleapis.com/v1beta/models")
+            comps?.queryItems = [URLQueryItem(name: "key", value: key), URLQueryItem(name: "pageSize", value: "200")]
+            guard let url = comps?.url else { throw AIError.notConfigured(p.short) }
+            let json = try await send(URLRequest(url: url))
             return (json["models"] as? [[String: Any]])?.compactMap { m in
                 guard let name = m["name"] as? String,
                       (m["supportedGenerationMethods"] as? [String])?.contains("generateContent") ?? true else { return nil }

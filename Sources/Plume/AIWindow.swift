@@ -7,10 +7,11 @@ struct AIWindowPayload: Codable, Hashable {
     var ids: [UUID]
 }
 
-/// Fenêtre « Mise en page IA », à part, qu'on peut garder à côté de Word ou de Pages :
-/// à gauche le style et l'IA, à droite le cours mis en forme (à copier) ou le site de son IA.
+/// Mise en page IA, dans l'app : à gauche le style et l'IA, à droite le cours mis en forme (à copier pour le coller
+/// à la suite de son cours) ou le site de son IA. Dans la page d'un cours (`inCourse`) ou seule (plusieurs cours).
 struct AIWindowView: View {
     let payload: AIWindowPayload
+    var inCourse = false
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @State private var selected: UUID?
@@ -22,7 +23,7 @@ struct AIWindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                header
+                if !inCourse { header }
                 if courses.count > 1 { courseList }
                 ScrollView {
                     if let c = current {
@@ -41,7 +42,7 @@ struct AIWindowView: View {
             Rectangle().fill(Color.line).frame(width: 1)
             Group {
                 if let web {
-                    AIWebPane(site: web.site, prompt: web.prompt, sessionID: current?.id) {
+                    AIWebPane(site: web.site, prompt: web.prompt, sessionID: current?.id, topInset: 10) {
                         withAnimation(.easeInOut(duration: 0.25)) { self.web = nil }
                     }
                     .transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -56,7 +57,8 @@ struct AIWindowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.page)
-        .frame(minWidth: 900, minHeight: 600)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
         .onAppear { selected = payload.ids.first }
     }
 
@@ -71,7 +73,7 @@ struct AIWindowView: View {
             }
         }
         .uiPadding(.horizontal, 18)
-        .uiPadding(.top, 34)
+        .uiPadding(.top, 16)
         .uiPadding(.bottom, 6)
     }
 
@@ -104,6 +106,7 @@ struct AIWebPane: View {
     let site: FreeChat
     let prompt: String
     let sessionID: UUID?
+    var topInset: CGFloat = 30
     var onClose: () -> Void
     @EnvironmentObject var state: AppState
     @StateObject private var model = AIWebModel()
@@ -145,7 +148,7 @@ struct AIWebPane: View {
                     .help("Ouvrir \(site.name) dans ton navigateur (si la connexion ne marche pas ici)")
             }
             .uiPadding(.horizontal, 14)
-            .uiPadding(.top, 30)
+            .uiPadding(.top, topInset)
             .uiPadding(.bottom, 8)
             if let message {
                 Text(message).uiFont(12).foregroundStyle(.secondary)

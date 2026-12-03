@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct RootView: View {
-    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject var state: AppState
     @EnvironmentObject var controller: SessionController
     @EnvironmentObject var library: LibraryStore
@@ -47,12 +46,7 @@ struct RootView: View {
                 OnboardingView(done: { onboarded = true })
             }
         }
-        .onChange(of: state.aiWindowRequest) { _, p in
-            if let p {
-                openWindow(id: "ia", value: p)
-                state.aiWindowRequest = nil
-            }
-        }
+
         .sheet(item: $state.editingSubject) { s in
             SubjectEditor(subject: s).environmentObject(library).environmentObject(state)
         }
@@ -81,6 +75,11 @@ struct RootView: View {
         case .live: LiveView()
         case .course(let id): CourseView(id: id).id(id)
         case .archive(let label): ArchiveView(label: label).id(label)
+        case .ai(let p):
+            AIWindowView(payload: p)
+                .uiPadding(.horizontal, 24)
+                .uiPadding(.top, 8)
+                .uiPadding(.bottom, 20)
         }
     }
 }
@@ -95,7 +94,7 @@ struct TopBar: View {
     private var tab: Page? {
         switch state.page {
         case .home, .live, .browser: return .home
-        case .courses, .course, .archive: return .courses
+        case .courses, .course, .archive, .ai: return .courses
         case .calendar: return .calendar
         case .settings: return nil
         }

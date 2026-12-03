@@ -132,9 +132,9 @@ enum Demo {
             state.page = .courses
             state.finishSheet = true
         case "rewrite", "rewrite-sheet":
-            state.page = .courses
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { state.aiWindowRequest = AIWindowPayload(ids: [s.id]) }
+                state.courseTabRequest = 1
+                state.page = .course(s.id)
             }
         case "busy":
             state.page = .calendar

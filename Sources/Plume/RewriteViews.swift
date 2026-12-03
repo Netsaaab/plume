@@ -598,6 +598,9 @@ struct AIProviderSheet: View {
                     Button("Retirer", role: .destructive) {
                         AIKeys.set(provider, nil)
                         provider.enabled = false
+                        if UserDefaults.standard.string(forKey: "ai.provider") == provider.rawValue {
+                            UserDefaults.standard.removeObject(forKey: "ai.provider")
+                        }
                         dismiss()
                     }
                     .buttonStyle(PressStyle()).foregroundStyle(.red)
@@ -618,11 +621,14 @@ struct AIProviderSheet: View {
             key = provider.key ?? ""
             url = provider.baseURL
             model = UserDefaults.standard.string(forKey: "ai.\(provider.rawValue).model") ?? ""
+            if model.isEmpty { model = provider.defaultModel }
         }
     }
 
     private func save() {
-        if provider.needsKey { AIKeys.set(provider, key.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if provider.needsKey, key.trimmingCharacters(in: .whitespacesAndNewlines) != (provider.key ?? "") {
+            AIKeys.set(provider, key)
+        }
         if provider.hasURL { provider.baseURL = url.trimmingCharacters(in: .whitespaces) }
         provider.model = model.trimmingCharacters(in: .whitespaces)
         if provider == .local || provider == .custom { provider.enabled = true }
