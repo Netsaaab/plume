@@ -8,6 +8,7 @@ import Security
 /// Le fichier `coffre.json`, rangé avec les cours, ne contient que le sel et un témoin chiffré :
 /// le même code donne la même clé sur un autre Mac.
 enum Vault {
+    // identifiants internes gardés de l'ancien nom : les changer rendrait le coffre existant illisible
     private static let service = "fr.coursensourdine.coffre"
     private static let account = "cle"
     private static let rounds: UInt32 = 210_000

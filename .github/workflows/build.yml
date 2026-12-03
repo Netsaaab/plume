@@ -37,56 +37,62 @@ jobs:
       - name: Auto-test emploi du temps (iCal, récurrences)
         continue-on-error: true
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-ics 2>&1 | tee build/selftest-ics.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-ics 2>&1 | tee build/selftest-ics.txt
 
       - name: Auto-test analyse (nom et rangement proposés)
         continue-on-error: true
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-suggest 2>&1 | tee build/selftest-suggest.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-suggest 2>&1 | tee build/selftest-suggest.txt
 
       - name: Auto-test matières tirées de l'emploi du temps
         continue-on-error: true
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-detect 2>&1 | tee build/selftest-detect.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-detect 2>&1 | tee build/selftest-detect.txt
 
       - name: Auto-test amplification du micro
         continue-on-error: true
         timeout-minutes: 2
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-boost 2>&1 | tee build/selftest-boost.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-boost 2>&1 | tee build/selftest-boost.txt
 
       - name: Auto-test fiches, quiz et plan
         continue-on-error: true
         timeout-minutes: 2
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-study 2>&1 | tee build/selftest-study.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-study 2>&1 | tee build/selftest-study.txt
+
+      - name: Auto-test rangement des fichiers
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-library 2>&1 | tee build/selftest-library.txt
 
       - name: Auto-test chiffrement
         continue-on-error: true
         timeout-minutes: 2
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-vault 2>&1 | tee build/selftest-vault.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-vault 2>&1 | tee build/selftest-vault.txt
 
       - name: Auto-test (fichier)
         continue-on-error: true
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest build/test-fr.aiff "$TEST_LANG" 2>&1 | tee build/selftest-file.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest build/test-fr.aiff "$TEST_LANG" 2>&1 | tee build/selftest-file.txt
 
       - name: Auto-test (flux accéléré ×4)
         continue-on-error: true
         run: |
-          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
+          "build/Plume.app/Contents/MacOS/Plume" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
 
       - name: Auto-test téléchargement (HLS en TS)
         continue-on-error: true
         run: |
-          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/Plume"
           "$APP" --selftest-fetch-only "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" 2>&1 | tail -6
 
       - name: Auto-test téléchargement (HLS en fMP4, piste audio séparée)
         continue-on-error: true
         run: |
-          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/Plume"
           "$APP" --selftest-fetch-only "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8" 2>&1 | tail -6
 
       - name: Auto-test fichier distant
@@ -95,13 +101,13 @@ jobs:
           afconvert -f m4af -d aac build/test-fr.aiff build/distant.m4a
           (cd build && python3 -m http.server 8765 >/dev/null 2>&1 &)
           sleep 2
-          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/Plume"
           "$APP" --selftest-fetch "http://localhost:8765/distant.m4a" "$TEST_LANG" 2>&1 | tail -6
 
       - name: Auto-test complet (film de 12 min avec dialogues, HLS → texte)
         continue-on-error: true
         run: |
-          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/Plume"
           "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -vE "^\[" | tail -8
           echo "--- extrait du texte ---"
           "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -E "^\[" | head -8 || true
@@ -117,8 +123,8 @@ jobs:
             osascript -e 'tell application "Plume" to activate' || true
             sleep 2
             screencapture -x "build/capture-$3.png" || true
-            pgrep -fl CoursEnSourdine >/dev/null && echo "page $1 ($2) : app en marche" || echo "page $1 ($2) : APP ARRÊTÉE"
-            pkill -f CoursEnSourdine || true
+            pgrep -x Plume >/dev/null && echo "page $1 ($2) : app en marche" || echo "page $1 ($2) : APP ARRÊTÉE"
+            pkill -x Plume || true
             sleep 2
           }
           shoot home light 1
@@ -144,7 +150,7 @@ jobs:
           osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set size of window 1 to {1600, 1000}' || true
           sleep 3
           screencapture -x build/capture-17.png || true
-          pkill -f CoursEnSourdine || true
+          pkill -x Plume || true
           sleep 2
           # fenêtre étroite avec une tâche en cours : l'état se réduit à une icône animée
           defaults write fr.coursensourdine.app theme dark
@@ -157,7 +163,7 @@ jobs:
           osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set size of window 1 to {1500, 760}' || true
           sleep 2
           screencapture -x build/capture-13.png || true
-          pkill -f CoursEnSourdine || true
+          pkill -x Plume || true
           sleep 2
           # clic droit (menus contextuels) : on vise le texte avec l'accessibilité, puis cliclick
           brew install cliclick >/dev/null 2>&1 || true
@@ -171,7 +177,7 @@ jobs:
           on run argv
             set target to item 1 of argv
             tell application "System Events"
-              tell process "CoursEnSourdine"
+              tell process "Plume"
                 repeat with e in (entire contents of window 1)
                   try
                     set v to ""
@@ -211,13 +217,13 @@ jobs:
               screencapture -x "build/capture-$3.png" || true
               cliclick "kp:esc" || true
             fi
-            pkill -f CoursEnSourdine || true
+            pkill -x Plume || true
             sleep 2
           }
           rclick menu-folder "Droit des sociétés" 12
           rclick menu-course "Séance 7 · Les conventions réglementées" 13
           defaults write fr.coursensourdine.app theme system
-          log show --last 3m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
+          log show --last 3m --predicate 'process == "Plume"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
           for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
             if [ -f build/capture-$i.png ]; then
               sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null

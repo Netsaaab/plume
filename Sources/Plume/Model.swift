@@ -57,6 +57,7 @@ struct Subject: Codable, Identifiable, Hashable {
     var keywords: [String] = []
     var layout: Layout = .list
     var parentID: UUID?
+    var archive: String?         // année archivée (« 2025-2026 »), nil = année en cours
 
     var isRoot: Bool { parentID == nil }
 
@@ -67,7 +68,7 @@ struct Subject: Codable, Identifiable, Hashable {
         self.semester = semester
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, colorHex, icon, semester, keywords, layout, parentID }
+    enum CodingKeys: String, CodingKey { case id, name, colorHex, icon, semester, keywords, layout, parentID, archive }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -78,6 +79,7 @@ struct Subject: Codable, Identifiable, Hashable {
         semester = try c.decodeIfPresent(String.self, forKey: .semester) ?? "S1"
         keywords = try c.decodeIfPresent([String].self, forKey: .keywords) ?? []
         layout = try c.decodeIfPresent(Layout.self, forKey: .layout) ?? .list
+        archive = try c.decodeIfPresent(String.self, forKey: .archive)
         parentID = try c.decodeIfPresent(UUID.self, forKey: .parentID)
     }
 
@@ -172,6 +174,7 @@ struct Session: Codable, Identifiable, Hashable {
     /// Mises en page par une IA (fiche condensée, cours structuré…)
     var rewrites: [Rewrite] = []
     var study: [StudySet] = []          // fiches de révision et quiz
+    var archive: String?                // année archivée, nil = année en cours
 
     init(title: String, source: SourceKind, sourceName: String = "", speed: Double = 1,
          locale: String = "fr-FR", status: Status = .done) {
@@ -185,7 +188,7 @@ struct Session: Codable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, folder, created, source, sourceName, speed, locale, duration, segments, audioFile, status
-        case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites, study
+        case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites, study, archive
     }
 
     init(from d: Decoder) throws {
@@ -213,6 +216,7 @@ struct Session: Codable, Identifiable, Hashable {
         lastPosition = try c.decodeIfPresent(Double.self, forKey: .lastPosition) ?? 0
         rewrites = (try? c.decodeIfPresent([Rewrite].self, forKey: .rewrites)) ?? []
         study = (try? c.decodeIfPresent([StudySet].self, forKey: .study)) ?? []
+        archive = try? c.decodeIfPresent(String.self, forKey: .archive)
     }
 
     /// Moment du cours : l'heure réelle si on la connaît, sinon la date de transcription.

@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 enum Page: Hashable {
     case home, courses, calendar, settings, browser, live
     case course(UUID)
+    case archive(String)
 
     var label: String {
         switch self {
@@ -17,6 +18,7 @@ enum Page: Hashable {
         case .browser: return "Navigateur"
         case .live: return "Transcription"
         case .course: return "Cours"
+        case .archive(let y): return "Année \(y)"
         }
     }
 }
@@ -574,7 +576,7 @@ final class AppState: ObservableObject {
     }
 }
 
-struct CoursApp: App {
+struct PlumeApp: App {
     @StateObject private var state = AppState()
 
     var body: some Scene {

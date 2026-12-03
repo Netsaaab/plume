@@ -37,7 +37,7 @@ Chaque créneau est relié à sa transcription ; les créneaux passés sans tran
 
 ## Confidentialité et stockage
 
-- Par défaut, tout reste sur ce Mac (`~/Library/Application Support/Cours en sourdine`).
+- Par défaut, tout reste sur ce Mac (`~/Library/Application Support/Plume` : un dossier par matière et par type, et dans chaque cours l'enregistrement et la transcription).
 - **Stockage cloud** (optionnel) : iCloud Drive ou un autre dossier synchronisé (Google Drive, Dropbox, OneDrive…). Les cours peuvent y être **chiffrés** (AES-256) avec un code que tu choisis ; le même code les ouvre sur tes autres Mac. Sans ce code, personne ne peut les relire.
 - **Verrou Touch ID** : au lancement et après 5 minutes d'absence.
 

@@ -74,6 +74,7 @@ struct RootView: View {
         case .browser: BrowserView()
         case .live: LiveView()
         case .course(let id): CourseView(id: id).id(id)
+        case .archive(let label): ArchiveView(label: label).id(label)
         }
     }
 }
@@ -87,7 +88,7 @@ struct TopBar: View {
     private var tab: Page? {
         switch state.page {
         case .home, .live, .browser: return .home
-        case .courses, .course: return .courses
+        case .courses, .course, .archive: return .courses
         case .calendar: return .calendar
         case .settings: return nil
         }

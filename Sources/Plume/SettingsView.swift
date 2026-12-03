@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(Pref.theme) private var theme = "system"
     @AppStorage(Pref.textSize) private var textSize = 1
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
+    @State private var archiving = false
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
@@ -257,7 +258,14 @@ struct SettingsView: View {
             if library.unreadable > 0 && !library.needsCode {
                 Text("\(library.unreadable) cours chiffrés ne s'ouvrent pas avec le code de ce Mac.").uiFont(12.5).foregroundStyle(.orange)
             }
+            SettingRow(title: "Dossier des cours", detail: "Un dossier par matière et par type ; dans chaque cours, l'enregistrement et la transcription") {
+                Button("Ouvrir dans le Finder") { NSWorkspace.shared.open(library.root) }.buttonStyle(OutlineButton(compact: true))
+            }
+            SettingRow(title: "Fin d'année", detail: "Met l'année de côté, bien rangée, et repart de zéro pour la nouvelle") {
+                Button("Archiver l'année…") { archiving = true }.buttonStyle(OutlineButton(compact: true))
+            }
         }
+        .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
     }
 
     private func pickFolder() {

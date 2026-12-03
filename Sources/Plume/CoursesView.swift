@@ -10,6 +10,7 @@ struct CoursesView: View {
     @State private var search = ""
     @State private var toDelete: Subject?
     @State private var kindForm: KindFormMode?
+    @State private var archiving = false
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
 
@@ -65,6 +66,13 @@ struct CoursesView: View {
                             Divider()
                             Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
                         }
+                        Divider()
+                        if !library.archiveLabels.isEmpty {
+                            Menu("Années archivées") {
+                                ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
+                            }
+                        }
+                        Button("Archiver l'année…") { archiving = true }
                     } label: {
                         Text("+ Nouveau")
                     }
@@ -133,6 +141,7 @@ struct CoursesView: View {
             }
         }
         .onAppear { if Demo.page == "kinds" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { kindForm = .folders } } }
+        .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
         .sheet(item: $kindForm) { mode in
             KindForm(existing: mode == .folders) { _ in kindForm = nil }
                 .environmentObject(library).environmentObject(state)

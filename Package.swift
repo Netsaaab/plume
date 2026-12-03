@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "CoursEnSourdine",
+    name: "Plume",
     platforms: [.macOS("26.0")],
     targets: [
         .executableTarget(
-            name: "CoursEnSourdine",
-            path: "Sources/CoursEnSourdine",
+            name: "Plume",
+            path: "Sources/Plume",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

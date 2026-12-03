@@ -4,5 +4,5 @@ import Foundation
 if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) {
     SelfTest.run()
 } else {
-    CoursApp.main()
+    PlumeApp.main()
 }

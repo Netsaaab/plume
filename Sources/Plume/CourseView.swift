@@ -216,6 +216,9 @@ struct CourseView: View {
                     Button("Afficher l'audio dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.audioURL(a)]) }
                 }
             }
+            if let dir = library.folderURL(of: s.id) {
+                Button("Ouvrir le dossier du cours") { NSWorkspace.shared.open(dir) }
+            }
             Menu("Ranger dans") {
                 FolderMenuItems { state.move(s.id, to: $0) }
                 Divider()

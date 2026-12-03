@@ -219,6 +219,7 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
 
 /// Clés des IA en ligne, gardées dans le trousseau du Mac.
 enum AIKeys {
+    // identifiant interne gardé de l'ancien nom : changer effacerait les clés déjà enregistrées
     private static let service = "fr.coursensourdine.ia"
 
     static func get(_ p: AIProvider) -> String? {

@@ -18,6 +18,7 @@ enum SelfTest {
         if args.contains("--selftest-detect") { detectTest(); exit(0) }
         if args.contains("--selftest-boost") { boostTest(); exit(0) }
         if args.contains("--selftest-study") { studyTest(); exit(0) }
+        if args.contains("--selftest-library") { MainActor.assumeIsolated { libraryTest() }; exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
         let fetchOnly = args.contains("--selftest-fetch-only")
@@ -366,5 +367,105 @@ extension SelfTest {
         if b != ["aaaa\nbbbb", "cccc"] { fails.append("paquets : \(b)") }
 
         print(fails.isEmpty ? "RÉVISION OK" : "RÉVISION ÉCHEC\n" + fails.joined(separator: "\n"))
+    }
+
+    /// Rangement des fichiers : migration de l'ancien format, dossiers matière › type › cours,
+    /// renommage, archivage de l'année, suppression.
+    @MainActor static func libraryTest() {
+        setenv("COURS_DEMO", "library", 1)
+        let fm = FileManager.default
+        let root = LibraryStore.localRootURL
+        try? fm.removeItem(at: root)
+        var fails: [String] = []
+        func wait(_ t: Double = 1.5) { RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+        func exists(_ rel: String) -> Bool { fm.fileExists(atPath: root.appendingPathComponent(rel).path) }
+        func list(_ rel: String) -> [String] { ((try? fm.contentsOfDirectory(atPath: root.appendingPathComponent(rel).path)) ?? []).sorted() }
+
+        // 1. ancien format
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        var matiere = Subject(name: "Contrats spéciaux", colorHex: "#22c55e")
+        var cm = Subject(name: "CM", colorHex: "#22c55e", icon: "folder")
+        cm.parentID = matiere.id
+        var s = Session(title: "Séance 2 · Révocation du mandat", source: .mic)
+        let day = ISO8601DateFormatter().date(from: "2026-12-03T10:00:00Z")!
+        s.created = day
+        s.recordedAt = day
+        s.subjectID = cm.id
+        s.kind = "CM"
+        s.audioFile = s.id.uuidString + ".m4a"
+        s.segments = [Segment(start: 0, end: 30, text: "Le mandat est un contrat."), Segment(start: 320, end: 340, text: "Révocation ad nutum.")]
+        try? fm.createDirectory(at: root.appendingPathComponent("sessions"), withIntermediateDirectories: true)
+        try? fm.createDirectory(at: root.appendingPathComponent("audio"), withIntermediateDirectories: true)
+        try? enc.encode(s).write(to: root.appendingPathComponent("sessions/\(s.id.uuidString).json"))
+        try? Data("audio".utf8).write(to: root.appendingPathComponent("audio/\(s.audioFile!)"))
+        try? enc.encode([matiere, cm]).write(to: root.appendingPathComponent("matieres.json"))
+
+        let lib = LibraryStore()
+        wait()
+        let course = "Contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat"
+        for f in ["cours.json", "enregistrement.m4a", "transcription.txt"] where !exists("\(course)/\(f)") {
+            fails.append("migration : \(f) absent (\(list("Contrats spéciaux/CM")))")
+        }
+        if exists("sessions") { fails.append("ancien dossier sessions encore là") }
+        if !exists("sauvegarde-ancien-format") { fails.append("pas de sauvegarde de l'ancien format") }
+        if lib.audioURL(s.audioFile!).path != root.appendingPathComponent("\(course)/enregistrement.m4a").path {
+            fails.append("audio introuvable : \(lib.audioURL(s.audioFile!).path)")
+        }
+        if let t = try? String(contentsOf: root.appendingPathComponent("\(course)/transcription.txt"), encoding: .utf8), !t.contains("Révocation ad nutum") {
+            fails.append("transcription.txt incomplète")
+        }
+
+        // 2. renommer la matière : le dossier suit
+        matiere.name = "Droit des contrats spéciaux"
+        lib.saveSubject(matiere)
+        wait()
+        if !exists("Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat/enregistrement.m4a") {
+            fails.append("renommage de la matière : \(list(""))")
+        }
+        if exists("Contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat") { fails.append("ancien dossier resté") }
+
+        // 3. renommer le cours
+        if var cur = lib.session(s.id) {
+            cur.title = "Séance 2 · La révocation"
+            lib.save(cur)
+        }
+        wait()
+        if !exists("Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · La révocation/cours.json") {
+            fails.append("renommage du cours : \(list("Droit des contrats spéciaux/CM"))")
+        }
+
+        // 4. archiver l'année, en gardant les matières
+        lib.archiveYear("2025-2026", keepSubjects: true)
+        wait()
+        if !lib.sessions.isEmpty || lib.archivedSessions.count != 1 { fails.append("archivage : \(lib.sessions.count) cours restés") }
+        if lib.roots.map(\.name) != ["Droit des contrats spéciaux"] { fails.append("matières gardées : \(lib.roots.map(\.name))") }
+        if !exists("Archives/2025-2026/Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · La révocation/enregistrement.m4a") {
+            fails.append("archive : \(list("Archives/2025-2026"))")
+        }
+        if !exists("Droit des contrats spéciaux/CM") { fails.append("dossiers de la nouvelle année absents") }
+        if lib.archiveLabels != ["2025-2026"] { fails.append("années : \(lib.archiveLabels)") }
+
+        // 5. rouvrir l'archive et relancer : tout est relu
+        let again = LibraryStore()
+        wait(0.5)
+        if again.archivedSessions.count != 1 || again.sessions.count != 0 { fails.append("relecture : \(again.sessions.count)/\(again.archivedSessions.count)") }
+
+        // 6. remettre l'année
+        lib.restoreYear("2025-2026")
+        wait()
+        if lib.sessions.count != 1 || lib.roots.count != 1 { fails.append("restauration : \(lib.sessions.count) cours, \(lib.roots.count) matières") }
+        if !exists("Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · La révocation/cours.json") {
+            fails.append("restauration du dossier : \(list("Droit des contrats spéciaux/CM"))")
+        }
+
+        // 7. supprimer
+        if let cur = lib.session(s.id) { lib.delete(cur) }
+        wait()
+        if exists("Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · La révocation") { fails.append("suppression : dossier resté") }
+        if !exists("Droit des contrats spéciaux/CM") { fails.append("suppression : dossier de matière retiré") }
+
+        try? fm.removeItem(at: root)
+        print(fails.isEmpty ? "RANGEMENT OK" : "RANGEMENT ÉCHEC\n" + fails.joined(separator: "\n"))
     }
 }

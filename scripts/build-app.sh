@@ -3,11 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release --arch arm64
-BIN="$(swift build -c release --arch arm64 --show-bin-path)/CoursEnSourdine"
+BIN="$(swift build -c release --arch arm64 --show-bin-path)/Plume"
 APP="build/Plume.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/AppIcon.iconset
-cp "$BIN" "$APP/Contents/MacOS/CoursEnSourdine"
+cp "$BIN" "$APP/Contents/MacOS/Plume"
 sed "s/BUILD_NUMBER/${GITHUB_RUN_NUMBER:-1}/" scripts/Info.plist > "$APP/Contents/Info.plist"
 swift scripts/make-icon.swift build/icon.png
 for s in 16 32 128 256 512; do
