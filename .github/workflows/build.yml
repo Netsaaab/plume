@@ -135,7 +135,21 @@ jobs:
               tell process "CoursEnSourdine"
                 repeat with e in (entire contents of window 1)
                   try
-                    if role of e is "AXStaticText" and value of e is target then
+                    set v to ""
+                    try
+                      set v to value of e as text
+                    end try
+                    if v is not target then
+                      try
+                        set v to description of e as text
+                      end try
+                    end if
+                    if v is not target then
+                      try
+                        set v to name of e as text
+                      end try
+                    end if
+                    if v is target then
                       set p to position of e
                       set s to size of e
                       set cx to ((item 1 of p) + (item 1 of s) div 2) as integer

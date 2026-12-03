@@ -161,7 +161,7 @@ struct CourseView: View {
 
     private func band(_ s: Session, subj: Subject?, color: Color, ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(library.path(of: s.subjectID) ?? "À ranger")\(s.kind.map { " · \($0)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
+            Text("\(library.path(of: s.subjectID) ?? "À ranger")\(s.kind.flatMap { k in library.subject(s.subjectID).map { Kinds.matches(folder: $0.name, kind: k) } == true ? nil : " · \(k)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(ink.opacity(0.8))
             TextField("Titre", text: $title)

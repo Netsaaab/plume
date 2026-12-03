@@ -81,9 +81,9 @@ struct TopBar: View {
     var body: some View {
         VStack(spacing: 0) {
             // bande des boutons de la fenêtre (fermer, réduire, agrandir)
-            Color.clear.frame(height: 30)
-            // séparation, de la couleur des séparateurs du thème (clair ou sombre)
-            Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+            Color.primary.opacity(0.025).frame(height: 30)
+            // séparation : sombre en thème clair, claire en thème sombre
+            Rectangle().fill(Color.primary.opacity(0.16)).frame(height: 1)
             bar
         }
     }

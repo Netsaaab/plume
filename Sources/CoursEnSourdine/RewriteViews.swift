@@ -165,7 +165,6 @@ struct RewritePanel: View {
                     Text(st).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                RewriteButton(ids: [session.id], label: session.title)
                 if let c = current {
                     Button(copied ? "Copié ✓" : "Copier") {
                         CourseExport.copyText(c.text)
