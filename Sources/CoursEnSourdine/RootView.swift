@@ -83,7 +83,7 @@ struct TopBar: View {
             // bande des boutons de la fenêtre (fermer, réduire, agrandir), dans la couleur des fenêtres macOS :
             // gris clair en thème clair, gris moyen en thème sombre, différente du fond de la page
             Rectangle()
-                .fill(Color(nsColor: .windowBackgroundColor))
+                .fill(Color.titleBand)
                 .frame(height: 32)
             bar
         }

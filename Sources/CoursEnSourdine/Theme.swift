@@ -14,6 +14,12 @@ extension Color {
     static let line = Color.primary.opacity(0.09)
     static let soft = Color.primary.opacity(0.04)
     static let softer = Color.primary.opacity(0.025)
+    /// Bande des boutons de la fenêtre : gris bleuté clair en thème clair, anthracite en thème sombre.
+    static let titleBand = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.17, green: 0.18, blue: 0.20, alpha: 1)
+            : NSColor(srgbRed: 0.91, green: 0.92, blue: 0.94, alpha: 1)
+    })
 
     var hexString: String {
         let c = NSColor(self).usingColorSpace(.sRGB) ?? .systemBlue
