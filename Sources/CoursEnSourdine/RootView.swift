@@ -30,8 +30,8 @@ struct RootView: View {
                                     set: { if !$0 { state.finishSheet = false; state.finishedID = nil } })) {
             if let id = state.finishedID {
                 FinishedCard(id: id)
-                    .padding(22)
-                    .frame(width: 660)
+                    .environment(\.bareCard, true)
+                    .frame(width: 640)
                     .environmentObject(state).environmentObject(library).environmentObject(controller)
             }
         }

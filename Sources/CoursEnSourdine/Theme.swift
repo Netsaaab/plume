@@ -113,12 +113,23 @@ struct ChipButton: ButtonStyle {
 struct Card<Content: View>: View {
     var padding: CGFloat = 16
     @ViewBuilder var content: Content
+    @Environment(\.bareCard) private var bare
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.page, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.line))
+            .background(bare ? Color.clear : Color.page, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(bare ? Color.clear : Color.line))
+    }
+}
+
+private struct BareCardKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Dans une fenêtre (feuille), la carte n'a pas son propre cadre : la fenêtre en sert.
+    var bareCard: Bool {
+        get { self[BareCardKey.self] }
+        set { self[BareCardKey.self] = newValue }
     }
 }
 

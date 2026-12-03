@@ -400,6 +400,7 @@ struct SuggestionCard: View {
     var onDelete: (() -> Void)? = nil
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
+    @Environment(\.bareCard) private var bare
     @State private var title = ""
     @State private var choice = "none"
     @State private var kind = "CM"
@@ -455,9 +456,10 @@ struct SuggestionCard: View {
                     .background(Color.softer, in: RoundedRectangle(cornerRadius: 12))
                 }
                 HStack(spacing: 8) {
-                    Button("Ranger dans \(targetName)") { commit() }
-                        .buttonStyle(PrimaryButton())
+                    Button("Ranger") { commit() }
+                        .buttonStyle(OutlineButton())
                         .keyboardShortcut(.defaultAction)
+                        .help("Ranger dans \(targetName)")
                     Button("Ouvrir le cours") {
                         commit()
                         state.finishedID = nil
@@ -466,7 +468,7 @@ struct SuggestionCard: View {
                     .buttonStyle(OutlineButton())
                     Button {
                         state.askRewrite([session.id], label: title.isEmpty ? session.title : title)
-                    } label: { Label("Mise en page IA", systemImage: "sparkles") }
+                    } label: { Label { Text("Outils IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) } }
                     .buttonStyle(OutlineButton())
                     Spacer()
                     Button("Plus tard") { state.finishedID = nil }
@@ -480,9 +482,9 @@ struct SuggestionCard: View {
             .padding(18)
         }
         .background(Color.page)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.line))
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 8)
+        .clipShape(RoundedRectangle(cornerRadius: bare ? 0 : 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(bare ? Color.clear : Color.line))
+        .shadow(color: .black.opacity(bare ? 0 : 0.08), radius: 16, y: 8)
         .onAppear {
             title = suggestion.title
             kind = suggestion.kind
