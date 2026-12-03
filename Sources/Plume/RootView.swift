@@ -98,14 +98,10 @@ struct TopBar: View {
         VStack(spacing: 0) {
             // bande des boutons de la fenêtre (fermer, réduire, agrandir), dans la couleur des fenêtres macOS :
             // gris clair en thème clair, gris moyen en thème sombre, différente du fond de la page
-            Rectangle()
-                .fill(Color.titleBand)
+            // place des boutons de la fenêtre (fermer, réduire, agrandir), sans bandeau de couleur :
+            // la barre des onglets garde sa position, en fenêtre comme en plein écran
+            Color.clear
                 .uiHeight(32)
-                .overlay {
-                    Text("plume")
-                        .uiFont(12.5, weight: .bold)
-                        .foregroundStyle(.secondary)
-                }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { Self.titleDoubleClick() }
             bar

@@ -195,7 +195,8 @@ struct CourseView: View {
                 moreMenu(s)
             }
             .uiPadding(.top, 16)
-            .uiPadding(.bottom, 8)
+            .uiPadding(.bottom, 12)
+            Rectangle().fill(Color.line).uiHeight(1)
         }
     }
 
