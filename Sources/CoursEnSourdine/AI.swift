@@ -472,7 +472,7 @@ enum Rewriter {
 /// Comptes gratuits des IA en ligne, utilisés dans le navigateur : Plume prépare la consigne et le cours,
 /// l'étudiant les colle dans la conversation, puis rapporte la réponse.
 enum FreeChat: String, CaseIterable, Identifiable {
-    case gemini, chatgpt, claude, lechat
+    case gemini, chatgpt, claude, lechat, perplexity, copilot, deepseek
     var id: String { rawValue }
     var name: String {
         switch self {
@@ -480,6 +480,9 @@ enum FreeChat: String, CaseIterable, Identifiable {
         case .chatgpt: return "ChatGPT"
         case .claude: return "Claude"
         case .lechat: return "Le Chat (Mistral)"
+        case .perplexity: return "Perplexity"
+        case .copilot: return "Copilot"
+        case .deepseek: return "DeepSeek"
         }
     }
     var url: URL {
@@ -488,6 +491,9 @@ enum FreeChat: String, CaseIterable, Identifiable {
         case .chatgpt: return URL(string: "https://chatgpt.com/")!
         case .claude: return URL(string: "https://claude.ai/new")!
         case .lechat: return URL(string: "https://chat.mistral.ai/chat")!
+        case .perplexity: return URL(string: "https://www.perplexity.ai/")!
+        case .copilot: return URL(string: "https://copilot.microsoft.com/")!
+        case .deepseek: return URL(string: "https://chat.deepseek.com/")!
         }
     }
     /// Longueur de message acceptée sans souci par la version gratuite (caractères, estimation prudente).
@@ -495,7 +501,7 @@ enum FreeChat: String, CaseIterable, Identifiable {
         switch self {
         case .gemini: return 400_000
         case .claude: return 150_000
-        case .chatgpt, .lechat: return 60_000
+        case .chatgpt, .lechat, .perplexity, .copilot, .deepseek: return 60_000
         }
     }
 

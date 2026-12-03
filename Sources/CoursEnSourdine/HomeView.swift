@@ -22,12 +22,12 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 0) {
                 SourcePicker(selection: $source)
-                    .padding(.top, 6)
+                    .uiPadding(.top, 6)
                 zone
                     .uiMaxWidth(680)
-                    .frame(height: 230)
-                    .padding(.top, 22)
-                chips.padding(.top, 10)
+                    .uiHeight(230)
+                    .uiPadding(.top, 22)
+                chips.uiPadding(.top, 10)
                 VStack(spacing: 18) {
                     if library.needsCode { CodeCard() }
                     activity
@@ -35,11 +35,11 @@ struct HomeView: View {
                     recents
                 }
                 .uiMaxWidth(680)
-                .padding(.top, 26)
+                .uiPadding(.top, 26)
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 32)
+            .uiPadding(.horizontal, 24)
+            .uiPadding(.bottom, 32)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audiovisualContent, .audio, .movie, .folder],
                       allowsMultipleSelection: true) { result in
@@ -76,9 +76,9 @@ struct HomeView: View {
     private func roundIcon(_ name: String) -> some View {
         Image(systemName: name)
             .uiFont(18, weight: .medium)
-            .frame(width: 54, height: 54)
+            .uiFrame(width: 54, height: 54)
             .background(Color.page, in: Circle())
-            .padding(.bottom, 6)
+            .uiPadding(.bottom, 6)
     }
 
     private var fileZone: some View {
@@ -114,11 +114,11 @@ struct HomeView: View {
                     Text("Amplifier le micro").uiFont(13).foregroundStyle(.secondary)
                     PillPicker(options: MicBoost.choices, selection: $micBoost)
                 }
-                .padding(.top, 4)
+                .uiPadding(.top, 4)
                 Button("Démarrer l'écoute") { controller.startMic(options: state.liveOptions(title: "Cours en présentiel")) }
                     .buttonStyle(PrimaryButton())
                     .disabled(controller.isActive)
-                    .padding(.top, 4)
+                    .uiPadding(.top, 4)
             }
         }
     }
@@ -137,7 +137,7 @@ struct HomeView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 260)
+                    .uiFrame(width: 260)
                     Button { refreshApps() } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(OutlineButton(compact: true))
                         .help("Actualiser la liste")
@@ -146,7 +146,7 @@ struct HomeView: View {
                 Button("Démarrer") { startApp() }
                     .buttonStyle(PrimaryButton())
                     .disabled(controller.isActive)
-                    .padding(.top, 4)
+                    .uiPadding(.top, 4)
             }
         }
     }
@@ -159,8 +159,8 @@ struct HomeView: View {
                     TextField("https://… (EPI, Moodle, YouTube…)", text: $link)
                         .textFieldStyle(.plain)
                         .uiFont(14.5)
-                        .padding(.horizontal, 14)
-                        .frame(height: 42)
+                        .uiPadding(.horizontal, 14)
+                        .uiHeight(42)
                         .background(Color.page, in: RoundedRectangle(cornerRadius: 11))
                         .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.line))
                         .onSubmit(go)
@@ -173,7 +173,7 @@ struct HomeView: View {
                     .uiFont(13).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .uiMaxWidth(520)
             }
-            .padding(.horizontal, 30)
+            .uiPadding(.horizontal, 30)
         }
     }
 
@@ -210,15 +210,15 @@ struct HomeView: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .buttonStyle(ChipButton())
-            .padding(.horizontal, 10)
-            .frame(height: 28)
+            .uiPadding(.horizontal, 10)
+            .uiHeight(28)
             .overlay(Capsule().stroke(Color.line))
             if source == "link" {
                 Button("Ouvrir le navigateur intégré") { state.go(.browser) }.buttonStyle(ChipButton())
             }
             if !state.queue.isEmpty {
                 Text("\(state.queue.count) fichier\(state.queue.count > 1 ? "s" : "") en attente")
-                    .uiFont(12.5).foregroundStyle(.secondary).padding(.leading, 6)
+                    .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.leading, 6)
                 Button("Vider") { state.clearQueue() }.buttonStyle(ChipButton())
             }
         }
@@ -286,8 +286,8 @@ struct HomeView: View {
                     Spacer()
                     Button("Tout voir") { state.go(.courses) }.buttonStyle(.plain).foregroundStyle(.secondary).uiFont(13)
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 4)
+                .uiPadding(.horizontal, 12)
+                .uiPadding(.bottom, 4)
                 ForEach(Array(list)) { s in RecentRow(session: s) }
             }
         }
@@ -305,7 +305,7 @@ struct SourcePicker: View {
                 Button { selection = item.0 } label: {
                     Image(systemName: item.1)
                         .uiFont(17)
-                        .frame(width: 64, height: 42)
+                        .uiFrame(width: 64, height: 42)
                         .foregroundStyle(selection == item.0 ? Color.primary : Color.secondary)
                         .background(selection == item.0 ? Color.page : Color.clear, in: Capsule())
                         .shadow(color: selection == item.0 ? .black.opacity(0.14) : .clear, radius: 2, y: 1)
@@ -316,7 +316,7 @@ struct SourcePicker: View {
                 .accessibilityLabel(item.2)
             }
         }
-        .padding(4)
+        .uiPadding(4)
         .background(Color.soft, in: Capsule())
         .overlay(Capsule().stroke(Color.line))
     }
@@ -345,8 +345,8 @@ struct RecentRow: View {
                     .frame(width: 80, alignment: .trailing)
             }
             .uiFont(14)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .uiPadding(.horizontal, 12)
+            .uiPadding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButton())
@@ -372,7 +372,7 @@ struct NextEventCard: View {
             Image(systemName: "calendar")
                 .uiFont(16)
                 .foregroundStyle(subj?.color ?? .accentColor)
-                .frame(width: 40, height: 40)
+                .uiFrame(width: 40, height: 40)
                 .background((subj?.color ?? .accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(Words.capitalizedFirst(Fmt.relativeDay(event.start))) \(Fmt.hourText(event.start)) · \(event.title)")
@@ -386,7 +386,7 @@ struct NextEventCard: View {
             }
             .buttonStyle(OutlineButton(compact: true))
         }
-        .padding(14)
+        .uiPadding(14)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
         .onAppear { reminded = Reminders.isScheduled(event) }
     }
@@ -404,20 +404,22 @@ struct SuggestionCard: View {
     @State private var title = ""
     @State private var choice = "none"
     @State private var kind = "CM"
+    @State private var eventChoice: String?           // créneau de l'emploi du temps
+    @State private var nearby: [CourseEvent] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark").uiFont(11, weight: .heavy).foregroundStyle(.white)
-                    .frame(width: 22, height: 22).background(Color.green, in: Circle())
+                    .uiFrame(width: 22, height: 22).background(Color.green, in: Circle())
                 Text("Transcription terminée").uiFont(13.5, weight: .semibold)
                 Text(detail.isEmpty ? "\(session.sourceName) · \(Fmt.long(session.duration))" : detail)
                     .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if let onDelete { DeleteIcon(action: onDelete) }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
+            .uiPadding(.horizontal, 18)
+            .uiPadding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.softer)
             Divider()
@@ -427,8 +429,8 @@ struct SuggestionCard: View {
                     TextField("Nom du cours", text: $title)
                         .textFieldStyle(.plain)
                         .uiFont(17, weight: .semibold)
-                        .padding(.horizontal, 12)
-                        .frame(height: 42)
+                        .uiPadding(.horizontal, 12)
+                        .uiHeight(42)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
                 }
                 HStack(alignment: .top, spacing: 14) {
@@ -441,17 +443,21 @@ struct SuggestionCard: View {
                         KindPicker(kind: $kind)
                     }
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Créneau de l'emploi du temps").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+                    eventMenu
+                }
                 if !suggestion.reasons.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Pourquoi cette proposition").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                         ForEach(suggestion.reasons, id: \.self) { r in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Image(systemName: r.icon).uiFont(12).foregroundStyle(.secondary).frame(width: 16)
+                                Image(systemName: r.icon).uiFont(12).foregroundStyle(.secondary).uiFrame(width: 16)
                                 Text(r.text).uiFont(13).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
-                    .padding(12)
+                    .uiPadding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.softer, in: RoundedRectangle(cornerRadius: 12))
                 }
@@ -479,7 +485,7 @@ struct SuggestionCard: View {
                       systemImage: suggestion.byModel ? "sparkles" : "info.circle")
                     .uiFont(11.5).foregroundStyle(.secondary)
             }
-            .padding(18)
+            .uiPadding(18)
         }
         .background(Color.page)
         .clipShape(RoundedRectangle(cornerRadius: bare ? 0 : 18))
@@ -489,6 +495,12 @@ struct SuggestionCard: View {
             title = suggestion.title
             kind = suggestion.kind
             choice = state.proposedFolder(suggestion).map { "id:\($0.uuidString)" } ?? suggestion.newSubjectName.map { "new:\($0)" } ?? "none"
+            eventChoice = suggestion.eventID ?? session.eventID
+            let day = Calendar.current.startOfDay(for: session.when)
+            nearby = state.schedule.events(from: day.addingTimeInterval(-6 * 86400), to: day.addingTimeInterval(86400))
+                .filter { $0.start <= session.when.addingTimeInterval(3600) }
+                .sorted { abs($0.start.timeIntervalSince(session.when)) < abs($1.start.timeIntervalSince(session.when)) }
+                .prefix(25).map { $0 }
         }
         .onChange(of: kind) { old, new in
             // changer de type déplace vers le sous-dossier du type, s'il existe
@@ -501,6 +513,40 @@ struct SuggestionCard: View {
         }
     }
 
+    private var eventMenu: some View {
+        let cur = nearby.first { $0.id == eventChoice }
+        return Menu {
+            Button((eventChoice == nil ? "✓ " : "") + "Aucun créneau") { eventChoice = nil }
+            Divider()
+            ForEach(nearby) { e in
+                Button((e.id == eventChoice ? "✓ " : "") + "\(Fmt.dayShort.string(from: e.start)), \(Fmt.hourText(e.start)) · \(e.title)") { pick(e) }
+            }
+            if nearby.isEmpty {
+                Text("Aucun créneau ces derniers jours")
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "calendar").foregroundStyle(.secondary)
+                Text(cur.map { "\(Fmt.dayShort.string(from: $0.start)), \(Fmt.hourText($0.start)) · \($0.title)" } ?? "Aucun créneau")
+                    .lineLimit(1)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .uiPadding(.horizontal, 12)
+        .uiHeight(32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+    }
+
+    /// Choisir un créneau reprend sa matière et son type.
+    private func pick(_ e: CourseEvent) {
+        eventChoice = e.id
+        if let k = e.kind { kind = k }
+        if let subj = Analyzer.matchSubject(e.title, library.roots) {
+            choice = "id:\(library.defaultFolder(root: subj.id, kind: e.kind ?? kind).uuidString)"
+        }
+    }
+
     private var targetName: String {
         SubjectMenu.name(for: choice, library: library) ?? "Mes cours"
     }
@@ -508,6 +554,11 @@ struct SuggestionCard: View {
     private func commit() {
         let (sid, newName) = SubjectMenu.parse(choice)
         state.file(session.id, title: title, subjectID: sid, newSubjectName: newName, kind: kind, suggestion: suggestion)
+        if let e = nearby.first(where: { $0.id == eventChoice }) {
+            state.link(session.id, to: e, takeSubject: false)
+        } else if eventChoice == nil {
+            state.unlink(session.id)
+        }
         // nouvelle matière : rangée dans son sous-dossier du type s'il vient d'être créé
     }
 }
@@ -542,8 +593,8 @@ struct SubjectMenu: View {
                 TextField("Nom de la nouvelle matière", text: $newName)
                     .textFieldStyle(.plain)
                     .uiFont(13.5)
-                    .padding(.horizontal, 10)
-                    .frame(width: 220, height: 32)
+                    .uiPadding(.horizontal, 10)
+                    .uiFrame(width: 220, height: 32)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.accentColor.opacity(0.6)))
                     .onSubmit(confirmNew)
                 Button(action: confirmNew) { Image(systemName: "checkmark") }
@@ -574,8 +625,8 @@ struct SubjectMenu: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .padding(.horizontal, 12)
-            .frame(height: 32)
+            .uiPadding(.horizontal, 12)
+            .uiHeight(32)
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
             PlusButton(help: "Nouvelle matière") {
                 newName = ""
@@ -703,7 +754,7 @@ struct DeleteIcon: View {
             Image(systemName: "trash")
                 .uiFont(13, weight: .medium)
                 .foregroundStyle(.red)
-                .frame(width: 30, height: 30)
+                .uiFrame(width: 30, height: 30)
                 .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)

@@ -31,14 +31,14 @@ struct RewriteSheet: View {
             header
             if webStep { webSteps } else { chooser }
         }
-        .padding(24)
-        .frame(width: 640)
+        .uiPadding(24)
+        .uiFrame(width: 640)
     }
 
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: "sparkles").uiFont(18)
-                .frame(width: 40, height: 40).background(Color.soft, in: RoundedRectangle(cornerRadius: 11))
+                .uiFrame(width: 40, height: 40).background(Color.soft, in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Outils IA").uiFont(19, weight: .bold)
                 Text(target.label).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
@@ -58,7 +58,7 @@ struct RewriteSheet: View {
                 Text(subtitle).uiFont(11.5).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
-            .padding(11)
+            .uiPadding(11)
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .background(choice == id ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(choice == id ? Color.primary : Color.line, lineWidth: choice == id ? 1.5 : 1))
@@ -76,13 +76,13 @@ struct RewriteSheet: View {
             if style == .custom {
                 TextEditor(text: $custom)
                     .uiFont(13)
-                    .frame(height: 64)
-                    .padding(6)
+                    .uiHeight(64)
+                    .uiPadding(6)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
                     .overlay(alignment: .topLeading) {
                         if custom.isEmpty {
                             Text("ex. « Fais-en un tableau des arrêts cités avec leur apport »…")
-                                .uiFont(13).foregroundStyle(.secondary).padding(11).allowsHitTesting(false)
+                                .uiFont(13).foregroundStyle(.secondary).uiPadding(11).allowsHitTesting(false)
                         }
                     }
             }
@@ -98,7 +98,7 @@ struct RewriteSheet: View {
                     }
                     if webAllowed {
                         if !AIProvider.ready.isEmpty { Divider() }
-                        Text("Mon compte gratuit (ChatGPT, Gemini, Claude, Le Chat)").tag("web")
+                        Text("Mon compte ChatGPT, Claude, Gemini… (gratuit ou abonnement)").tag("web")
                     }
                 }
                 .labelsHidden()
@@ -126,9 +126,12 @@ struct RewriteSheet: View {
         if engine == "web" {
             HStack(spacing: 8) {
                 Text("Service").uiFont(12.5).foregroundStyle(.secondary)
-                PillPicker(options: FreeChat.allCases.map { ($0.rawValue, $0.name) }, selection: $siteRaw)
+                Picker("", selection: $siteRaw) {
+                    ForEach(FreeChat.allCases) { Text($0.name).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
             }
-            Text("Plume copie la consigne et le cours, et ouvre \(site.name) dans ton navigateur : tu colles, tu envoies, puis tu rapportes la réponse ici. Gratuit, avec ton compte, sans clé.")
+            Text("Plume copie la consigne et le cours, et ouvre \(site.name) dans ton navigateur : tu colles, tu envoies, puis tu rapportes la réponse ici. Sans clé : ton compte, gratuit ou avec abonnement, sert directement.")
                 .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let len = webPromptLength, len > site.comfortable {
                 Label("Ce cours est long : la version gratuite de \(site.name) risque de le refuser. Gemini accepte les cours les plus longs.",
@@ -190,7 +193,7 @@ struct RewriteSheet: View {
     private func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(n)").uiFont(12, weight: .bold)
-                .frame(width: 22, height: 22).background(Color.soft, in: Circle())
+                .uiFrame(width: 22, height: 22).background(Color.soft, in: Circle())
             Text(text).uiFont(13.5).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -265,7 +268,7 @@ struct RewritePanel: View {
                         Text(current?.label ?? "Version")
                     }
                     .menuStyle(.borderlessButton).fixedSize()
-                    .padding(.horizontal, 10).frame(height: 28)
+                    .uiPadding(.horizontal, 10).uiHeight(28)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                 } else if let c = current {
                     Text(c.label).uiFont(12.5).foregroundStyle(.secondary)
@@ -287,21 +290,21 @@ struct RewritePanel: View {
                         Button("Texte (.txt)…") { export(c, ext: "txt") }
                     }
                     .menuStyle(.borderlessButton).fixedSize()
-                    .padding(.horizontal, 10).frame(height: 28)
+                    .uiPadding(.horizontal, 10).uiHeight(28)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                     DeleteIcon { confirmDelete = true }
                 }
             }
             .uiMaxWidth(720)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
+            .uiPadding(.horizontal, 24)
+            .uiPadding(.vertical, 10)
             Divider()
             ScrollView {
                 if let c = current {
                     MarkdownView(text: c.text, size: TextSize.body(textSize))
                         .uiMaxWidth(720, alignment: .leading)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 18)
+                        .uiPadding(.horizontal, 24)
+                        .uiPadding(.vertical, 18)
                         .frame(maxWidth: .infinity)
                         .textSelection(.enabled)
                 } else {
@@ -313,7 +316,7 @@ struct RewritePanel: View {
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 60)
+                    .uiPadding(.top, 60)
                 }
             }
         }
@@ -406,12 +409,12 @@ struct MarkdownView: View {
                 case .quote(let t):
                     Text(inline(t))
                         .font(.system(size: size).italic())
-                        .padding(.leading, 12)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 3) }
+                        .uiPadding(.leading, 12)
+                        .overlay(alignment: .leading) { Rectangle().fill(Color.line).uiFrame(width: 3) }
                 case .para(let t):
                     Text(inline(t)).uiFont(size).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
                 case .rule:
-                    Divider().padding(.vertical, 4)
+                    Divider().uiPadding(.vertical, 4)
                 }
             }
         }
@@ -428,26 +431,18 @@ struct AISettingsCard: View {
     var body: some View {
         Card {
             Text("Intelligence artificielle").uiFont(15, weight: .semibold)
-            Text("Pour remettre tes cours en forme et préparer fiches et quiz. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac. Gratuites aussi : Gemini, Mistral et OpenRouter avec une clé gratuite, ou ton compte gratuit ChatGPT, Gemini, Claude ou Le Chat (copier-coller, depuis la fenêtre Outils IA). Avec une IA en ligne, le texte du cours est envoyé à ce service.")
+            Text("Pour remettre tes cours en forme et préparer fiches et quiz. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac ; avec une IA en ligne, le texte du cours est envoyé à ce service.")
                 .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             let _ = refresh
-            ForEach(AIProvider.allCases) { p in
-                SettingRow(title: p.label, detail: detail(p)) {
-                    if p.isPrivate { PrivateBadge() }
-                    else if p.freeNote != nil { FreeBadge() }
-                    if p.isReady {
-                        Text(preferredRaw == p.rawValue ? "Par défaut" : "Prête").uiFont(12)
-                            .foregroundStyle(preferredRaw == p.rawValue ? Color.primary : Color.green)
-                    }
-                    if p != .apple {
-                        Button(p.isReady ? "Modifier" : "Configurer") { editing = p }.buttonStyle(OutlineButton(compact: true))
-                    }
-                }
-                .contextMenu {
-                    if p.isReady { Button("Utiliser par défaut") { preferredRaw = p.rawValue } }
-                    if p != .apple { Button("Configurer…") { editing = p } }
-                }
+            group("Sur ce Mac, gratuites et privées", [.apple, .local])
+            group("En ligne, avec une clé gratuite", [.gemini, .mistral, .openrouter])
+            group("En ligne, avec une clé payante (API)", [.openai, .anthropic, .custom])
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Avec ton compte, gratuit ou avec abonnement").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+                Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans la fenêtre Outils IA : Plume prépare la consigne et le cours, tu les colles dans le site, puis tu rapportes la réponse.")
+                    .uiFont(12).fixedSize(horizontal: false, vertical: true)
             }
+            .uiPadding(.top, 6)
             if AIProvider.ready.count > 1 {
                 SettingRow(title: "IA par défaut") {
                     Picker("", selection: $preferredRaw) {
@@ -460,11 +455,35 @@ struct AISettingsCard: View {
         .sheet(item: $editing, onDismiss: { refresh += 1 }) { p in AIProviderSheet(provider: p) }
     }
 
+    @ViewBuilder private func group(_ title: String, _ list: [AIProvider]) -> some View {
+        Text(title).uiFont(12, weight: .semibold).foregroundStyle(.secondary).uiPadding(.top, 6)
+        ForEach(list) { p in row(p) }
+    }
+
+    private func row(_ p: AIProvider) -> some View {
+        SettingRow(title: p.label, detail: detail(p)) {
+            if p.isPrivate { PrivateBadge() }
+            else if p.freeNote != nil { FreeBadge() }
+            else { PaidBadge() }
+            if p.isReady {
+                Text(preferredRaw == p.rawValue ? "Par défaut" : "Prête").uiFont(12)
+                    .foregroundStyle(preferredRaw == p.rawValue ? Color.primary : Color.green)
+            }
+            if p != .apple {
+                Button(p.isReady ? "Modifier" : "Configurer") { editing = p }.buttonStyle(OutlineButton(compact: true))
+            }
+        }
+        .contextMenu {
+            if p.isReady { Button("Utiliser par défaut") { preferredRaw = p.rawValue } }
+            if p != .apple { Button("Configurer…") { editing = p } }
+        }
+    }
+
     private func detail(_ p: AIProvider) -> String {
         switch p {
         case .apple: return Analyzer.modelAvailable ? "Disponible sur ce Mac" : "Apple Intelligence n'est pas activée sur ce Mac"
         case .local: return p.isReady ? "\(p.baseURL)\(p.model.isEmpty ? "" : " · \(p.model)")" : "Ollama, LM Studio… sur ce Mac"
-        default: return p.isReady ? "Modèle : \(p.model)" : (p.freeNote ?? "Avec ta clé personnelle (payant)")
+        default: return p.isReady ? "Modèle : \(p.model)" : (p.freeNote ?? "Avec ta clé d'API (facturée par le service)")
         }
     }
 }
@@ -536,8 +555,8 @@ struct AIProviderSheet: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
-        .frame(width: 520)
+        .uiPadding(24)
+        .uiFrame(width: 520)
         .onAppear {
             key = provider.key ?? ""
             url = provider.baseURL
@@ -594,8 +613,19 @@ struct FreeBadge: View {
     var body: some View {
         Text("Gratuit")
             .uiFont(10.5, weight: .semibold)
-            .padding(.horizontal, 7).frame(height: 18)
+            .uiPadding(.horizontal, 7).uiHeight(18)
             .foregroundStyle(Color.green)
             .background(Color.green.opacity(0.12), in: Capsule())
+    }
+}
+
+/// Pastille « Payant ».
+struct PaidBadge: View {
+    var body: some View {
+        Text("Payant")
+            .uiFont(10.5, weight: .semibold)
+            .uiPadding(.horizontal, 7).uiHeight(18)
+            .foregroundStyle(Color.orange)
+            .background(Color.orange.opacity(0.12), in: Capsule())
     }
 }

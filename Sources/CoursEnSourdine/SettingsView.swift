@@ -61,9 +61,9 @@ struct SettingsView: View {
             }
             .uiMaxWidth(1000)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 30)
+            .uiPadding(.horizontal, 24)
+            .uiPadding(.top, 6)
+            .uiPadding(.bottom, 30)
         }
         .onAppear { if Demo.page == "ai" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("ia", anchor: .top) } } }
         }
@@ -112,7 +112,7 @@ struct SettingsView: View {
                         Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
                     }
                 }
-                .labelsHidden().frame(width: 180)
+                .labelsHidden().uiFrame(width: 180)
             }
             SettingRow(title: "Amplifier le micro", detail: "Monte le son quand la voix arrive faiblement (fond d'amphi), le laisse tel quel sinon") {
                 PillPicker(options: MicBoost.choices, selection: $micBoost)
@@ -290,7 +290,7 @@ struct PrivateBadge: View {
     var body: some View {
         Text("Privé")
             .uiFont(10.5, weight: .semibold)
-            .padding(.horizontal, 7).padding(.vertical, 2)
+            .uiPadding(.horizontal, 7).uiPadding(.vertical, 2)
             .background(Color.green.opacity(0.14), in: Capsule())
             .foregroundStyle(Color.green)
     }
@@ -310,13 +310,13 @@ struct ThemeOption: View {
                     default: HStack(spacing: 0) { Color.white; Color(hex: "#151515") }
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Capsule().fill(Color.gray.opacity(0.8)).frame(width: 34, height: 6)
-                        Capsule().fill(Color.gray.opacity(0.35)).frame(width: 60, height: 6)
-                        Capsule().fill(Color.gray.opacity(0.35)).frame(width: 46, height: 6)
+                        Capsule().fill(Color.gray.opacity(0.8)).uiFrame(width: 34, height: 6)
+                        Capsule().fill(Color.gray.opacity(0.35)).uiFrame(width: 60, height: 6)
+                        Capsule().fill(Color.gray.opacity(0.35)).uiFrame(width: 46, height: 6)
                     }
-                    .padding(8)
+                    .uiPadding(8)
                 }
-                .frame(height: 54)
+                .uiHeight(54)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(selection == value ? Color.primary : Color.line, lineWidth: selection == value ? 2 : 1))
                 Text(label).uiFont(12.5)
@@ -339,7 +339,7 @@ struct StorageOption: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(selected ? Color.primary : Color.secondary)
-                    .padding(.top, 2)
+                    .uiPadding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(title).uiFont(13.5)
@@ -349,7 +349,7 @@ struct StorageOption: View {
                 }
                 Spacer()
             }
-            .padding(8)
+            .uiPadding(8)
             .background(selected ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }
@@ -374,8 +374,8 @@ struct FeedSheet: View {
                 Button("Fermer") { dismiss() }.buttonStyle(OutlineButton())
             }
         }
-        .padding(24)
-        .frame(width: 520)
+        .uiPadding(24)
+        .uiFrame(width: 520)
     }
 }
 
@@ -415,8 +415,8 @@ struct CodeSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
-        .frame(width: 460)
+        .uiPadding(24)
+        .uiFrame(width: 460)
     }
 
     private func go() {
@@ -466,8 +466,8 @@ struct KindsCard: View {
                         }
                     }
                     .uiFont(12.5)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
+                    .uiPadding(.horizontal, 10)
+                    .uiHeight(28)
                     .background(Color.soft, in: Capsule())
                 }
                 Button("+ Nouveau type") { form = .new }.buttonStyle(ChipButton())

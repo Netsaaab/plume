@@ -31,7 +31,7 @@ struct RootView: View {
             if let id = state.finishedID {
                 FinishedCard(id: id)
                     .environment(\.bareCard, true)
-                    .frame(width: 640)
+                    .uiFrame(width: 640)
                     .environmentObject(state).environmentObject(library).environmentObject(controller)
             }
         }
@@ -58,8 +58,12 @@ struct RootView: View {
                 state.go(.live)
             }
         }
-        .environment(\.uiScale, UIScale.value(for: windowSize, pref: scalePref))
+        .font(.system(size: 13 * scale))
+        .controlSize(scale >= 1.2 ? .large : .regular)
+        .environment(\.uiScale, scale)
     }
+
+    private var scale: CGFloat { UIScale.value(for: windowSize, pref: scalePref) }
 
     @ViewBuilder private var content: some View {
         switch state.page {
@@ -118,8 +122,8 @@ struct TopBar: View {
             Image(systemName: symbol)
                 .uiFont(14, weight: .medium)
                 .frame(width: 34 * scale, height: 34 * scale)
-                .background(active ? Color.primary.opacity(0.13) : Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
-                .foregroundStyle(disabled ? Color.secondary.opacity(0.45) : Color.primary.opacity(0.85))
+                .background(active ? Color.primary.opacity(0.10) : Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
+                .foregroundStyle(active ? Color.primary : Color.secondary)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -144,10 +148,10 @@ struct TopBar: View {
                 tabButton("Accueil", "house", .home)
                 tabButton("Emploi du temps", "calendar", .calendar)
             }
-            .padding(3)
+            .uiPadding(3)
             .background(Color.soft, in: Capsule())
         }
-        .padding(.horizontal, 14)
+        .uiPadding(.horizontal, 14)
         .uiHeight(48)
         .background(GeometryReader { geo in
             Color.clear
@@ -182,7 +186,7 @@ struct TopBar: View {
             Button { state.go(.live) } label: {
                 if wide {
                     HStack(spacing: 6) {
-                        Circle().fill(Color.orange).frame(width: 7, height: 7)
+                        Circle().fill(Color.orange).uiFrame(width: 7, height: 7)
                         Text(runningText).lineLimit(1)
                     }
                     .frame(maxWidth: room / CGFloat(count), alignment: .trailing)
@@ -202,7 +206,7 @@ struct TopBar: View {
         } label: {
             Label(title, systemImage: icon)
                 .uiFont(13, weight: on ? .semibold : .medium)
-                .padding(.horizontal, 12)
+                .uiPadding(.horizontal, 12)
                 .uiHeight(28)
                 .foregroundStyle(on ? Color.primary : Color.secondary)
                 .background(on ? Color.page : Color.clear, in: Capsule())
@@ -226,11 +230,11 @@ struct NoticeBanner: View {
                 Text(n).uiFont(13)
                 Button { state.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .uiPadding(.horizontal, 16)
+            .uiPadding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
             .overlay(Capsule().stroke(Color.line))
-            .padding(.bottom, 18)
+            .uiPadding(.bottom, 18)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: n) {
                 try? await Task.sleep(nanoseconds: 7_000_000_000)
@@ -268,12 +272,12 @@ struct TaskIcon: View {
             Circle()
                 .trim(from: 0.1, to: 0.8)
                 .stroke(tint.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: 22, height: 22)
+                .uiFrame(width: 22, height: 22)
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: spin)
             Image(systemName: symbol).uiFont(9.5, weight: .semibold).foregroundStyle(tint)
         }
-        .frame(width: 28, height: 28)
+        .uiFrame(width: 28, height: 28)
         .onAppear { spin = true }
     }
 }
@@ -288,7 +292,7 @@ struct UpdateBanner: View {
         if updater.phase == .ready, let r = updater.release, !hidden {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
+                    Image(nsImage: NSApp.applicationIconImage).resizable().uiFrame(width: 26, height: 26)
                     Text("Nouvelle version de Plume").uiFont(13.5, weight: .semibold)
                     Spacer()
                     Button { hidden = true } label: { Image(systemName: "xmark") }
@@ -314,12 +318,12 @@ struct UpdateBanner: View {
                     }
                 }
             }
-            .padding(14)
-            .frame(width: 320)
+            .uiPadding(14)
+            .uiFrame(width: 320)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
             .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
-            .padding(18)
+            .uiPadding(18)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

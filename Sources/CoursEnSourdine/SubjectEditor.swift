@@ -23,7 +23,7 @@ struct SubjectEditor: View {
                 Image(systemName: subject.icon)
                     .uiFont(18)
                     .foregroundStyle(subject.onColor)
-                    .frame(width: 44, height: 44)
+                    .uiFrame(width: 44, height: 44)
                     .background(subject.color, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(subject.isRoot ? (isNew ? "Nouvelle matière" : "Modifier la matière") : (isNew ? "Nouveau dossier" : "Modifier le dossier"))
@@ -53,7 +53,7 @@ struct SubjectEditor: View {
                 HStack(spacing: 9) {
                     ForEach(Subject.palette, id: \.self) { hex in
                         Button { subject.colorHex = hex; customColor = Color(hex: hex) } label: {
-                            Circle().fill(Color(hex: hex)).frame(width: 26, height: 26)
+                            Circle().fill(Color(hex: hex)).uiFrame(width: 26, height: 26)
                                 .overlay(Circle().stroke(Color.page, lineWidth: 2).padding(-1))
                                 .overlay(Circle().stroke(subject.colorHex == hex ? Color(hex: hex) : Color.clear, lineWidth: 2).padding(-4))
                         }
@@ -73,7 +73,7 @@ struct SubjectEditor: View {
                         Button { subject.icon = name } label: {
                             Image(systemName: name)
                                 .uiFont(16)
-                                .frame(width: 40, height: 40)
+                                .uiFrame(width: 40, height: 40)
                                 .background(Color.page, in: RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(subject.icon == name ? Color.primary : Color.line, lineWidth: subject.icon == name ? 2 : 1))
                         }
@@ -92,16 +92,16 @@ struct SubjectEditor: View {
                                 .buttonStyle(.plain).foregroundStyle(.secondary)
                         }
                         .uiFont(12.5)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
+                        .uiPadding(.horizontal, 10)
+                        .uiHeight(28)
                         .background(Color.soft, in: Capsule())
                     }
                     TextField("+ mot-clé", text: $newKeyword)
                         .textFieldStyle(.plain)
                         .uiFont(12.5)
-                        .frame(width: 120)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
+                        .uiFrame(width: 120)
+                        .uiPadding(.horizontal, 10)
+                        .uiHeight(28)
                         .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(Color.primary.opacity(0.3)))
                         .onSubmit(addKeyword)
                 }
@@ -135,8 +135,8 @@ struct SubjectEditor: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
-        .frame(width: 540)
+        .uiPadding(24)
+        .uiFrame(width: 540)
         .confirmationDialog("Supprimer « \(subject.name) » ?", isPresented: $confirmDelete) {
             Button("Supprimer le dossier", role: .destructive) {
                 library.deleteSubject(subject)

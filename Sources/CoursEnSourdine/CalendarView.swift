@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct CalendarView: View {
+    @Environment(\.uiScale) private var scale
     @EnvironmentObject var state: AppState
     @EnvironmentObject var schedule: ScheduleStore
     @EnvironmentObject var library: LibraryStore
@@ -33,9 +34,9 @@ struct CalendarView: View {
         }
         .uiMaxWidth(1100)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.horizontal, 24)
-        .padding(.top, 6)
-        .padding(.bottom, 16)
+        .uiPadding(.horizontal, 24)
+        .uiPadding(.top, 6)
+        .uiPadding(.bottom, 16)
         .task { await schedule.sync() }
         .fileImporter(isPresented: Binding(get: { importFor != nil }, set: { if !$0 { importFor = nil } }),
                       allowedContentTypes: [.audiovisualContent, .audio, .movie]) { result in
@@ -56,13 +57,13 @@ struct CalendarView: View {
                 .buttonStyle(OutlineButton(compact: true))
             Text("\(Fmt.dayShort.string(from: weekStart)) – \(Fmt.dayShort.string(from: end))")
                 .uiFont(22, weight: .bold)
-                .padding(.horizontal, 4)
+                .uiPadding(.horizontal, 4)
             Button { weekStart = cal.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(OutlineButton(compact: true))
             Button("Aujourd'hui") { weekStart = Self.monday(of: Date()) }.buttonStyle(OutlineButton(compact: true))
             Spacer()
             HStack(spacing: 6) {
-                if schedule.syncing { ProgressView().controlSize(.small) } else { Circle().fill(Color.green).frame(width: 7, height: 7) }
+                if schedule.syncing { ProgressView().controlSize(.small) } else { Circle().fill(Color.green).uiFrame(width: 7, height: 7) }
                 Text(schedule.statusText).lineLimit(1)
             }
             .uiFont(12.5)
@@ -98,21 +99,21 @@ struct CalendarView: View {
         let dayCount = hasWeekend ? 7 : 5
         let firstHour = min(8, events.map { cal.component(.hour, from: $0.start) }.min() ?? 8)
         let lastHour = max(19, events.map { cal.component(.hour, from: $0.end) + (cal.component(.minute, from: $0.end) > 0 ? 1 : 0) }.max() ?? 19)
-        let hourH: CGFloat = 46
+        let hourH: CGFloat = 46 * scale
         let days: [Date] = (0..<dayCount).compactMap { cal.date(byAdding: .day, value: $0, to: weekStart) }
 
         return VStack(spacing: 6) {
             HStack(spacing: 0) {
-                Color.clear.frame(width: 44, height: 1)
+                Color.clear.uiFrame(width: 44, height: 1)
                 ForEach(days, id: \.self) { d in
                     let today = cal.isDateInToday(d)
                     Text(Fmt.weekdayShort.string(from: d).capitalized)
                         .uiFont(12, weight: .semibold)
                         .foregroundStyle(today ? Color.page : Color.primary)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .uiPadding(.horizontal, 6).uiPadding(.vertical, 2)
                         .background(today ? Color.primary : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 6)
+                        .uiPadding(.leading, 6)
                 }
             }
             ScrollView {
@@ -121,18 +122,18 @@ struct CalendarView: View {
                         ForEach(firstHour..<lastHour, id: \.self) { h in
                             Text("\(h) h").uiFont(11).foregroundStyle(.secondary)
                                 .frame(width: 44, height: hourH, alignment: .topTrailing)
-                                .padding(.trailing, 8)
+                                .uiPadding(.trailing, 8)
                                 .offset(y: -6)
                         }
                     }
-                    .frame(width: 44)
+                    .uiFrame(width: 44)
                     ForEach(days, id: \.self) { d in
                         let dayEvents = events.filter { cal.isDate($0.start, inSameDayAs: d) }
                         ZStack(alignment: .topLeading) {
                             VStack(spacing: 0) {
                                 ForEach(firstHour..<lastHour, id: \.self) { _ in
                                     Rectangle().fill(Color.clear).frame(height: hourH)
-                                        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+                                        .overlay(alignment: .top) { Rectangle().fill(Color.line).uiHeight(1) }
                                 }
                             }
                             GeometryReader { geo in
@@ -148,10 +149,10 @@ struct CalendarView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: CGFloat(lastHour - firstHour) * hourH)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 1) }
+                        .overlay(alignment: .leading) { Rectangle().fill(Color.line).uiFrame(width: 1) }
                     }
                 }
-                .padding(.top, 8)
+                .uiPadding(.top, 8)
             }
         }
     }
@@ -219,6 +220,7 @@ struct EventBlock: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var controller: SessionController
     @State private var reminded = false
+    @State private var picking = false
 
     private var linked: Session? {
         if let s = library.sessions.first(where: { $0.eventID == event.id }) { return s }
@@ -246,14 +248,10 @@ struct EventBlock: View {
                     Image(systemName: "checkmark").foregroundStyle(.green)
                 }
                 .uiFont(11)
-            } else if past {
-                if event.duration >= 3000 {
-                    Button("Importer l'enregistrement", action: onImport)
-                        .buttonStyle(OutlineButton(compact: true))
-                        .uiFont(11)
-                } else {
-                    Label("Pas de transcription", systemImage: "circle").uiFont(11).foregroundStyle(.secondary)
-                }
+            } else if event.start <= Date() {
+                Button { picking = true } label: { Label("Ajouter un cours", systemImage: "plus") }
+                    .buttonStyle(OutlineButton(compact: true))
+                    .uiFont(11)
             } else {
                 Button {
                     Task { reminded = await Reminders.toggle(event) }
@@ -266,12 +264,12 @@ struct EventBlock: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
+        .uiPadding(.horizontal, 7)
+        .uiPadding(.vertical, 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(past || session != nil ? color.opacity(0.13) : Color.page, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: past || session != nil ? [] : [4, 3])).foregroundStyle(color.opacity(0.5)))
-        .overlay(alignment: .leading) { UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8).fill(color).frame(width: 3) }
+        .overlay(alignment: .leading) { UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8).fill(color).uiFrame(width: 3) }
         .contentShape(Rectangle())
         .onTapGesture { if let s = session { state.go(.course(s.id)) } }
         .contextMenu {
@@ -283,8 +281,13 @@ struct EventBlock: View {
                     controller.startMic(options: state.liveOptions(title: event.title))
                 }
             }
-            if past && session == nil {
-                Button("Importer l'enregistrement…", action: onImport)
+            if session == nil && event.start <= Date() {
+                Button("Ajouter un cours de Plume…") { picking = true }
+                Button("Importer un fichier audio ou vidéo…", action: onImport)
+            }
+            if let s = session, s.eventID == event.id {
+                Button("Changer de cours…") { picking = true }
+                Button("Détacher le cours de ce créneau") { state.unlink(s.id) }
             }
             if !past {
                 Button(reminded ? "Annuler le rappel" : "Me le rappeler 5 min avant") {
@@ -307,5 +310,71 @@ struct EventBlock: View {
         }
         .help("\(event.title)\n\(Fmt.hourText(event.start)) – \(Fmt.hourText(event.end))\(event.location.isEmpty ? "" : "\n" + event.location)")
         .onAppear { reminded = Reminders.isScheduled(event) }
+        .popover(isPresented: $picking, arrowEdge: .trailing) {
+            LinkCoursePicker(event: event, onImport: onImport) { picking = false }
+                .environmentObject(state).environmentObject(library)
+        }
+    }
+}
+
+/// Choisir, parmi les cours déjà dans Plume, celui qui correspond à un créneau.
+struct LinkCoursePicker: View {
+    let event: CourseEvent
+    var onImport: () -> Void
+    var onDone: () -> Void
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var library: LibraryStore
+    @State private var query = ""
+
+    private var candidates: [Session] {
+        let q = Words.norm(query)
+        return library.sessions
+            .filter { $0.eventID == nil || $0.eventID == event.id }
+            .filter { q.isEmpty || Words.norm($0.title).contains(q) }
+            .sorted { abs($0.when.timeIntervalSince(event.start)) < abs($1.when.timeIntervalSince(event.start)) }
+            .prefix(40)
+            .map { $0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ajouter un cours à ce créneau").uiFont(14, weight: .semibold)
+            Text("\(event.title) · \(Fmt.dayShort.string(from: event.start)), \(Fmt.hourText(event.start))")
+                .uiFont(12).foregroundStyle(.secondary).lineLimit(2)
+            SearchField(prompt: "Chercher un cours", text: $query)
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(candidates) { s in
+                        Button {
+                            state.link(s.id, to: event)
+                            state.notice = "« \(s.title) » ajouté au créneau du \(Fmt.dayShort.string(from: event.start))."
+                            onDone()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Circle().fill(Color(hex: library.color(of: s.subjectID) ?? "#9ca3af")).uiFrame(width: 7, height: 7)
+                                Text(s.title).uiFont(13).lineLimit(1)
+                                Spacer(minLength: 6)
+                                Text(Fmt.dayShort.string(from: s.when)).uiFont(11.5).foregroundStyle(.secondary)
+                            }
+                            .uiPadding(.horizontal, 8).uiPadding(.vertical, 6)
+                            .background(Calendar.current.isDate(s.when, inSameDayAs: event.start) ? Color.soft : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if candidates.isEmpty {
+                        Text(query.isEmpty ? "Aucun cours dans Plume pour l'instant." : "Aucun cours ne correspond.")
+                            .uiFont(12.5).foregroundStyle(.secondary).uiPadding(8)
+                    }
+                }
+            }
+            .frame(maxHeight: 260)
+            Divider()
+            Button { onDone(); onImport() } label: { Label("Importer un fichier audio ou vidéo…", systemImage: "folder") }
+                .buttonStyle(.plain).uiFont(12.5).foregroundStyle(.secondary)
+        }
+        .uiPadding(16)
+        .uiFrame(width: 340)
     }
 }

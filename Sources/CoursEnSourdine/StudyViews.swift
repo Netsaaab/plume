@@ -37,8 +37,8 @@ struct StudyPanel: View {
                 }
             }
             .uiMaxWidth(1040)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 20)
+            .uiPadding(.horizontal, 24)
+            .uiPadding(.vertical, 20)
             .frame(maxWidth: .infinity)
         }
         .onAppear { if Demo.page == "cards" { quizID = nil } }
@@ -101,9 +101,9 @@ struct StudyPanel: View {
                         Label { Text(k == .cards ? "Préparer des fiches" : "Préparer un quiz") } icon: { Image(systemName: "sparkles") }
                     }
                     .buttonStyle(PrimaryButton())
-                    .padding(.top, 4)
+                    .uiPadding(.top, 4)
                 }
-                .padding(24)
+                .uiPadding(24)
                 .frame(maxWidth: .infinity, minHeight: 260)
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(Color.line))
             }
@@ -171,7 +171,7 @@ struct CardsRunner: View {
                             Text("Clic ou espace pour retourner la fiche").uiFont(12).foregroundStyle(.tertiary)
                         }
                     }
-                    .padding(28)
+                    .uiPadding(28)
                     .frame(maxWidth: .infinity, minHeight: 250)
                     .background(flipped ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.line))
@@ -185,7 +185,7 @@ struct CardsRunner: View {
                         }
                     }
                     .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
-                    .padding(.trailing, 10).padding(.bottom, 10)
+                    .uiPadding(.trailing, 10).uiPadding(.bottom, 10)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -245,7 +245,7 @@ struct QuizRunner: View {
                     index = 0; picked = nil; score = 0; finished = false
                 }
                 .buttonStyle(PrimaryButton())
-                .padding(.top, 6)
+                .uiPadding(.top, 6)
             }
             .frame(maxWidth: .infinity, minHeight: 300)
         } else if deck.quiz.indices.contains(index) {
@@ -262,14 +262,14 @@ struct QuizRunner: View {
                     Button { answer(i, q) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(String(UnicodeScalar(65 + i)!)).uiFont(12, weight: .bold)
-                                .frame(width: 22, height: 22).background(Color.soft, in: Circle())
+                                .uiFrame(width: 22, height: 22).background(Color.soft, in: Circle())
                             Text(choice).uiFont(14.5).fixedSize(horizontal: false, vertical: true)
                                 .multilineTextAlignment(.leading)
                             Spacer()
                             if picked != nil && i == q.answer { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                             if picked == i && i != q.answer { Image(systemName: "xmark.circle.fill").foregroundStyle(.red) }
                         }
-                        .padding(12)
+                        .uiPadding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(fill(i, q), in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))

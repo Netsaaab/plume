@@ -303,6 +303,36 @@ final class AppState: ObservableObject {
         if finishedID == id { finishedID = nil }
     }
 
+    /// Rattache un cours à un créneau de l'emploi du temps ; il prend la matière et le type du créneau.
+    func link(_ id: UUID, to e: CourseEvent, takeSubject: Bool = true) {
+        guard var s = library.session(id) else { return }
+        for var other in library.sessions where other.eventID == e.id && other.id != id {
+            other.eventID = nil
+            library.save(other)
+        }
+        s.eventID = e.id
+        if s.recordedAt == nil { s.recordedAt = e.start }
+        if takeSubject {
+            if let k = e.kind {
+                s.kind = k
+                Kinds.add(k)
+            }
+            if let subj = Analyzer.matchSubject(e.title, library.roots) {
+                s.subjectID = library.defaultFolder(root: subj.id, kind: s.kind)
+                s.needsFiling = false
+                s.suggestion = nil
+            }
+        }
+        library.save(s)
+        if controller.session?.id == id { controller.session = s }
+    }
+
+    func unlink(_ id: UUID) {
+        guard var s = library.session(id) else { return }
+        s.eventID = nil
+        library.save(s)
+    }
+
     func accept(_ s: Session) {
         guard let sug = s.suggestion else { return }
         file(s.id, title: sug.title, subjectID: sug.subjectID.map { library.defaultFolder(root: $0, kind: sug.kind) },

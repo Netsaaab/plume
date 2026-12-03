@@ -97,8 +97,8 @@ struct CourseView: View {
         return VStack(spacing: 0) {
             header(s, color: color)
                 .uiMaxWidth(720)
-                .padding(.horizontal, 24)
-                .padding(.top, 22)
+                .uiPadding(.horizontal, 24)
+                .uiPadding(.top, 22)
                 .frame(maxWidth: .infinity)
             Group {
                 if tab == 1 {
@@ -108,7 +108,7 @@ struct CourseView: View {
                 } else {
                     transcript(s, color: color)
                         .overlay(alignment: .bottom) {
-                            if player.available { floatingPlayer.padding(.bottom, 16) }
+                            if player.available { floatingPlayer.uiPadding(.bottom, 16) }
                         }
                 }
             }
@@ -160,7 +160,7 @@ struct CourseView: View {
     private func header(_ s: Session, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 2.5).fill(color).frame(width: 9, height: 9)
+                RoundedRectangle(cornerRadius: 2.5).fill(color).uiFrame(width: 9, height: 9)
                 Text(crumb(s)).lineLimit(1)
                 if loadingAudio {
                     ProgressView().controlSize(.mini)
@@ -172,10 +172,10 @@ struct CourseView: View {
             TextField("Titre", text: $title)
                 .textFieldStyle(.plain)
                 .uiFont(27, weight: .bold)
-                .padding(.top, 6)
+                .uiPadding(.top, 6)
                 .onSubmit { commitTitle(s) }
             if s.needsFiling, let sug = s.suggestion {
-                proposal(s, sug).padding(.top, 12)
+                proposal(s, sug).uiPadding(.top, 12)
             }
             HStack(spacing: 8) {
                 SegTabs(options: [(0, "Texte"),
@@ -185,18 +185,18 @@ struct CourseView: View {
                 Spacer(minLength: 8)
                 if searching || !find.isEmpty {
                     SearchField(prompt: "Chercher dans ce cours", text: $find)
-                        .frame(width: 200)
+                        .uiFrame(width: 200)
                         .onExitCommand { find = ""; searching = false }
                 } else {
                     IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
-                Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().frame(width: 0)
+                Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
                 RewriteButton(ids: [s.id], label: s.title)
                 moreMenu(s)
             }
-            .padding(.top, 16)
-            .padding(.bottom, 12)
-            Rectangle().fill(Color.line).frame(height: 1)
+            .uiPadding(.top, 16)
+            .uiPadding(.bottom, 12)
+            Rectangle().fill(Color.line).uiHeight(1)
         }
     }
 
@@ -237,7 +237,7 @@ struct CourseView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .frame(width: 32, height: 32)
+        .uiFrame(width: 32, height: 32)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
         .help("Copier, exporter, ranger, type, supprimer…")
     }
@@ -250,7 +250,7 @@ struct CourseView: View {
                 Image(systemName: player.playing ? "pause.fill" : "play.fill")
                     .uiFont(13)
                     .foregroundStyle(Color.page)
-                    .frame(width: 34, height: 34)
+                    .uiFrame(width: 34, height: 34)
                     .background(Color.primary, in: Circle())
             }
             .buttonStyle(.plain)
@@ -274,19 +274,19 @@ struct CourseView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .padding(.horizontal, 8)
-            .frame(height: 24)
+            .uiPadding(.horizontal, 8)
+            .uiHeight(24)
             .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
         }
         .uiFont(13)
-        .padding(.leading, 8)
-        .padding(.trailing, 14)
-        .padding(.vertical, 7)
+        .uiPadding(.leading, 8)
+        .uiPadding(.trailing, 14)
+        .uiPadding(.vertical, 7)
         .uiMaxWidth(580)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().stroke(Color.line))
         .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
-        .padding(.horizontal, 24)
+        .uiPadding(.horizontal, 24)
     }
 
     private func proposal(_ s: Session, _ sug: Suggestion) -> some View {
@@ -309,7 +309,7 @@ struct CourseView: View {
                 .disabled(propChoice == "none")
             }
         }
-        .padding(12)
+        .uiPadding(12)
         .background(Color.softer, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
         .onAppear {
@@ -334,7 +334,7 @@ struct CourseView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if !q.isEmpty {
                         Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "\(matches.count) passage\(matches.count > 1 ? "s" : "") avec « \(q) »")
-                            .uiFont(12.5).foregroundStyle(.secondary).padding(.bottom, 6)
+                            .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.bottom, 6)
                     }
                     ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
                         if q.isEmpty, startsBlock(s, i) {
@@ -343,8 +343,8 @@ struct CourseView: View {
                                 .tracking(1)
                                 .foregroundStyle(.tertiary)
                                 .padding(.top, i == 0 ? 2 : 14)
-                                .padding(.bottom, 2)
-                                .padding(.horizontal, 10)
+                                .uiPadding(.bottom, 2)
+                                .uiPadding(.horizontal, 10)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
                             if showStamps {
@@ -359,8 +359,8 @@ struct CourseView: View {
                                 .foregroundStyle(Color.primary.opacity(0.9))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 10)
+                        .uiPadding(.vertical, 6)
+                        .uiPadding(.horizontal, 10)
                         .background(i == cur ? color.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                         .onTapGesture { if player.available { player.seek(seg.start) } }
@@ -387,8 +387,8 @@ struct CourseView: View {
                     }
                 }
                 .uiMaxWidth(740)
-                .padding(.horizontal, 14)
-                .padding(.top, 16)
+                .uiPadding(.horizontal, 14)
+                .uiPadding(.top, 16)
                 .padding(.bottom, player.available ? 90 : 28)
                 .frame(maxWidth: .infinity)
                 .textSelection(.enabled)
@@ -494,7 +494,7 @@ struct SegTabs: View {
                     Text(o.1)
                         .uiFont(13, weight: selection == o.0 ? .semibold : .medium)
                         .foregroundStyle(selection == o.0 ? Color.primary : Color.secondary)
-                        .padding(.horizontal, 13)
+                        .uiPadding(.horizontal, 13)
                         .uiHeight(28)
                         .background(selection == o.0 ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                         .shadow(color: .black.opacity(selection == o.0 ? 0.08 : 0), radius: 1, y: 1)
@@ -503,7 +503,7 @@ struct SegTabs: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .uiPadding(3)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
     }
 }
@@ -517,7 +517,7 @@ struct IconTool: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .uiFont(13)
-                .frame(width: 32, height: 32)
+                .uiFrame(width: 32, height: 32)
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())
         }

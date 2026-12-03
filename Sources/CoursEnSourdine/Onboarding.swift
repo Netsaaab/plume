@@ -34,7 +34,7 @@ struct OnboardingView: View {
                 .uiMaxWidth(620)
                 .transition(.opacity)
             }
-            .padding(40)
+            .uiPadding(40)
         }
         .animation(.easeInOut(duration: 0.2), value: step)
         .task {
@@ -48,7 +48,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 22) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 72, height: 72)
+                .uiFrame(width: 72, height: 72)
             Text("Bienvenue dans Plume").uiFont(30, weight: .bold)
             VStack(alignment: .leading, spacing: 16) {
                 point("mic.and.signal.meter", "Transcris tes cours sans le son",
@@ -63,7 +63,7 @@ struct OnboardingView: View {
                 Spacer()
                 Button("Passer la présentation", action: done).buttonStyle(.plain).foregroundStyle(.secondary)
             }
-            .padding(.top, 6)
+            .uiPadding(.top, 6)
         }
     }
 
@@ -147,7 +147,7 @@ struct OnboardingView: View {
                       systemImage: "lightbulb")
                     .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Button("C'est parti", action: done).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction).padding(.top, 4)
+            Button("C'est parti", action: done).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction).uiPadding(.top, 4)
         }
     }
 
@@ -159,7 +159,7 @@ struct OnboardingView: View {
 
     private func point(_ icon: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).uiFont(16).frame(width: 34, height: 34)
+            Image(systemName: icon).uiFont(16).uiFrame(width: 34, height: 34)
                 .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).uiFont(15, weight: .semibold)
@@ -171,7 +171,7 @@ struct OnboardingView: View {
     private func option(_ icon: String, _ title: String, _ detail: String, badge: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: icon).uiFont(16).frame(width: 36, height: 36)
+                Image(systemName: icon).uiFont(16).uiFrame(width: 36, height: 36)
                     .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -183,7 +183,7 @@ struct OnboardingView: View {
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
             }
-            .padding(12)
+            .uiPadding(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
             .contentShape(Rectangle())
         }
@@ -203,7 +203,7 @@ struct SubjectImportList: View {
                         let i = Subject.palette.firstIndex(of: d.colorHex) ?? -1
                         d.colorHex = Subject.palette[(i + 1) % Subject.palette.count]
                     } label: {
-                        Circle().fill(Color(hex: d.colorHex)).frame(width: 16, height: 16)
+                        Circle().fill(Color(hex: d.colorHex)).uiFrame(width: 16, height: 16)
                     }
                     .buttonStyle(.plain)
                     .help("Changer la couleur")
@@ -212,8 +212,8 @@ struct SubjectImportList: View {
                         .uiFont(14, weight: .medium)
                     Text(d.detail).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .uiPadding(.horizontal, 12)
+                .uiPadding(.vertical, 9)
                 .background(Color.softer, in: RoundedRectangle(cornerRadius: 10))
                 .opacity(d.selected ? 1 : 0.55)
             }
@@ -246,8 +246,8 @@ struct SubjectImportSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
-        .frame(width: 560)
+        .uiPadding(24)
+        .uiFrame(width: 560)
         .onAppear { items = state.detected ?? [] }
     }
 }

@@ -34,7 +34,7 @@ struct CoursesView: View {
                 HStack(spacing: 8) {
                     Text("Mes cours").uiFont(26, weight: .bold)
                     Spacer()
-                    SearchField(prompt: "Rechercher un mot", text: $search).frame(width: 220)
+                    SearchField(prompt: "Rechercher un mot", text: $search).uiFrame(width: 220)
                     Menu {
                         Picker("Trier", selection: $sort) {
                             Text("Plus récents").tag("recent")
@@ -48,8 +48,8 @@ struct CoursesView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
+                    .uiPadding(.horizontal, 12)
+                    .uiHeight(30)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                     Menu {
                         Button("Nouvelle matière…") { state.newSubject() }
@@ -70,8 +70,8 @@ struct CoursesView: View {
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .padding(.horizontal, 12)
-                    .frame(height: 34)
+                    .uiPadding(.horizontal, 12)
+                    .uiHeight(34)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 }
                 if !search.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -87,9 +87,9 @@ struct CoursesView: View {
                             Text("Aucun cours pour l'instant.").uiFont(15, weight: .semibold)
                             Text("Dépose un enregistrement sur l'accueil, colle un lien ou écoute une application : le cours sera transcrit puis rangé ici.")
                                 .foregroundStyle(.secondary)
-                            Button("Transcrire un cours") { state.home() }.buttonStyle(PrimaryButton()).padding(.top, 6)
+                            Button("Transcrire un cours") { state.home() }.buttonStyle(PrimaryButton()).uiPadding(.top, 6)
                         }
-                        .padding(.top, 20)
+                        .uiPadding(.top, 20)
                     } else if library.roots.isEmpty {
                         HStack {
                             Text("Crée tes matières (« + Matière ») : chaque cours y sera rangé, avec sa couleur.")
@@ -99,15 +99,15 @@ struct CoursesView: View {
                                     .buttonStyle(OutlineButton(compact: true))
                             }
                         }
-                        .padding(.top, 8)
+                        .uiPadding(.top, 8)
                     }
                 }
             }
             .uiMaxWidth(880)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 30)
+            .uiPadding(.horizontal, 24)
+            .uiPadding(.top, 6)
+            .uiPadding(.bottom, 30)
             .frame(maxWidth: .infinity, minHeight: 500, alignment: .top)
             .contentShape(Rectangle())
             .contextMenu {
@@ -155,7 +155,7 @@ struct CoursesView: View {
                 Text("et \(toFile.count - 8) autres…").uiFont(12.5).foregroundStyle(.secondary)
             }
         }
-        .padding(14)
+        .uiPadding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.softer, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])).foregroundStyle(Color.primary.opacity(0.2)))
@@ -201,8 +201,8 @@ struct ToFileRow: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .padding(.horizontal, 10)
-            .frame(height: 30)
+            .uiPadding(.horizontal, 10)
+            .uiHeight(30)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
         }
         .contentShape(Rectangle())
@@ -255,13 +255,13 @@ struct FolderSection: View {
                 Button { onToggle(folder.id) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                            .uiFont(10, weight: .bold).frame(width: 12)
+                            .uiFont(10, weight: .bold).uiFrame(width: 12)
                         if folder.isRoot {
                             Image(systemName: folder.icon).uiFont(12).foregroundStyle(folder.onColor)
-                                .frame(width: 22, height: 22).background(color, in: RoundedRectangle(cornerRadius: 6))
+                                .uiFrame(width: 22, height: 22).background(color, in: RoundedRectangle(cornerRadius: 6))
                         } else {
                             Image(systemName: folder.icon == "book.closed" ? "folder" : folder.icon)
-                                .uiFont(14).foregroundStyle(color).frame(width: 22, height: 22)
+                                .uiFont(14).foregroundStyle(color).uiFrame(width: 22, height: 22)
                         }
                         Text(folder.name).uiFont(folder.isRoot ? 14.5 : 13.5, weight: .semibold)
                         Text("\(all.count) cours · \(Fmt.long(all.reduce(0) { $0 + $1.duration }))")
@@ -289,7 +289,7 @@ struct FolderSection: View {
                 .fixedSize()
             }
             .padding(.vertical, folder.isRoot ? 8 : 5)
-            .padding(.horizontal, 6)
+            .uiPadding(.horizontal, 6)
             .padding(.leading, CGFloat(depth) * 22)
             .background(dropTarget ? color.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
@@ -308,7 +308,7 @@ struct FolderSection: View {
                 if own.isEmpty && kids.isEmpty {
                     Text("Vide. Glisse un cours ou un dossier ici.")
                         .uiFont(12.5).foregroundStyle(.secondary)
-                        .padding(.leading, CGFloat(depth) * 22 + 30).padding(.vertical, 4)
+                        .padding(.leading, CGFloat(depth) * 22 + 30).uiPadding(.vertical, 4)
                 } else {
                     ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
                 }
@@ -338,11 +338,11 @@ struct CourseRow: View {
     var body: some View {
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "line.3.horizontal").uiFont(10).foregroundStyle(Color.secondary.opacity(0.5)).frame(width: 14)
+                Image(systemName: "line.3.horizontal").uiFont(10).foregroundStyle(Color.secondary.opacity(0.5)).uiFrame(width: 14)
                 Text(session.kind ?? "CM")
                     .uiFont(10.5, weight: .semibold)
                     .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 18)
+                    .uiFrame(width: 30, height: 18)
                     .background(Color.soft, in: RoundedRectangle(cornerRadius: 5))
                 Text(session.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Text(Fmt.long(session.duration)).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
@@ -350,9 +350,9 @@ struct CourseRow: View {
                 CourseStatus(session: session).frame(width: 104, alignment: .trailing)
             }
             .uiFont(13.5)
-            .padding(.vertical, 8)
+            .uiPadding(.vertical, 8)
             .padding(.leading, 22 + indent)
-            .padding(.trailing, 8)
+            .uiPadding(.trailing, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButton())
@@ -380,10 +380,10 @@ struct CourseCardItem: View {
                 }
                 .uiFont(12).foregroundStyle(.secondary)
             }
-            .padding(14)
+            .uiPadding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(alignment: .top) { UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12).fill(color).frame(height: 5) }
+            .overlay(alignment: .top) { UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12).fill(color).uiHeight(5) }
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
             .contentShape(Rectangle())
         }
@@ -582,7 +582,7 @@ struct SearchResults: View {
                             Text(highlight(t, query)).uiFont(13).foregroundStyle(.secondary).lineLimit(2)
                         }
                     }
-                    .padding(10)
+                    .uiPadding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }

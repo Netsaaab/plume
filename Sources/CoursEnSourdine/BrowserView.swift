@@ -22,8 +22,8 @@ struct BrowserView: View {
                     .onSubmit { browser.go() }
             }
             .buttonStyle(.borderless)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .uiPadding(.horizontal, 10)
+            .uiPadding(.vertical, 7)
             Divider()
             ZStack {
                 WebViewHost(webView: browser.webView)
@@ -37,8 +37,8 @@ struct BrowserView: View {
             }
             Divider()
             bar
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+                .uiPadding(.horizontal, 14)
+                .uiPadding(.vertical, 10)
                 .background(.bar)
         }
         .onReceive(browser.$media) { m in
@@ -53,7 +53,7 @@ struct BrowserView: View {
         if running {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
-                    Circle().fill(controller.phase == .running ? Color.green : Color.orange).frame(width: 8, height: 8)
+                    Circle().fill(controller.phase == .running ? Color.green : Color.orange).uiFrame(width: 8, height: 8)
                     Text(statusText).lineLimit(1)
                     Spacer()
                     if controller.phase == .running || isPreparing {
@@ -83,15 +83,15 @@ struct BrowserView: View {
                         Text("×3").tag(3.0)
                         Text("×4").tag(4.0)
                     }
-                    .frame(width: 270)
+                    .uiFrame(width: 270)
                     Picker("Départ", selection: $startMode) {
                         Text("Au début").tag(0)
                         Text("Position actuelle").tag(1)
                         Text("À un moment…").tag(2)
                     }
-                    .frame(width: 200)
+                    .uiFrame(width: 200)
                     if startMode == 2 {
-                        TextField("0:45:00", text: $startText).frame(width: 80)
+                        TextField("0:45:00", text: $startText).uiFrame(width: 80)
                     }
                     Spacer()
                     Button(action: start) {

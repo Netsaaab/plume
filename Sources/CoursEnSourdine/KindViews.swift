@@ -81,8 +81,8 @@ struct KindForm: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(22)
-        .frame(width: 420)
+        .uiPadding(22)
+        .uiFrame(width: 420)
         .onAppear { chosenSubjects = Set(library.roots.map(\.id)) }
     }
 
@@ -134,9 +134,9 @@ struct KindFolderChoice: View {
                     TextField("+ type", text: $newKind)
                         .textFieldStyle(.plain)
                         .uiFont(12.5)
-                        .frame(width: 100)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
+                        .uiFrame(width: 100)
+                        .uiPadding(.horizontal, 10)
+                        .uiHeight(28)
                         .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(Color.primary.opacity(0.3)))
                         .onSubmit {
                             let k = newKind.trimmingCharacters(in: .whitespaces)
@@ -147,9 +147,9 @@ struct KindFolderChoice: View {
                             newKind = ""
                         }
                 }
-                .padding(.leading, 20)
+                .uiPadding(.leading, 20)
                 Text("Coche les types qui auront leur dossier. Tu pourras en ajouter d'autres plus tard dans les réglages.")
-                    .uiFont(11.5).foregroundStyle(.secondary).padding(.leading, 20)
+                    .uiFont(11.5).foregroundStyle(.secondary).uiPadding(.leading, 20)
             }
         }
         .onAppear {
@@ -181,7 +181,7 @@ struct SubjectChip: View {
                 Image(systemName: "trash")
                     .uiFont(11, weight: .semibold)
                     .foregroundStyle(.red)
-                    .frame(width: 16, height: 16)
+                    .uiFrame(width: 16, height: 16)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -190,8 +190,8 @@ struct SubjectChip: View {
             .help("Supprimer la matière")
         }
         .uiFont(12.5)
-        .padding(.leading, 11).padding(.trailing, 7)
-        .frame(height: 28)
+        .uiPadding(.leading, 11).uiPadding(.trailing, 7)
+        .uiHeight(28)
         .background(hover ? Color.soft : Color.page, in: Capsule())
         .overlay(Capsule().stroke(hover ? Color.red.opacity(0.35) : Color.line))
         .onHover { hover = $0 }

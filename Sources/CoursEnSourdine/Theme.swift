@@ -54,7 +54,7 @@ struct PrimaryButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .uiFont(13.5, weight: .semibold)
-            .padding(.horizontal, 16)
+            .uiPadding(.horizontal, 16)
             .uiHeight(36)
             .foregroundStyle(tint == nil ? Color.page : Color.white)
             .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: 10))
@@ -84,7 +84,7 @@ struct NavButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .uiFont(13, weight: .medium)
-            .padding(.horizontal, 11)
+            .uiPadding(.horizontal, 11)
             .uiHeight(32)
             .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.75))
             .background(active ? Color.soft : (configuration.isPressed ? Color.softer : Color.clear), in: RoundedRectangle(cornerRadius: 9))
@@ -98,7 +98,7 @@ struct ChipButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .uiFont(12.5)
-            .padding(.horizontal, 11)
+            .uiPadding(.horizontal, 11)
             .uiHeight(28)
             .foregroundStyle(selected ? Color.page : Color.primary)
             .background(selected ? Color.primary : Color.page, in: Capsule())
@@ -144,7 +144,7 @@ struct PillPicker<T: Hashable>: View {
                 Button { selection = value } label: {
                     Text(opt.1)
                         .uiFont(12.5)
-                        .padding(.horizontal, 12)
+                        .uiPadding(.horizontal, 12)
                         .uiHeight(26)
                         .background(selection == value ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                         .shadow(color: selection == value ? .black.opacity(0.12) : .clear, radius: 1, y: 1)
@@ -154,7 +154,7 @@ struct PillPicker<T: Hashable>: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(3)
+        .uiPadding(3)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 10))
     }
 }
@@ -211,7 +211,7 @@ struct SearchField: View {
                     .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 10)
+        .uiPadding(.horizontal, 10)
         .uiHeight(30)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
     }
@@ -295,7 +295,7 @@ struct KindPicker: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .padding(.horizontal, 12)
+            .uiPadding(.horizontal, 12)
             .uiHeight(32)
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
             PlusButton(help: "Nouveau type de séance") { creating = true }
@@ -360,7 +360,28 @@ private struct ScaledMaxWidth: ViewModifier {
     func body(content: Content) -> some View { content.frame(maxWidth: width * scale, alignment: alignment) }
 }
 
+private struct ScaledFrame: ViewModifier {
+    @Environment(\.uiScale) private var scale
+    let width: CGFloat?
+    let height: CGFloat?
+    func body(content: Content) -> some View {
+        content.frame(width: width.map { $0 * scale }, height: height.map { $0 * scale })
+    }
+}
+
+private struct ScaledPadding: ViewModifier {
+    @Environment(\.uiScale) private var scale
+    let edges: Edge.Set
+    let length: CGFloat
+    func body(content: Content) -> some View { content.padding(edges, length * scale) }
+}
+
 extension View {
+    func uiFrame(width: CGFloat? = nil, height: CGFloat? = nil) -> some View {
+        modifier(ScaledFrame(width: width, height: height))
+    }
+    func uiPadding(_ edges: Edge.Set, _ length: CGFloat) -> some View { modifier(ScaledPadding(edges: edges, length: length)) }
+    func uiPadding(_ length: CGFloat) -> some View { modifier(ScaledPadding(edges: .all, length: length)) }
     func uiFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
         modifier(ScaledFont(size: size, weight: weight, design: design))
     }
@@ -378,7 +399,7 @@ struct PlusButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "plus").uiFont(12, weight: .semibold)
-                .frame(width: 32, height: 32)
+                .uiFrame(width: 32, height: 32)
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())
         }

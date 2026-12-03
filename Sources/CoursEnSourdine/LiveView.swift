@@ -6,7 +6,7 @@ struct LiveView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(20)
+            header.uiPadding(20)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -22,9 +22,9 @@ struct LiveView: View {
                             Text(controller.phase == .running ? "Le texte s'affichera ici dès que le cours parle." : "")
                                 .foregroundStyle(.secondary)
                         }
-                        Color.clear.frame(height: 1).id("bottom")
+                        Color.clear.uiHeight(1).id("bottom")
                     }
-                    .padding(20)
+                    .uiPadding(20)
                     .textSelection(.enabled)
                 }
                 .onChange(of: controller.session?.segments.count) { _, _ in withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
@@ -92,8 +92,8 @@ struct SegmentLine: View {
                 .lineSpacing(3)
                 .uiMaxWidth(720, alignment: .leading)
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 8)
+        .uiPadding(.vertical, 4)
+        .uiPadding(.horizontal, 8)
         .background(current ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 6))
     }
 }
