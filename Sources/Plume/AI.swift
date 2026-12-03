@@ -219,10 +219,18 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
 
 /// Clés des IA en ligne, gardées dans le trousseau du Mac.
 enum AIKeys {
-    // identifiant interne gardé de l'ancien nom : changer effacerait les clés déjà enregistrées
-    private static let service = "fr.coursensourdine.ia"
+    private static let service = "fr.plume.ia"
+    /// Ancien nom de l'app : les clés enregistrées avant le changement de nom sont reprises.
+    private static let oldService = "fr.coursensourdine.ia"
 
     static func get(_ p: AIProvider) -> String? {
+        if let k = read(p, service) { return k }
+        guard let old = read(p, oldService) else { return nil }
+        set(p, old)
+        return old
+    }
+
+    private static func read(_ p: AIProvider, _ service: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecAttrAccount as String: p.rawValue, kSecReturnData as String: true,
                                 kSecMatchLimit as String: kSecMatchLimitOne]

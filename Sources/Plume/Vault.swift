@@ -8,10 +8,12 @@ import Security
 /// Le fichier `coffre.json`, rangé avec les cours, ne contient que le sel et un témoin chiffré :
 /// le même code donne la même clé sur un autre Mac.
 enum Vault {
-    // identifiants internes gardés de l'ancien nom : les changer rendrait le coffre existant illisible
-    private static let service = "fr.coursensourdine.coffre"
+    private static let service = "fr.plume.coffre"
+    /// Ancien nom de l'app : la clé enregistrée avant le changement de nom est reprise.
+    private static let oldService = "fr.coursensourdine.coffre"
     private static let account = "cle"
     private static let rounds: UInt32 = 210_000
+    /// Témoin chiffré dans coffre.json : le garder tel quel, sinon les cours déjà chiffrés deviendraient illisibles.
     private static let witness = "Cours en sourdine"
 
     struct Header: Codable {
@@ -41,6 +43,13 @@ enum Vault {
     }
 
     static var key: SymmetricKey? {
+        if let k = readKey(service) { return k }
+        guard let old = readKey(oldService) else { return nil }
+        storeKey(old)
+        return old
+    }
+
+    private static func readKey(_ service: String) -> SymmetricKey? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
                                 kSecAttrAccount as String: account,

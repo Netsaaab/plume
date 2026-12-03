@@ -117,7 +117,7 @@ jobs:
         run: |
           APP="build/Plume.app"
           shoot() { # $1 = page, $2 = thème, $3 = numéro
-            defaults write fr.coursensourdine.app theme "$2"
+            defaults write fr.plume.app theme "$2"
             open -n --env COURS_DEMO="$1" "$APP"
             sleep 9
             osascript -e 'tell application "Plume" to activate' || true
@@ -142,7 +142,7 @@ jobs:
           shoot cards light 15
           shoot quiz dark 16
           # grande fenêtre : l'interface grandit avec elle
-          defaults write fr.coursensourdine.app theme light
+          defaults write fr.plume.app theme light
           open -n --env COURS_DEMO=course "$APP"
           sleep 9
           osascript -e 'tell application "Plume" to activate' || true
@@ -153,7 +153,7 @@ jobs:
           pkill -x Plume || true
           sleep 2
           # fenêtre étroite avec une tâche en cours : l'état se réduit à une icône animée
-          defaults write fr.coursensourdine.app theme dark
+          defaults write fr.plume.app theme dark
           open -n --env COURS_DEMO=busy "$APP"
           sleep 9
           osascript -e 'tell application "Plume" to activate' || true
@@ -168,7 +168,7 @@ jobs:
           # clic droit (menus contextuels) : on vise le texte avec l'accessibilité, puis cliclick
           brew install cliclick >/dev/null 2>&1 || true
           rclick() { # $1 = page, $2 = texte visé, $3 = numéro
-            defaults write fr.coursensourdine.app theme light
+            defaults write fr.plume.app theme light
             open -n --env COURS_DEMO="$1" "$APP"
             sleep 9
             osascript -e 'tell application "Plume" to activate' || true
@@ -222,7 +222,7 @@ jobs:
           }
           rclick menu-folder "Droit des sociétés" 12
           rclick menu-course "Séance 7 · Les conventions réglementées" 13
-          defaults write fr.coursensourdine.app theme system
+          defaults write fr.plume.app theme system
           log show --last 3m --predicate 'process == "Plume"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
           for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
             if [ -f build/capture-$i.png ]; then
