@@ -41,6 +41,15 @@ final class LibraryStore: ObservableObject {
     private var key: SymmetricKey?
     private let io = DispatchQueue(label: "plume.bibliotheque", qos: .utility)
     private var pendingSave: [UUID: DispatchWorkItem] = [:]
+    /// Plus aucune écriture (pendant « Supprimer toutes les données »).
+    private var frozen = false
+
+    /// Arrête toute écriture en attente et à venir.
+    func freeze() {
+        frozen = true
+        pendingSave.values.forEach { $0.cancel() }
+        pendingSave = [:]
+    }
     /// Dossier de chaque cours (sous `root`, ou sous `localRoot` en attendant le code).
     private var folders: [UUID: URL] = [:]
     /// Enregistrement rangé dans le dossier du cours, par nom de fichier audio.
@@ -400,6 +409,7 @@ final class LibraryStore: ObservableObject {
 
     /// Écrit le cours dans son dossier ; le déplace d'abord si sa matière, son type, son titre ou sa date ont changé.
     private func write(_ s: Session, now: Bool = false) {
+        guard !frozen else { return }
         guard let data = try? encoder.encode(s) else { return }
         let base = writeRoot
         let k = base == localRoot ? nil : key
@@ -852,6 +862,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func saveSubjects() {
+        guard !frozen else { return }
         guard let data = try? encoder.encode(subjects + archivedSubjects) else { return }
         let base = writeRoot
         let k = base == localRoot ? nil : key

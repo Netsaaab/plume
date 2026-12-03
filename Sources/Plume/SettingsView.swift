@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LocalAuthentication
 
 struct SettingsView: View {
     @EnvironmentObject var state: AppState
@@ -43,6 +44,8 @@ struct SettingsView: View {
                             rightColumn
                         }
                     }
+                    UpdatesCard()
+                    DeleteAllCard()
                     HStack {
                         Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.").uiFont(12).foregroundStyle(.secondary)
                         Spacer()
@@ -80,7 +83,6 @@ struct SettingsView: View {
             appearance.id(SettingsSection.general)
             transcription.id(SettingsSection.transcription)
             AISettingsCard().id(SettingsSection.ai)
-            UpdatesCard()
         }
     }
 
@@ -604,5 +606,109 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .ai: return Color(hex: "#8b5cf6")
         case .storage: return Color(hex: "#10b981")
         }
+    }
+}
+
+
+/// Tout en bas des réglages : effacer toutes les données de Plume, avec une double confirmation.
+struct DeleteAllCard: View {
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var controller: SessionController
+    @State private var asking = false
+    var body: some View {
+        Card {
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "trash.fill")
+                    .uiFont(15)
+                    .foregroundStyle(.white)
+                    .uiFrame(width: 34, height: 34)
+                    .background(Color.red, in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Supprimer toutes les données").uiFont(15, weight: .semibold).foregroundStyle(Color.red)
+                    Text("Remet Plume comme au premier lancement. Les cours partent à la Corbeille.")
+                        .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Button("Supprimer…") { asking = true }
+                    .buttonStyle(OutlineButton())
+                    .foregroundStyle(Color.red)
+                    .fixedSize()
+            }
+        }
+        .sheet(isPresented: $asking) { DeleteAllSheet().environmentObject(library).environmentObject(controller) }
+    }
+}
+
+struct DeleteAllSheet: View {
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var controller: SessionController
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed = ""
+    @State private var working = false
+    @State private var failed = false
+    private let word = "SUPPRIMER"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Supprimer toutes les données ?", systemImage: "exclamationmark.triangle.fill")
+                .uiFont(18, weight: .bold)
+                .foregroundStyle(Color.red)
+            VStack(alignment: .leading, spacing: 8) {
+                item("tray.full", "Tous tes cours (\(library.sessions.count + library.archivedSessions.count)), avec leurs enregistrements, les archives, les matières et les types",
+                     "partent à la Corbeille du Mac : récupérables tant que tu ne la vides pas")
+                item("key", "Les clés d'IA et la clé de chiffrement des cours", "effacées du trousseau ; des cours chiffrés remis de la Corbeille ne seraient plus lisibles")
+                item("globe", "Les connexions aux sites (IA avec ton compte, ENT)", "effacées")
+                item("gearshape", "Tous les réglages", "effacés ; Plume redémarre comme au premier lancement")
+            }
+            if !Wipe.folders(library).isEmpty {
+                Text(Wipe.folders(library).map { $0.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") }.joined(separator: "\n"))
+                    .uiFont(11.5).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Pour confirmer, tape \(word) :").uiFont(13)
+                TextField(word, text: $typed)
+                    .textFieldStyle(.roundedBorder)
+                    .uiFrame(width: 220)
+                    .onSubmit { if ready { Task { await go() } } }
+            }
+            if failed { Text("Identité non vérifiée : rien n'a été supprimé.").uiFont(12).foregroundStyle(Color.red) }
+            HStack {
+                Spacer()
+                Button("Annuler") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(OutlineButton())
+                Button(working ? "Suppression…" : "Tout supprimer") { Task { await go() } }
+                    .buttonStyle(PrimaryButton(tint: .red))
+                    .disabled(!ready || working)
+            }
+        }
+        .uiPadding(24)
+        .uiFrame(width: 540)
+    }
+
+    private var ready: Bool { typed.trimmingCharacters(in: .whitespaces).uppercased() == word }
+
+    private func item(_ icon: String, _ what: String, _ fate: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).uiFont(13).foregroundStyle(.secondary).uiFrame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(what).uiFont(13)
+                Text(fate).uiFont(11.5).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func go() async {
+        guard ready, !working else { return }
+        failed = false
+        // avec le verrou Touch ID : on vérifie que c'est bien toi
+        if UserDefaults.standard.bool(forKey: Pref.lock) {
+            let ctx = LAContext()
+            var err: NSError?
+            if ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) {
+                let ok = (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "supprimer toutes les données de Plume")) ?? false
+                guard ok else { failed = true; return }
+            }
+        }
+        working = true
+        await Wipe.everything(library: library, controller: controller)
     }
 }
