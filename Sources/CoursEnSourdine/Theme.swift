@@ -261,21 +261,47 @@ struct FolderMenuNode: View {
 /// Choix d'un type de séance (CM, TD, TP…).
 struct KindPicker: View {
     @Binding var kind: String
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var state: AppState
+    @State private var creating = false
+    @State private var revision = 0      // rafraîchit la liste après un ajout
+
     var body: some View {
+        let _ = revision
         let list = Kinds.all.contains(kind) || kind.isEmpty ? Kinds.all : Kinds.all + [kind]
-        if list.count <= 4 {
-            PillPicker(options: list.map { ($0, $0) }, selection: $kind)
-        } else {
-            Menu {
-                ForEach(list, id: \.self) { k in Button(k) { kind = k } }
-            } label: {
-                Text(kind.isEmpty ? "Type" : kind)
+        HStack(spacing: 6) {
+            if list.count <= 4 {
+                PillPicker(options: list.map { ($0, $0) }, selection: $kind)
+                Button { creating = true } label: {
+                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Nouveau type de séance")
+            } else {
+                Menu {
+                    ForEach(list, id: \.self) { k in Button(k) { kind = k } }
+                    Divider()
+                    Button("Nouveau type…") { creating = true }
+                } label: {
+                    Text(kind.isEmpty ? "Type" : kind)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+        }
+        .popover(isPresented: $creating, arrowEdge: .bottom) {
+            KindForm { new in
+                if let new { kind = new }
+                creating = false
+                revision += 1
+            }
+            .environmentObject(library).environmentObject(state)
         }
     }
 }

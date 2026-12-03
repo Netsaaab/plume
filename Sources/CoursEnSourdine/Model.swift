@@ -326,9 +326,12 @@ enum Kinds {
         UserDefaults.standard.set(clean, forKey: Pref.kinds)
     }
 
-    static func add(_ k: String) {
-        guard !all.contains(where: { Words.norm($0) == Words.norm(k) }) else { return }
+    /// Ajoute un type s'il n'existe pas ; renvoie son nom tel qu'il est enregistré.
+    @discardableResult static func add(_ k: String) -> String {
+        let k = k.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let same = all.first(where: { Words.norm($0) == Words.norm(k) }) { return same }
         set(all + [k])
+        return k
     }
 
     /// Autres façons d'écrire chaque type (normalisées).

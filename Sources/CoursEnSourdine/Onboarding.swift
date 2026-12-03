@@ -11,7 +11,8 @@ struct OnboardingView: View {
     @State private var detected: [DetectedSubject] = []
     @State private var macMessage: String?
     @State private var busy = false
-    @State private var kindFolders = true
+    @State private var kindFolders = Demo.page == "onboarding"
+    @State private var folderKinds: Set<String> = []
 
     var body: some View {
         ZStack {
@@ -113,13 +114,12 @@ struct OnboardingView: View {
                 Text("\(detected.count) matière\(detected.count > 1 ? "s" : "") dans ton emploi du temps").font(.system(size: 28, weight: .bold))
                 Text("Coche celles à créer. Tu peux changer leur nom, et leur couleur en cliquant sur la pastille.")
                     .font(.system(size: 14)).foregroundStyle(.secondary)
-                ScrollView { SubjectImportList(items: $detected) }.frame(maxHeight: 320)
-                Toggle("Créer dans chaque matière un dossier par type de séance (CM, TD…)", isOn: $kindFolders)
-                    .toggleStyle(.checkbox).font(.system(size: 13))
+                ScrollView { SubjectImportList(items: $detected) }.frame(maxHeight: 280)
+                KindFolderChoice(enabled: $kindFolders, chosen: $folderKinds)
                 HStack {
                     let n = detected.filter(\.selected).count
                     Button(n == 0 ? "Continuer" : "Créer \(n) matière\(n > 1 ? "s" : "")") {
-                        state.createSubjects(detected, kindFolders: kindFolders)
+                        state.createSubjects(detected, folderKinds: kindFolders ? Kinds.all.filter(folderKinds.contains) : [])
                         step = 3
                     }
                     .buttonStyle(PrimaryButton())
@@ -225,7 +225,8 @@ struct SubjectImportList: View {
 struct SubjectImportSheet: View {
     @EnvironmentObject var state: AppState
     @State private var items: [DetectedSubject] = []
-    @State private var kindFolders = true
+    @State private var kindFolders = false
+    @State private var folderKinds: Set<String> = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -233,14 +234,13 @@ struct SubjectImportSheet: View {
             Text("Matières trouvées dans ton emploi du temps").font(.system(size: 19, weight: .bold))
             Text("Coche celles à créer. Tu peux changer leur nom, et leur couleur en cliquant sur la pastille.")
                 .font(.system(size: 13)).foregroundStyle(.secondary)
-            ScrollView { SubjectImportList(items: $items) }.frame(maxHeight: 420)
-            Toggle("Créer dans chaque matière un dossier par type de séance (CM, TD…)", isOn: $kindFolders)
-                .toggleStyle(.checkbox).font(.system(size: 13))
+            ScrollView { SubjectImportList(items: $items) }.frame(maxHeight: 380)
+            KindFolderChoice(enabled: $kindFolders, chosen: $folderKinds)
             HStack {
                 Spacer()
                 Button("Annuler") { state.detected = nil }.buttonStyle(OutlineButton())
                 let n = items.filter(\.selected).count
-                Button("Créer \(n) matière\(n > 1 ? "s" : "")") { state.createSubjects(items, kindFolders: kindFolders) }
+                Button("Créer \(n) matière\(n > 1 ? "s" : "")") { state.createSubjects(items, folderKinds: kindFolders ? Kinds.all.filter(folderKinds.contains) : []) }
                     .buttonStyle(PrimaryButton())
                     .disabled(n == 0)
                     .keyboardShortcut(.defaultAction)

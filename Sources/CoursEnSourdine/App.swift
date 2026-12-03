@@ -391,7 +391,7 @@ final class AppState: ObservableObject {
     }
 
     @discardableResult
-    func createSubjects(_ list: [DetectedSubject], kindFolders: Bool = true) -> Int {
+    func createSubjects(_ list: [DetectedSubject], folderKinds: [String] = []) -> Int {
         var n = 0
         for d in list where d.selected && !d.name.trimmingCharacters(in: .whitespaces).isEmpty {
             let existed = library.roots.contains { SubjectDetector.key($0.name) == SubjectDetector.key(d.name) }
@@ -402,14 +402,8 @@ final class AppState: ObservableObject {
                 library.saveSubject(s)
                 n += 1
             }
-            if kindFolders && d.kinds.count >= 1 {
-                for k in d.kinds {
-                    Kinds.add(k)
-                    if !library.children(of: s.id).contains(where: { Kinds.matches(folder: $0.name, kind: k) }) {
-                        library.addFolder(name: k, parent: s.id)
-                    }
-                }
-            }
+            for k in d.kinds { Kinds.add(k) }
+            if !folderKinds.isEmpty { library.addKindFolders(folderKinds, in: [s.id]) }
         }
         detected = nil
         if n > 0 {

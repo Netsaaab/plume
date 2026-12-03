@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Personnaliser une matière : nom, semestre, couleur, icône, présentation, mots-clés.
+/// Personnaliser une matière : nom, couleur, icône, mots-clés.
 struct SubjectEditor: View {
     @State var subject: Subject
     @EnvironmentObject var library: LibraryStore
@@ -37,15 +37,6 @@ struct SubjectEditor: View {
             HStack(alignment: .bottom, spacing: 10) {
                 field("Nom") {
                     TextField(subject.isRoot ? "ex. Droit des sociétés" : "ex. TD, Fiches, Partiels…", text: $subject.name).textFieldStyle(.roundedBorder)
-                }
-                if subject.isRoot {
-                field("Semestre") {
-                    Picker("", selection: $subject.semester) {
-                        ForEach(Subject.semesters, id: \.self) { Text(CoursesView.semesterLabel($0)).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
-                }
                 }
             }
             if !subject.isRoot {
@@ -89,10 +80,6 @@ struct SubjectEditor: View {
                         .buttonStyle(.plain)
                     }
                 }
-            }
-
-            field("Présentation des cours") {
-                PillPicker(options: Subject.Layout.allCases.map { ($0, $0.label) }, selection: $subject.layout)
             }
 
             if subject.isRoot {

@@ -410,6 +410,31 @@ final class LibraryStore: ObservableObject {
     }
 
     @discardableResult
+    /// Un sous-dossier par type dans chaque matière choisie (s'il n'y est pas déjà).
+    /// Les cours de ce type rangés directement dans la matière y sont déplacés. Renvoie le nombre de dossiers créés.
+    @discardableResult
+    func addKindFolders(_ kinds: [String], in roots: Set<UUID>) -> Int {
+        var n = 0
+        for id in roots where subject(id) != nil {
+            for k in kinds {
+                let folder: UUID
+                if let f = children(of: id).first(where: { Kinds.matches(folder: $0.name, kind: k) }) {
+                    folder = f.id
+                } else {
+                    folder = addFolder(name: k, parent: id).id
+                    n += 1
+                }
+                for var s in sessions where s.subjectID == id && !s.needsFiling
+                    && Kinds.matches(folder: k, kind: s.kind ?? "") {
+                    s.subjectID = folder
+                    save(s)
+                }
+            }
+        }
+        return n
+    }
+
+    @discardableResult
     func addFolder(name: String, parent: UUID) -> Subject {
         let p = subject(parent)
         var s = Subject(name: name.trimmingCharacters(in: .whitespacesAndNewlines), colorHex: color(of: parent) ?? p?.colorHex ?? "#3b82f6",

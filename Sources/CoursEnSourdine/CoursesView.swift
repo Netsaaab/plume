@@ -5,11 +5,11 @@ struct CoursesView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var schedule: ScheduleStore
 
-    @AppStorage(Pref.semester) private var semester = "Tout"
     @AppStorage(Pref.sort) private var sort = "recent"
     @AppStorage("collapsedSubjects") private var collapsedRaw = ""
     @State private var search = ""
     @State private var toDelete: Subject?
+    @State private var kindForm: KindFormMode?
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
 
@@ -19,17 +19,7 @@ struct CoursesView: View {
         collapsedRaw = c.joined(separator: ",")
     }
 
-    private var semesters: [String] {
-        let used = Set(library.roots.map(\.semester))
-        return Subject.semesters.filter(used.contains) + used.subtracting(Subject.semesters).sorted()
-    }
-
-    static func semesterLabel(_ s: String) -> String { Subject.semesterLabel(s) }
-
-    private var visibleSubjects: [Subject] {
-        library.roots
-            .filter { semester == "Tout" || $0.semester == semester || !semesters.contains(semester) }
-    }
+    private var visibleSubjects: [Subject] { library.roots }
 
     private var toFile: [Session] {
         library.sessions.filter { s in
@@ -66,6 +56,11 @@ struct CoursesView: View {
                         Menu("Nouveau dossier dans") {
                             FolderMenuItems { state.newSubject(parent: $0) }
                         }
+                        Divider()
+                        Button("Nouveau type de séance…") { kindForm = .new }
+                        if !library.roots.isEmpty {
+                            Button("Sous-dossiers par type dans les matières…") { kindForm = .folders }
+                        }
                         if schedule.isConfigured {
                             Divider()
                             Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
@@ -78,9 +73,6 @@ struct CoursesView: View {
                     .padding(.horizontal, 12)
                     .frame(height: 34)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-                }
-                if semesters.count > 1 {
-                    PillPicker(options: semesters.map { ($0, Self.semesterLabel($0)) } + [("Tout", "Tout")], selection: $semester)
                 }
                 if !search.trimmingCharacters(in: .whitespaces).isEmpty {
                     SearchResults(query: search)
@@ -139,6 +131,11 @@ struct CoursesView: View {
                 search = state.findText
                 state.findText = ""
             }
+        }
+        .onAppear { if Demo.page == "kinds" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { kindForm = .folders } } }
+        .sheet(item: $kindForm) { mode in
+            KindForm(existing: mode == .folders) { _ in kindForm = nil }
+                .environmentObject(library).environmentObject(state)
         }
         .confirmationDialog("Supprimer « \(toDelete?.name ?? "") » ?",
                             isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
@@ -239,7 +236,6 @@ struct FolderSection: View {
 
     private var ownSessions: [Session] {
         let list = library.sessions.filter { $0.subjectID == folder.id && !$0.needsFiling }
-        if folder.layout == .bySession { return list.sorted { $0.when < $1.when } }
         switch sort {
         case "oldest": return list.sorted { $0.when < $1.when }
         case "title": return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -313,12 +309,6 @@ struct FolderSection: View {
                     Text("Vide. Glisse un cours ou un dossier ici.")
                         .font(.system(size: 12.5)).foregroundStyle(.secondary)
                         .padding(.leading, CGFloat(depth) * 22 + 30).padding(.vertical, 4)
-                } else if folder.layout == .cards && !own.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
-                        ForEach(own) { s in CourseCardItem(session: s, color: color) }
-                    }
-                    .padding(.leading, CGFloat(depth) * 22 + 28)
-                    .padding(.vertical, 4)
                 } else {
                     ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
                 }
@@ -537,15 +527,6 @@ struct FolderContextMenu: View {
         if !courses.isEmpty {
             Button("Mise en page IA des \(courses.count) cours…") {
                 state.askRewrite(courses.map(\.id), label: "\(courses.count) cours de « \(folder.name) »")
-            }
-        }
-        Menu("Présentation des cours") {
-            ForEach(Subject.Layout.allCases) { l in
-                Button((folder.layout == l ? "✓ " : "") + l.label) {
-                    var f = folder
-                    f.layout = l
-                    library.saveSubject(f)
-                }
             }
         }
         Menu("Déplacer vers") {

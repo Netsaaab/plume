@@ -49,7 +49,6 @@ enum Demo {
         lib.saveSubject(fisc)
         var ang = lib.addSubject(name: "Anglais juridique", semester: "S1")
         ang.icon = "text.bubble"
-        ang.layout = .cards
         lib.saveSubject(ang)
 
 
@@ -142,6 +141,7 @@ enum Demo {
         case "busy":
             state.page = .calendar
             state.demoBusy()
+        case "kinds": state.page = .courses
         case "ai", "menu-folder", "menu-course":
             state.page = page == "ai" ? .settings : .courses
         case "course":

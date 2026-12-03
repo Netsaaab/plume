@@ -565,7 +565,6 @@ struct DetectedSubject: Identifiable, Hashable {
     var detail: String {
         var parts = ["\(count) créneau\(count > 1 ? "x" : "")"]
         if !kinds.isEmpty { parts.append(kinds.joined(separator: ", ")) }
-        parts.append(Subject.semesterLabel(semester))
         return parts.joined(separator: " · ")
     }
 }

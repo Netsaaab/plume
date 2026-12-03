@@ -162,23 +162,10 @@ struct SettingsView: View {
         Card {
             Text("Matières").font(.system(size: 15, weight: .semibold))
             FlowLayout(spacing: 6) {
-                ForEach(library.roots) { s in
-                    Button { state.editingSubject = s } label: {
-                        HStack(spacing: 7) {
-                            SubjectDot(color: s.color, size: 10, square: true)
-                            Text(s.name)
-                        }
-                    }
-                    .buttonStyle(ChipButton())
-                    .contextMenu {
-                        Button("Modifier la matière…") { state.editingSubject = s }
-                        Button("Nouveau sous-dossier…") { state.newSubject(parent: s.id) }
-                        Button("Voir ses cours") { state.go(.courses) }
-                    }
-                }
+                ForEach(library.roots) { s in SubjectChip(subject: s) }
                 Button("+ Ajouter") { state.newSubject() }.buttonStyle(ChipButton())
             }
-            Text("Clique sur une matière pour changer son nom, sa couleur, son icône, son semestre et ses mots-clés.")
+            Text("Clique sur une matière pour changer son nom, sa couleur, son icône et ses mots-clés. Passe dessus pour faire apparaître la poubelle.")
                 .font(.system(size: 12)).foregroundStyle(.secondary)
             if schedule.isConfigured {
                 Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
@@ -452,8 +439,10 @@ struct CodeSheet: View {
 
 /// Types de séances (CM, TD, TP, Conférence…) : ajout et suppression.
 struct KindsCard: View {
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var state: AppState
     @State private var kinds = Kinds.all
-    @State private var newKind = ""
+    @State private var form: KindFormMode?
     var body: some View {
         Card {
             Text("Types de séances").font(.system(size: 15, weight: .semibold))
@@ -473,24 +462,24 @@ struct KindsCard: View {
                     .frame(height: 28)
                     .background(Color.soft, in: Capsule())
                 }
-                TextField("+ type", text: $newKind)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5))
-                    .frame(width: 110)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4, 3])).foregroundStyle(Color.primary.opacity(0.3)))
-                    .onSubmit {
-                        let k = newKind.trimmingCharacters(in: .whitespaces)
-                        guard !k.isEmpty else { return }
-                        Kinds.add(k)
-                        kinds = Kinds.all
-                        newKind = ""
-                    }
+                Button("+ Nouveau type") { form = .new }.buttonStyle(ChipButton())
             }
             Text("Par ex. TP, Conférence, Séminaire, Colle. Les dossiers d'une matière qui portent le nom d'un type reçoivent automatiquement ses cours.")
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !library.roots.isEmpty {
+                Button("Créer des sous-dossiers par type dans les matières…") { form = .folders }
+                    .buttonStyle(OutlineButton(compact: true))
+            }
         }
         .onAppear { kinds = Kinds.all }
+        .sheet(item: $form) { mode in
+            KindForm(existing: mode == .folders) { _ in form = nil; kinds = Kinds.all }
+                .environmentObject(library).environmentObject(state)
+        }
     }
+}
+
+enum KindFormMode: String, Identifiable {
+    case new, folders
+    var id: String { rawValue }
 }
