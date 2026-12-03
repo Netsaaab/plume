@@ -89,6 +89,12 @@ struct TopBar: View {
         }
     }
 
+    /// Largeur de la barre : sur une fenêtre étroite, les tâches en cours ne montrent qu'une icône animée.
+    @State private var barWidth: CGFloat = 1200
+
+    /// Place libre de chaque côté des onglets centrés.
+    private var sideRoom: CGFloat { barWidth / 2 - 200 }
+
     private var bar: some View {
         ZStack {
             HStack(spacing: 8) {
@@ -96,7 +102,7 @@ struct TopBar: View {
                 Button { state.back() } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
-                        if !state.history.isEmpty { Text(state.backLabel).lineLimit(1) }
+                        if !state.history.isEmpty && sideRoom >= 150 { Text(state.backLabel).lineLimit(1) }
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 30)
@@ -108,26 +114,9 @@ struct TopBar: View {
                 .foregroundStyle(state.history.isEmpty ? Color.secondary.opacity(0.5) : Color.primary.opacity(0.85))
                 .disabled(state.history.isEmpty)
                 .keyboardShortcut("[", modifiers: .command)
-                .help("Précédent (⌘[)")
+                .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
                 Spacer()
-                if let r = state.rewriteStatus {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text(r).lineLimit(1)
-                    }
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: 240, alignment: .trailing)
-                }
-                if controller.isActive, state.page != .live, state.page != .home {
-                    Button { state.go(.live) } label: {
-                        HStack(spacing: 6) {
-                            Circle().fill(Color.orange).frame(width: 7, height: 7)
-                            Text(runningText).lineLimit(1)
-                        }
-                    }
-                    .buttonStyle(NavButton())
-                }
+                tasks
                 Button { state.go(.settings) } label: { Image(systemName: "gearshape") }
                     .buttonStyle(NavButton(active: state.page == .settings))
                     .help("Réglages (⌘,)")
@@ -143,6 +132,50 @@ struct TopBar: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 48)
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { barWidth = geo.size.width }
+                .onChange(of: geo.size.width) { _, w in barWidth = w }
+        })
+    }
+
+    /// Tâches en cours (transcription, mise en page) : texte si la place le permet, sinon une icône animée.
+    @ViewBuilder private var tasks: some View {
+        let showTranscription = controller.isActive && state.page != .live && state.page != .home
+        let count = (state.rewriteStatus != nil ? 1 : 0) + (showTranscription ? 1 : 0)
+        // place à droite des onglets, moins les réglages
+        let room = sideRoom - 50
+        let wide = count > 0 && room / CGFloat(count) >= 170
+        if let r = state.rewriteStatus {
+            if wide {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(r).lineLimit(1).truncationMode(.tail)
+                }
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: room / CGFloat(count), alignment: .trailing)
+                .help(r)
+            } else {
+                TaskIcon(symbol: "sparkles", tint: .accentColor)
+                    .help(r)
+            }
+        }
+        if showTranscription {
+            Button { state.go(.live) } label: {
+                if wide {
+                    HStack(spacing: 6) {
+                        Circle().fill(Color.orange).frame(width: 7, height: 7)
+                        Text(runningText).lineLimit(1)
+                    }
+                    .frame(maxWidth: room / CGFloat(count), alignment: .trailing)
+                } else {
+                    TaskIcon(symbol: "waveform", tint: .orange)
+                }
+            }
+            .buttonStyle(NavButton())
+            .help("\(runningText) — voir le texte")
+        }
     }
 
     private func tabButton(_ title: String, _ icon: String, _ page: Page) -> some View {
@@ -204,5 +237,26 @@ struct LockView: View {
             }
         }
         .onAppear { state.unlock() }
+    }
+}
+
+
+/// Petite icône animée d'une tâche en cours (fenêtre étroite).
+struct TaskIcon: View {
+    let symbol: String
+    var tint: Color = .accentColor
+    @State private var spin = false
+    var body: some View {
+        ZStack {
+            Circle()
+                .trim(from: 0.1, to: 0.8)
+                .stroke(tint.opacity(0.85), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .frame(width: 22, height: 22)
+                .rotationEffect(.degrees(spin ? 360 : 0))
+                .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: spin)
+            Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(tint)
+        }
+        .frame(width: 28, height: 28)
+        .onAppear { spin = true }
     }
 }

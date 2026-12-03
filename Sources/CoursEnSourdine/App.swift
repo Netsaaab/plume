@@ -102,14 +102,15 @@ final class AppState: ObservableObject {
         page = p
     }
 
+    /// Retour à la page précédente ; arrivé à l'accueil, l'historique repart de zéro.
     func back() {
         page = history.popLast() ?? .home
+        if page == .home { history = [] }
     }
 
+    /// Accueil : l'historique repart de zéro (le bouton Retour n'a plus rien à remonter).
     func home() {
-        guard page != .home else { return }
-        history.append(page)
-        if history.count > 30 { history.removeFirst() }
+        history = []
         page = .home
     }
 
