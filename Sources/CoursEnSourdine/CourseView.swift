@@ -191,12 +191,11 @@ struct CourseView: View {
                     IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
                 Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
-                RewriteButton(ids: [s.id], label: s.title)
+                RewriteButton(ids: [s.id], label: s.title, compact: false)
                 moreMenu(s)
             }
             .uiPadding(.top, 16)
-            .uiPadding(.bottom, 12)
-            Rectangle().fill(Color.line).uiHeight(1)
+            .uiPadding(.bottom, 8)
         }
     }
 
@@ -237,8 +236,9 @@ struct CourseView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .uiFrame(width: 32, height: 32)
+        .uiFrame(width: 34, height: 34)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+        .hoverFill(RoundedRectangle(cornerRadius: 9))
         .help("Copier, exporter, ranger, type, supprimer…")
     }
 
@@ -497,6 +497,7 @@ struct SegTabs: View {
                         .uiPadding(.horizontal, 13)
                         .uiHeight(28)
                         .background(selection == o.0 ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                        .hoverFill(RoundedRectangle(cornerRadius: 7), selection == o.0 ? 0 : 0.06)
                         .shadow(color: .black.opacity(selection == o.0 ? 0.08 : 0), radius: 1, y: 1)
                         .contentShape(Rectangle())
                 }
@@ -517,7 +518,8 @@ struct IconTool: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .uiFont(13)
-                .uiFrame(width: 32, height: 32)
+                .uiFrame(width: 34, height: 34)
+                .hoverFill(RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())
         }

@@ -13,6 +13,12 @@ struct RewriteSheet: View {
     @AppStorage("ai.freeChat") private var siteRaw = FreeChat.gemini.rawValue
     @State private var webStep = false
     @State private var webMessage: String?
+    @State private var configuring: AIProvider?
+    @State private var lastConfigured: AIProvider?
+
+    private func engineLabel(_ p: AIProvider) -> String {
+        p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)"
+    }
 
     private var style: AIStyle? { AIStyle(rawValue: choice) }
     private var studyKind: StudyKind? { StudyKind(rawValue: choice) }
@@ -92,23 +98,42 @@ struct RewriteSheet: View {
             }
             Text("IA").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
             HStack(spacing: 10) {
-                Picker("", selection: Binding(get: { engine }, set: { engineRaw = $0 })) {
-                    ForEach(AIProvider.ready) { p in
-                        Text(p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)").tag(p.rawValue)
+                // toutes les IA : prêtes, avec ton compte, et celles à configurer (clé gratuite ou payante)
+                Menu {
+                    if !AIProvider.ready.isEmpty {
+                        Section("Prêtes") {
+                            ForEach(AIProvider.ready) { p in
+                                Button((engine == p.rawValue ? "✓ " : "") + engineLabel(p)) { engineRaw = p.rawValue }
+                            }
+                        }
                     }
                     if webAllowed {
-                        if !AIProvider.ready.isEmpty { Divider() }
-                        Text("Mon compte ChatGPT, Claude, Gemini… (gratuit ou abonnement)").tag("web")
+                        Section("Avec ton compte, gratuit ou avec abonnement") {
+                            Button((engine == "web" ? "✓ " : "") + "ChatGPT, Claude, Gemini, Le Chat, Perplexity…") { engineRaw = "web" }
+                        }
                     }
+                    let todo = AIProvider.allCases.filter { !$0.isReady && $0 != .apple }
+                    if !todo.isEmpty {
+                        Section("À configurer") {
+                            ForEach(todo) { p in
+                                Button("\(p.label) (\(p.isPrivate ? "sur ce Mac" : p.freeNote != nil ? "clé gratuite" : "clé payante"))…") { configuring = p }
+                            }
+                        }
+                    }
+                } label: {
+                    Text(engine == "web" ? "Mon compte (gratuit ou abonnement)" : provider.map(engineLabel) ?? "Choisir une IA")
                 }
-                .labelsHidden()
-                .frame(maxWidth: 400)
-                Button("Autres IA…") {
-                    state.rewriteTarget = nil
-                    state.go(.settings)
-                }
-                .buttonStyle(.link)
-                .uiFont(12.5)
+                .menuStyle(.borderlessButton)
+                .uiPadding(.horizontal, 12)
+                .uiHeight(32)
+                .frame(maxWidth: 420, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .sheet(item: $configuring, onDismiss: {
+                if let p = lastConfigured, p.isReady { engineRaw = p.rawValue }
+            }) { p in
+                AIProviderSheet(provider: p).onAppear { lastConfigured = p }
             }
             engineNote
             HStack {
@@ -298,7 +323,6 @@ struct RewritePanel: View {
             .uiMaxWidth(720)
             .uiPadding(.horizontal, 24)
             .uiPadding(.vertical, 10)
-            Divider()
             ScrollView {
                 if let c = current {
                     MarkdownView(text: c.text, size: TextSize.body(textSize))

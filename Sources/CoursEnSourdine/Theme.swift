@@ -58,6 +58,7 @@ struct PrimaryButton: ButtonStyle {
             .uiHeight(36)
             .foregroundStyle(tint == nil ? Color.page : Color.white)
             .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: 10))
+            .hoverDim()
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(Rectangle())
     }
@@ -69,9 +70,10 @@ struct OutlineButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .uiFont(compact ? 12.5 : 13.5)
-            .padding(.horizontal, compact ? 10 : 13)
-            .frame(height: compact ? 28 : 34)
+            .uiPadding(.horizontal, compact ? 10 : 13)
+            .uiHeight(compact ? 28 : 34)
             .background(Color.page, in: RoundedRectangle(cornerRadius: compact ? 8 : 9))
+            .hoverFill(RoundedRectangle(cornerRadius: compact ? 8 : 9))
             .overlay(RoundedRectangle(cornerRadius: compact ? 8 : 9).stroke(Color.line))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
@@ -88,6 +90,7 @@ struct NavButton: ButtonStyle {
             .uiHeight(32)
             .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.75))
             .background(active ? Color.soft : (configuration.isPressed ? Color.softer : Color.clear), in: RoundedRectangle(cornerRadius: 9))
+            .hoverFill(RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
     }
 }
@@ -102,6 +105,7 @@ struct ChipButton: ButtonStyle {
             .uiHeight(28)
             .foregroundStyle(selected ? Color.page : Color.primary)
             .background(selected ? Color.primary : Color.page, in: Capsule())
+            .hoverFill(Capsule(), selected ? 0 : 0.07)
             .overlay(Capsule().stroke(selected ? Color.clear : Color.line))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Capsule())
@@ -400,10 +404,45 @@ struct PlusButton: View {
         Button(action: action) {
             Image(systemName: "plus").uiFont(12, weight: .semibold)
                 .uiFrame(width: 32, height: 32)
+                .hoverFill(RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)
     }
+}
+
+
+// MARK: - Survol : les boutons réagissent quand le curseur passe dessus
+
+private struct HoverFill<S: Shape>: ViewModifier {
+    let shape: S
+    let amount: Double
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content
+            .overlay(shape.fill(Color.primary.opacity(hover ? amount : 0)).allowsHitTesting(false))
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}
+
+private struct HoverDim: ViewModifier {
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content
+            .opacity(hover ? 0.85 : 1)
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}
+
+extension View {
+    /// Voile léger au survol.
+    func hoverFill<S: Shape>(_ shape: S, _ amount: Double = 0.07) -> some View {
+        modifier(HoverFill(shape: shape, amount: amount))
+    }
+    /// Bouton plein : un peu plus clair au survol.
+    func hoverDim() -> some View { modifier(HoverDim()) }
 }

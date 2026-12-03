@@ -105,7 +105,20 @@ struct TopBar: View {
                         .uiFont(12.5, weight: .bold)
                         .foregroundStyle(.secondary)
                 }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { Self.titleDoubleClick() }
             bar
+        }
+    }
+
+    /// Double-clic en haut de la fenêtre : comme dans les autres apps du Mac (remplir l'écran, ou ce que
+    /// Réglages Système › Bureau et Dock demande).
+    static func titleDoubleClick() {
+        guard let w = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "Minimize": w.miniaturize(nil)
+        case "None": break
+        default: w.zoom(nil)
         }
     }
 
@@ -118,20 +131,25 @@ struct TopBar: View {
     /// Retour et Réglages : deux boutons identiques, de part et d'autre de la barre.
     private func squareButton(_ symbol: String, active: Bool = false, disabled: Bool = false,
                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        // même icône, même couleur, même fond pour Retour et Réglages ; pas d'effet « grisé » quand il n'y a rien avant
+        Button { if !disabled { action() } } label: {
             Image(systemName: symbol)
-                .uiFont(14, weight: .medium)
+                .uiFont(15, weight: .medium)
                 .frame(width: 34 * scale, height: 34 * scale)
-                .background(active ? Color.primary.opacity(0.10) : Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
-                .foregroundStyle(active ? Color.primary : Color.secondary)
+                .foregroundStyle(Color.primary.opacity(active ? 0.9 : 0.6))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
+                .hoverFill(RoundedRectangle(cornerRadius: 10 * scale), disabled ? 0 : 0.08)
+                .overlay(RoundedRectangle(cornerRadius: 10 * scale).stroke(Color.primary.opacity(active ? 0.25 : 0), lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(disabled)
     }
 
     private var bar: some View {
         ZStack {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { Self.titleDoubleClick() }
             HStack(spacing: 8) {
                 // retour, bien séparé des boutons de la fenêtre
                 squareButton("chevron.left", disabled: state.history.isEmpty) { state.back() }
@@ -210,6 +228,7 @@ struct TopBar: View {
                 .uiHeight(28)
                 .foregroundStyle(on ? Color.primary : Color.secondary)
                 .background(on ? Color.page : Color.clear, in: Capsule())
+                .hoverFill(Capsule(), on ? 0 : 0.07)
                 .shadow(color: on ? .black.opacity(0.12) : .clear, radius: 1.5, y: 1)
                 .contentShape(Capsule())
         }
