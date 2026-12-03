@@ -194,7 +194,7 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").uiFont(12).foregroundStyle(.secondary)
-            TextField(prompt, text: $text).textFieldStyle(.plain).uiFont(13)
+            TextField(prompt, text: $text).textFieldStyle(.plain).uiFont(13).fixedSize(horizontal: false, vertical: true)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
