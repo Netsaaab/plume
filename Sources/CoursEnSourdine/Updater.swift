@@ -7,7 +7,7 @@ import Foundation
 /// Seul GitHub est contacté ; aucun cours ni réglage n'est envoyé.
 @MainActor
 final class Updater: ObservableObject {
-    static let repo = "Netsaaab/cours-en-sourdine-mac"
+    static let repo = "Netsaaab/plume"
 
     struct Release: Equatable {
         let build: Int

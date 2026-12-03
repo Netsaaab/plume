@@ -354,7 +354,7 @@ extension SelfTest {
         // mises à jour : lecture de la fiche de version GitHub
         let rel: [String: Any] = ["tag_name": "build-42", "html_url": "https://github.com/x/y/releases/tag/build-42",
                                   "assets": [["name": "autre.zip", "browser_download_url": "https://github.com/a"],
-                                             ["name": "Plume.zip", "browser_download_url": "https://github.com/Netsaaab/cours-en-sourdine-mac/releases/download/build-42/Plume.zip",
+                                             ["name": "Plume.zip", "browser_download_url": "https://github.com/Netsaaab/plume/releases/download/build-42/Plume.zip",
                                               "digest": "sha256:abc"]]]
         if let r = Updater.parse(rel) {
             if r.build != 42 || r.digest != "sha256:abc" || !r.zip.path.hasSuffix("Plume.zip") { fails.append("version lue : \(r)") }
