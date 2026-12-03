@@ -138,7 +138,9 @@ jobs:
                     if role of e is "AXStaticText" and value of e is target then
                       set p to position of e
                       set s to size of e
-                      return ((item 1 of p) + (item 1 of s) div 2) & "," & ((item 2 of p) + (item 2 of s) div 2)
+                      set cx to ((item 1 of p) + (item 1 of s) div 2) as integer
+                      set cy to ((item 2 of p) + (item 2 of s) div 2) as integer
+                      return (cx as text) & "," & (cy as text)
                     end if
                   end try
                 end repeat
