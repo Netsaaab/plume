@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import LocalAuthentication
 
 struct SettingsView: View {
     @EnvironmentObject var state: AppState
@@ -12,7 +11,6 @@ struct SettingsView: View {
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @State private var archiving = false
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
-    @AppStorage(Pref.lock) private var lock = false
     @AppStorage(Pref.encrypt) private var encrypt = true
     @AppStorage(Pref.storagePath) private var storagePath = ""
 
@@ -84,6 +82,7 @@ struct SettingsView: View {
         VStack(spacing: 14) {
             general.id(SettingsSection.general)
             subjects.id(SettingsSection.organize)
+            archiveCard
             calendars.id(SettingsSection.calendar)
         }
     }
@@ -92,36 +91,33 @@ struct SettingsView: View {
         VStack(spacing: 14) {
             AISettingsCard().id(SettingsSection.ai)
             storage.id(SettingsSection.storage)
-            archiveCard
         }
     }
 
-    /// Fin d'année, bien en vue ; l'archivage demande une confirmation.
+    /// Fin d'année : une carte fine, sur une ligne ; l'archivage demande une confirmation.
     private var archiveCard: some View {
-        Card {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "archivebox.fill")
-                    .uiFont(16)
-                    .foregroundStyle(.white)
-                    .uiFrame(width: 34, height: 34)
-                    .background(Color(hex: "#f59e0b"), in: RoundedRectangle(cornerRadius: 9))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Fin d'année").uiFont(15, weight: .semibold)
-                    Text("Mets l'année de côté, rangée comme aujourd'hui, et repars de zéro. Rien n'est effacé.")
-                        .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                if !library.archiveLabels.isEmpty {
-                    Menu("Archives") {
-                        ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
-                }
-                Button("Archiver l'année…") { archiving = true }
-                    .buttonStyle(OutlineButton())
-                    .fixedSize()
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Fin d'année").uiFont(13.5, weight: .semibold)
+                Text("Mets l'année de côté et repars de zéro. Rien n'est effacé.")
+                    .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 10)
+            if !library.archiveLabels.isEmpty {
+                Menu("Archives") {
+                    ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
+                }
+                .menuStyle(.borderlessButton).fixedSize()
+            }
+            Button("Archiver l'année…") { archiving = true }
+                .buttonStyle(OutlineButton(compact: true))
+                .fixedSize()
         }
+        .uiPadding(.horizontal, 16)
+        .uiPadding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
         .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
     }
 
@@ -262,16 +258,7 @@ struct SettingsView: View {
             SettingRow(title: "Dossier des cours", info: "Un dossier par matière et par type ; dans chaque cours, l'enregistrement et la transcription.") {
                 Button("Ouvrir dans le Finder") { NSWorkspace.shared.open(library.root) }.buttonStyle(OutlineButton(compact: true))
             }
-            SettingRow(title: "Verrouiller l'app avec Touch ID", info: "Touch ID (ou ton mot de passe) est demandé à l'ouverture de Plume et après 5 minutes d'absence.") {
-                Toggle("", isOn: Binding(get: { lock }, set: { on in
-                    if on {
-                        Task { if await state.confirmIdentity() { lock = true } }
-                    } else {
-                        lock = false
-                    }
-                }))
-                .toggleStyle(.switch).labelsHidden().controlSize(.small)
-            }
+
         }
     }
 
@@ -640,7 +627,6 @@ struct DeleteAllSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var typed = ""
     @State private var working = false
-    @State private var failed = false
     private let word = "SUPPRIMER"
 
     var body: some View {
@@ -666,7 +652,6 @@ struct DeleteAllSheet: View {
                     .uiFrame(width: 220)
                     .onSubmit { if ready { Task { await go() } } }
             }
-            if failed { Text("Identité non vérifiée : rien n'a été supprimé.").uiFont(12).foregroundStyle(Color.red) }
             HStack {
                 Spacer()
                 Button("Annuler") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(OutlineButton())
@@ -693,16 +678,6 @@ struct DeleteAllSheet: View {
 
     private func go() async {
         guard ready, !working else { return }
-        failed = false
-        // avec le verrou Touch ID : on vérifie que c'est bien toi
-        if UserDefaults.standard.bool(forKey: Pref.lock) {
-            let ctx = LAContext()
-            var err: NSError?
-            if ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) {
-                let ok = (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "supprimer toutes les données de Plume")) ?? false
-                guard ok else { failed = true; return }
-            }
-        }
         working = true
         await Wipe.everything(library: library, controller: controller)
     }

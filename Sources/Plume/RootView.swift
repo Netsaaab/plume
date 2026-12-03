@@ -28,7 +28,6 @@ struct RootView: View {
         .overlay(alignment: .bottom) { NoticeBanner() }
         .overlay(alignment: .bottomTrailing) { UpdateBanner() }
         .overlay(alignment: .topTrailing) { quickPanel }
-        .overlay { if state.locked { LockView() } }
         .sheet(isPresented: Binding(get: { state.finishSheet && state.finishedID != nil },
                                     set: { if !$0 { state.finishSheet = false; state.finishedID = nil } })) {
             if let id = state.finishedID {
@@ -306,24 +305,6 @@ struct NoticeBanner: View {
         }
     }
 }
-
-struct LockView: View {
-    @EnvironmentObject var state: AppState
-    var body: some View {
-        ZStack {
-            Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
-            VStack(spacing: 14) {
-                Image(systemName: "lock.fill").uiFont(30).foregroundStyle(.secondary)
-                Text("Plume est verrouillée").uiFont(18, weight: .semibold)
-                Button("Déverrouiller") { state.unlock() }
-                    .buttonStyle(PrimaryButton())
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .onAppear { state.unlock() }
-    }
-}
-
 
 /// Petite icône animée d'une tâche en cours (fenêtre étroite).
 struct TaskIcon: View {

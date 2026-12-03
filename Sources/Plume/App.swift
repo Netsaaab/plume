@@ -45,7 +45,6 @@ final class AppState: ObservableObject {
     @Published var finishedID: UUID?
     /// La carte de fin s'ouvre en fenêtre quand on n'est pas sur l'accueil (arrêt depuis le direct, le navigateur…).
     @Published var finishSheet = false
-    @Published var locked = false
     @Published var editingSubject: Subject?
     /// Lien ouvert dans le navigateur : la transcription démarre dès que la vidéo joue.
     @Published var autoTranscribe = false
@@ -74,7 +73,6 @@ final class AppState: ObservableObject {
         browser = BrowserModel()
         updater.start()
         schedule = ScheduleStore()
-        locked = UserDefaults.standard.bool(forKey: Pref.lock)
         controller.onFinished = { [weak self] s in self?.finished(s) }
 
         let nc = NotificationCenter.default
@@ -84,11 +82,6 @@ final class AppState: ObservableObject {
         observers.append(nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.becameActive() }
         })
-        observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                if UserDefaults.standard.bool(forKey: Pref.lock) { self?.locked = true }
-            }
-        })
         if Demo.isOn { Demo.seed(self) }
         Task { await schedule.sync() }
         Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
@@ -97,9 +90,6 @@ final class AppState: ObservableObject {
     }
 
     private func becameActive() {
-        if UserDefaults.standard.bool(forKey: Pref.lock), let r = resignedAt, Date().timeIntervalSince(r) > 300 {
-            locked = true
-        }
         resignedAt = nil
         if !controller.isActive { library.reloadIfShared() }
     }
@@ -527,28 +517,6 @@ final class AppState: ObservableObject {
         var s = Subject(name: "", colorHex: Subject.palette.first { !used.contains($0) } ?? Subject.palette[library.subjects.count % Subject.palette.count])
         s.semester = library.roots.last?.semester ?? "S1"
         editingSubject = s
-    }
-
-    // MARK: - Verrou Touch ID
-
-    func unlock() {
-        let ctx = LAContext()
-        var err: NSError?
-        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
-            locked = false
-            return
-        }
-        ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "ouvrir tes cours") { ok, _ in
-            Task { @MainActor in if ok { self.locked = false } }
-        }
-    }
-
-    /// Vérifie l'identité avant d'activer le verrou.
-    func confirmIdentity() async -> Bool {
-        let ctx = LAContext()
-        var err: NSError?
-        guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return false }
-        return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "activer le verrouillage de Plume")) ?? false
     }
 
     static func applyTheme(_ value: String) {
