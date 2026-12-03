@@ -11,7 +11,6 @@ struct SettingsView: View {
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @State private var archiving = false
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
-    @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
     @AppStorage(Pref.lock) private var lock = false
     @AppStorage(Pref.encrypt) private var encrypt = true
@@ -168,10 +167,6 @@ struct SettingsView: View {
                 }
                 .labelsHidden().uiFrame(width: 180)
             }
-            SettingRow(title: "Amplifier le micro", info: "Auto : monte le son quand la voix arrive faiblement (fond d'amphi), le laisse tel quel sinon. Fort : amplifie davantage. Non : le micro tel quel.") {
-                PillPicker(options: MicBoost.choices, selection: $micBoost)
-            }
-            MicTestRow()
             SettingRow(title: "Cours en différé", info: "Pour un cours en vidéo ouvert dans le navigateur intégré : le lire en accéléré, en silence, ou télécharger la vidéo puis la transcrire.") {
                 Picker("", selection: $browserSpeed) {
                     Text("Le plus rapide").tag(0.0)

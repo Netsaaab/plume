@@ -286,30 +286,105 @@ extension SelfTest {
         print(ok ? "DÉTECTION OK" : "DÉTECTION ÉCHEC")
     }
 
-    /// Amplification du micro : une voix faible est montée, une voix forte laissée telle quelle, jamais de saturation.
+    /// Amplification du micro, sur des voix simulées (syllabes, pauses, bruit de salle) :
+    /// une voix lointaine est ramenée au bon niveau, une voix proche laissée telle quelle, le gain ne bouge pas
+    /// pendant les pauses, un cri ne sature pas, un grondement grave ne trompe pas la mesure.
     static func boostTest() {
-        func run(_ amp: Float, _ mode: String) -> (Float, Float) {
-            let b = MicBoost(mode: mode)
-            let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
-            var outRMS: Float = 0, peak: Float = 0
-            for k in 0..<80 {
-                let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096)!
-                buf.frameLength = 4096
-                let p = buf.floatChannelData![0]
-                for i in 0..<4096 { p[i] = amp * sinf(Float(k * 4096 + i) * 2 * .pi * 220 / 48000) }
-                _ = b.process(buf)
-                if k == 79 {
-                    var s: Float = 0
-                    for i in 0..<4096 { s += p[i] * p[i]; peak = max(peak, abs(p[i])) }
-                    outRMS = (s / 4096).squareRoot()
+        let rate = 48000.0
+        let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
+        var seed: UInt32 = 12345
+        func rnd() -> Float { seed = seed &* 1664525 &+ 1013904223; return Float(seed >> 8) / Float(1 << 24) * 2 - 1 }
+        // voix : harmoniques de 150 Hz, syllabes de 0,17 s toutes les 0,25 s, pause de 0,6 s toutes les 3 s
+        func env(_ t: Double) -> Bool { let inBlock = t.truncatingRemainder(dividingBy: 3); return inBlock < 2.4 && inBlock.truncatingRemainder(dividingBy: 0.25) < 0.17 }
+        func voice(_ t: Double) -> Float {
+            var v: Float = 0
+            for h in 1...15 { v += sinf(Float(2 * Double.pi * 150 * Double(h) * t)) / Float(h) }
+            return v / 1.257   // RMS ≈ 0,707, comme une sinusoïde d'amplitude 1
+        }
+        struct Run { var outVoiceRMS: Float; var peak: Float; var gain: Float; var gains: [Float] }
+        // segments : (durée, amplitude de la voix (0 = silence), bruit, grondement à 40 Hz)
+        func run(_ b: MicBoost, _ segs: [(Double, Float, Float, Float)], measureLast: Double = 2) -> Run {
+            var t = 0.0
+            let total = segs.reduce(0) { $0 + $1.0 }
+            var s2: Float = 0, cnt = 0, peak: Float = 0
+            var gains: [Float] = []
+            for (dur, amp, noise, rumble) in segs {
+                let end = t + dur
+                while t < end - 1e-9 {
+                    let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096)!
+                    buf.frameLength = 4096
+                    let p = buf.floatChannelData![0]
+                    var on = [Bool](repeating: false, count: 4096)
+                    for i in 0..<4096 {
+                        let ti = t + Double(i) / rate
+                        on[i] = amp > 0 && env(ti)
+                        p[i] = (on[i] ? amp * voice(ti) : 0) + noise * rnd() + rumble * sinf(Float(2 * Double.pi * 40 * ti))
+                    }
+                    b.process(buf)
+                    for i in 0..<4096 {
+                        peak = max(peak, abs(p[i]))
+                        if on[i] && t + Double(i) / rate > total - measureLast { s2 += p[i] * p[i]; cnt += 1 }
+                    }
+                    gains.append(b.gain)
+                    t += 4096 / rate
                 }
             }
-            return (outRMS / (amp / Float(2).squareRoot()), peak)
+            return Run(outVoiceRMS: cnt > 0 ? (s2 / Float(cnt)).squareRoot() : 0, peak: peak, gain: b.gain, gains: gains)
         }
-        let quiet = run(0.01, "auto"), loud = run(0.3, "auto"), off = run(0.01, "off"), strong = run(0.006, "strong"), hot = run(0.95, "strong")
-        print("faible auto ×\(quiet.0)  fort ×\(loud.0)  désactivé ×\(off.0)  très faible fort ×\(strong.0)  crête signal saturé \(hot.1)")
-        let ok = quiet.0 > 4 && quiet.0 < 5.2 && abs(loud.0 - 1) < 0.02 && abs(off.0 - 1) < 0.02 && strong.0 > 10 && hot.1 <= 1.0
-        print(ok ? "AMPLIFICATION OK" : "AMPLIFICATION ÉCHEC")
+        var fails: [String] = []
+        func db(_ x: Float) -> String { String(format: "%.1f dB", 20 * log10(max(x, 1e-6))) }
+
+        // 1. voix lointaine (fond d'amphi) avec ventilation
+        let far = run(MicBoost(), [(12, 0.01, 0.0015, 0)])
+        print("voix lointaine → voix en sortie \(db(far.outVoiceRMS)), gain ×\(far.gain)")
+        if far.outVoiceRMS < 0.06 || far.outVoiceRMS > 0.18 { fails.append("voix lointaine mal ramenée") }
+        // les premières secondes : déjà bien montée au bout de 3 s
+        let at3 = far.gains[Int(3 * rate / 4096)]
+        print("  gain après 3 s : ×\(at3)")
+        if at3 < 5 { fails.append("montée trop lente au début (×\(at3))") }
+
+        // 2. voix proche et forte : rien ne change
+        let near = run(MicBoost(), [(8, 0.3, 0.002, 0)])
+        print("voix proche → gain ×\(near.gain), crête \(near.peak)")
+        if near.gain > 1.05 { fails.append("voix proche amplifiée") }
+
+        // 3. voix très lointaine : gain au plafond
+        let tiny = run(MicBoost(), [(15, 0.002, 0.0003, 0)])
+        print("voix très lointaine → gain ×\(tiny.gain), voix en sortie \(db(tiny.outVoiceRMS))")
+        if tiny.gain < 20 { fails.append("voix très lointaine pas assez amplifiée") }
+
+        // 4. pause de 6 s (bruit de salle seul) : le gain ne doit pas bouger
+        let b4 = MicBoost()
+        let before = run(b4, [(10, 0.01, 0.0015, 0)]).gain
+        let pause = run(b4, [(6, 0, 0.0015, 0)])
+        let drift = pause.gains.map { abs($0 - before) / before }.max() ?? 0
+        print("pause de 6 s → gain ×\(before) puis ×\(pause.gain) (écart max \(Int(drift * 100)) %)")
+        if drift > 0.1 { fails.append("le gain bouge pendant la pause") }
+
+        // 5. le prof se rapproche du micro ou parle fort d'un coup : pas de saturation, gain vite redescendu
+        let b5 = MicBoost()
+        _ = run(b5, [(10, 0.01, 0.0015, 0)])
+        let shout = run(b5, [(3, 0.3, 0.0015, 0)], measureLast: 2)
+        let after1s = shout.gains[Int(1 * rate / 4096)]
+        print("voix soudain forte → crête \(shout.peak), gain après 1 s ×\(after1s), voix en sortie \(db(shout.outVoiceRMS))")
+        if shout.peak > 1.0 { fails.append("saturation") }
+        if after1s > 1.5 { fails.append("gain trop lent à redescendre") }
+
+        // 6. grondement grave (ventilation, vidéoprojecteur) très fort : la voix est quand même ramenée
+        let rumble = run(MicBoost(), [(12, 0.01, 0.0015, 0.2)])
+        print("grondement + voix lointaine → voix en sortie \(db(rumble.outVoiceRMS)), gain ×\(rumble.gain), crête \(rumble.peak)")
+        if rumble.outVoiceRMS < 0.05 || rumble.peak > 1.0 { fails.append("grondement : voix pas ramenée ou saturation") }
+
+        // 7. bruit de salle seul, sans voix : pas d'amplification
+        let noiseOnly = run(MicBoost(), [(10, 0, 0.01, 0)])
+        print("bruit seul → gain ×\(noiseOnly.gain)")
+        if noiseOnly.gain > 1.1 { fails.append("bruit amplifié sans voix") }
+
+        // 8. signal saturé : jamais au-delà de 1
+        let hot = run(MicBoost(), [(3, 1.3, 0, 0)])
+        if hot.peak > 1.0 { fails.append("crête > 1 sur signal saturé") }
+
+        print(fails.isEmpty ? "AMPLIFICATION OK" : "AMPLIFICATION ÉCHEC : \(fails.joined(separator: " ; "))")
     }
 
     /// Lecture des réponses des IA : fiches, quiz, notes, plan, nettoyage des parties.

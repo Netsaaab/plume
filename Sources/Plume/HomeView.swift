@@ -10,7 +10,6 @@ struct HomeView: View {
     @AppStorage(Pref.homeSource) private var source = "mic"
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.mute) private var mute = true
-    @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @State private var importing = false
     @State private var targeted = false
     @State private var link = ""
@@ -110,11 +109,6 @@ struct HomeView: View {
                 roundIcon("mic")
                 Text("Écouter la salle avec le micro").uiFont(20, weight: .bold)
                 Text("Pour un cours en présentiel. Le texte s'écrit en direct.").uiFont(14).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Text("Amplifier le micro").uiFont(13).foregroundStyle(.secondary)
-                    PillPicker(options: MicBoost.choices, selection: $micBoost)
-                }
-                .uiPadding(.top, 4)
                 Button("Démarrer l'écoute") { controller.startMic(options: state.liveOptions(title: "Cours en présentiel")) }
                     .buttonStyle(PrimaryButton())
                     .disabled(controller.isActive)

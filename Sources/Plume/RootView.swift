@@ -383,7 +383,6 @@ struct QuickSettings: View {
     @EnvironmentObject var updater: Updater
     @EnvironmentObject var library: LibraryStore
     @AppStorage(Pref.theme) private var theme = "system"
-    @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @State private var locales: [Locale] = []
 
@@ -405,9 +404,6 @@ struct QuickSettings: View {
                 }
             }
             .padding(.bottom, 8)
-            line("Micro", info: "Amplification du micro en amphi") {
-                PillPicker(options: MicBoost.choices, selection: $micBoost)
-            }
             line("Langue") {
                 Picker("", selection: $localeID) {
                     if locales.isEmpty { Text("Français").tag("fr-FR") }

@@ -22,14 +22,13 @@ enum Pref {
     static let kinds = "kinds"
     static let autoUpdate = "autoUpdate"     // mises à jour automatiques (oui par défaut)
     static let uiScale = "uiScale"            // auto, 1, 1.15, 1.3
-    static let micBoost = "micBoost"           // off, auto, strong
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             theme: "system", textSize: 1, locale: "fr-FR", browserSpeed: 0.0, naming: "propose",
             useCalendar: true, record: true, mute: true, lock: false, macCalendars: false,
             storage: "local", encrypt: true, homeSource: "mic", semester: "Tout", sort: "recent",
-            kinds: ["CM", "TD"], micBoost: "auto",
+            kinds: ["CM", "TD"],
         ])
     }
 }
