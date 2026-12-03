@@ -80,10 +80,11 @@ struct TopBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // bande des boutons de la fenêtre (fermer, réduire, agrandir)
-            Color.primary.opacity(0.025).frame(height: 30)
-            // séparation : sombre en thème clair, claire en thème sombre
-            Rectangle().fill(Color.primary.opacity(0.16)).frame(height: 1)
+            // bande des boutons de la fenêtre (fermer, réduire, agrandir), dans la couleur des fenêtres macOS :
+            // gris clair en thème clair, gris moyen en thème sombre, différente du fond de la page
+            Rectangle()
+                .fill(Color(nsColor: .windowBackgroundColor))
+                .frame(height: 32)
             bar
         }
     }
