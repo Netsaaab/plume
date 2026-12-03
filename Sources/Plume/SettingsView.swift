@@ -78,22 +78,21 @@ struct SettingsView: View {
         .task { locales = await Transcriber.supportedLocales() }
     }
 
+    // Ordre : l'app, puis les cours (matières, emploi du temps), la mise en forme, le stockage, la fin d'année ;
+    // en bas, sur toute la largeur : mises à jour, puis suppression des données.
     private var leftColumn: some View {
         VStack(spacing: 14) {
-            appearance.id(SettingsSection.general)
-            transcription.id(SettingsSection.transcription)
-            AISettingsCard().id(SettingsSection.ai)
+            general.id(SettingsSection.general)
+            subjects.id(SettingsSection.organize)
+            calendars.id(SettingsSection.calendar)
         }
     }
 
     private var rightColumn: some View {
         VStack(spacing: 14) {
+            AISettingsCard().id(SettingsSection.ai)
             storage.id(SettingsSection.storage)
             archiveCard
-            subjects.id(SettingsSection.organize)
-            KindsCard()
-            calendars.id(SettingsSection.calendar)
-            privacy
         }
     }
 
@@ -128,9 +127,9 @@ struct SettingsView: View {
 
     // MARK: - Apparence
 
-    private var appearance: some View {
+    private var general: some View {
         Card {
-            Text("Apparence").uiFont(15, weight: .semibold)
+            Text("Général").uiFont(15, weight: .semibold)
             HStack(spacing: 10) {
                 ThemeOption(value: "light", label: "Clair", selection: $theme)
                 ThemeOption(value: "dark", label: "Sombre", selection: $theme)
@@ -150,15 +149,7 @@ struct SettingsView: View {
                 }
                 .labelsHidden().fixedSize()
             }
-        }
-    }
-
-    // MARK: - Transcription
-
-    private var transcription: some View {
-        Card {
-            Text("Transcription").uiFont(15, weight: .semibold)
-            SettingRow(title: "Langue des cours") {
+            SettingRow(title: "Langue des cours", info: "La langue parlée pendant tes cours : la transcription s'y adapte.") {
                 Picker("", selection: $localeID) {
                     if locales.isEmpty { Text("Français").tag("fr-FR") }
                     ForEach(locales, id: \.self) { l in
@@ -170,31 +161,11 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Confidentialité
-
-    private var privacy: some View {
-        Card {
-            Label("Confidentialité", systemImage: "lock").uiFont(15, weight: .semibold)
-            Text("La transcription et l'analyse se font toujours sur ce Mac. L'agenda et le cloud ne sont utilisés que si tu les actives.")
-                .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SettingRow(title: "Verrouiller l'app avec Touch ID", info: "Touch ID (ou ton mot de passe) est demandé à l'ouverture de Plume et après 5 minutes d'absence.") {
-                Toggle("", isOn: Binding(get: { lock }, set: { on in
-                    if on {
-                        Task { if await state.confirmIdentity() { lock = true } }
-                    } else {
-                        lock = false
-                    }
-                }))
-                .toggleStyle(.switch).labelsHidden().controlSize(.small)
-            }
-        }
-    }
-
     // MARK: - Matières
 
     private var subjects: some View {
         Card {
-            Text("Matières").uiFont(15, weight: .semibold)
+            Text("Matières et types").uiFont(15, weight: .semibold)
             FlowLayout(spacing: 6) {
                 ForEach(library.roots) { s in SubjectChip(subject: s) }
                 Button("+ Ajouter") { state.newSubject() }.buttonStyle(ChipButton())
@@ -205,6 +176,8 @@ struct SettingsView: View {
                 Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
                     .buttonStyle(OutlineButton(compact: true))
             }
+            Divider().uiPadding(.vertical, 2)
+            KindsCard(embedded: true)
         }
     }
 
@@ -254,7 +227,9 @@ struct SettingsView: View {
 
     private var storage: some View {
         Card {
-            Text("Stockage des cours").uiFont(15, weight: .semibold)
+            Text("Stockage et sécurité").uiFont(15, weight: .semibold)
+            Text("La transcription et l'analyse se font toujours sur ce Mac. Le cloud n'est utilisé que si tu le choisis.")
+                .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 2) {
                 StorageOption(title: "Sur ce Mac uniquement", detail: "Par défaut", badge: true,
                               selected: library.location == .local) { choose(.local, path: nil) }
@@ -286,6 +261,16 @@ struct SettingsView: View {
             }
             SettingRow(title: "Dossier des cours", info: "Un dossier par matière et par type ; dans chaque cours, l'enregistrement et la transcription.") {
                 Button("Ouvrir dans le Finder") { NSWorkspace.shared.open(library.root) }.buttonStyle(OutlineButton(compact: true))
+            }
+            SettingRow(title: "Verrouiller l'app avec Touch ID", info: "Touch ID (ou ton mot de passe) est demandé à l'ouverture de Plume et après 5 minutes d'absence.") {
+                Toggle("", isOn: Binding(get: { lock }, set: { on in
+                    if on {
+                        Task { if await state.confirmIdentity() { lock = true } }
+                    } else {
+                        lock = false
+                    }
+                }))
+                .toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
         }
     }
@@ -481,9 +466,19 @@ struct KindsCard: View {
     @EnvironmentObject var state: AppState
     @State private var kinds = Kinds.all
     @State private var form: KindFormMode?
+    /// Dans la carte des matières : sans cadre à elle.
+    var embedded = false
     var body: some View {
-        Card {
-            Text("Types de séances").uiFont(15, weight: .semibold)
+        if embedded {
+            VStack(alignment: .leading, spacing: 10) { content }
+        } else {
+            Card { content }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        Group {
+            Text("Types de séances").uiFont(embedded ? 13.5 : 15, weight: .semibold)
             FlowLayout(spacing: 6) {
                 ForEach(kinds, id: \.self) { k in
                     HStack(spacing: 5) {
