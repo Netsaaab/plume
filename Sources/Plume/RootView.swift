@@ -137,10 +137,9 @@ struct TopBar: View {
             Image(systemName: symbol)
                 .uiFont(15, weight: .medium)
                 .frame(width: 34 * scale, height: 34 * scale)
-                .foregroundStyle(Color.primary.opacity(active ? 0.9 : 0.6))
+                .foregroundStyle(Color.primary.opacity(0.6))
                 .background(Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
                 .hoverFill(RoundedRectangle(cornerRadius: 10 * scale), disabled ? 0 : 0.08)
-                .overlay(RoundedRectangle(cornerRadius: 10 * scale).stroke(Color.primary.opacity(active ? 0.25 : 0), lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
