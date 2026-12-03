@@ -131,12 +131,10 @@ enum Demo {
         case "sheet":
             state.page = .courses
             state.finishSheet = true
-        case "rewrite":
-            if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
-        case "rewrite-sheet":
+        case "rewrite", "rewrite-sheet":
             state.page = .courses
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) {
-                state.rewriteTarget = RewriteTarget(sessionIDs: [s.id], label: s.title)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { state.aiWindowRequest = AIWindowPayload(ids: [s.id]) }
             }
         case "busy":
             state.page = .calendar

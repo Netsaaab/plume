@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 /// Fenêtre de l'IA : mise en page (condensé → détaillé, ou libre), et IA à utiliser.
 struct RewriteSheet: View {
     let target: RewriteTarget
+    /// Dans la fenêtre « Mise en page IA » : pas d'en-tête ni d'Annuler ; le site de l'IA s'ouvre à côté.
+    var embedded = false
+    var onWeb: ((FreeChat, String) -> Void)? = nil
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @AppStorage("ai.lastChoice") private var choice = AIStyle.structured.rawValue
@@ -39,12 +42,18 @@ struct RewriteSheet: View {
     private var webAllowed: Bool { target.sessionIDs.count == 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            if webStep { webSteps } else { chooser }
+        if embedded {
+            chooser
+                .uiPadding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                if webStep { webSteps } else { chooser }
+            }
+            .uiPadding(24)
+            .uiFrame(width: 640)
         }
-        .uiPadding(24)
-        .uiFrame(width: 640)
     }
 
     private var header: some View {
@@ -152,8 +161,10 @@ struct RewriteSheet: View {
             engineNote
             HStack {
                 Spacer()
-                Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
-                Button(engine == "web" ? "Préparer dans \(site.name)" : "Mettre en page") { go() }
+                if !embedded {
+                    Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
+                }
+                Button(engine == "web" ? (embedded ? "Ouvrir \(site.name)" : "Préparer dans \(site.name)") : "Mettre en page") { go() }
                     .buttonStyle(PrimaryButton())
                     .keyboardShortcut(.defaultAction)
                     .disabled((engine == "web" && !webAllowed) || (style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty))
@@ -170,7 +181,9 @@ struct RewriteSheet: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            Text("Plume copie la consigne et le cours, et ouvre \(site.name) dans ton navigateur : tu colles, tu envoies, puis tu rapportes la réponse ici. Sans clé : ton compte, gratuit ou avec abonnement, sert directement.")
+            Text(embedded
+                 ? "\(site.name) s'ouvre à droite, dans cette fenêtre, avec le cours et la consigne déjà copiés : colle (⌘V), envoie, puis copie la réponse pour la coller dans ton cours. Sans clé : ton compte, gratuit ou avec abonnement, sert directement."
+                 : "Plume copie la consigne et le cours, et ouvre \(site.name) dans ton navigateur : tu colles, tu envoies, puis tu rapportes la réponse ici. Sans clé : ton compte, gratuit ou avec abonnement, sert directement.")
                 .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let len = webPromptLength, len > site.comfortable {
                 Label("Ce cours est long : la version gratuite de \(site.name) risque de le refuser. Gemini accepte les cours les plus longs.",
@@ -213,6 +226,12 @@ struct RewriteSheet: View {
     }
 
     private func go() {
+        if engine == "web", embedded, let p = webPrompt() {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(p, forType: .string)
+            onWeb?(site, p)
+            return
+        }
         if engine == "web" {
             copyAndOpen()
             webMessage = nil
@@ -222,7 +241,7 @@ struct RewriteSheet: View {
         guard let p = provider else { return }
         UserDefaults.standard.set(p.rawValue, forKey: "ai.provider")
         state.startRewrite(target.sessionIDs, style: style ?? .structured, custom: custom, provider: p, continuePlan: continuePlan)
-        state.rewriteTarget = nil
+        if embedded { onWeb?(site, "") } else { state.rewriteTarget = nil }
     }
 
     private func step(_ n: Int, _ text: String) -> some View {

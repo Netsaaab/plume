@@ -100,25 +100,14 @@ struct CourseView: View {
                 .uiPadding(.horizontal, 24)
                 .uiPadding(.top, 22)
                 .frame(maxWidth: .infinity)
-            Group {
-                if tab == 1 {
-                    RewritePanel(session: s)
-                } else {
-                    transcript(s, color: color)
-                        .overlay(alignment: .bottom) {
-                            if player.available { floatingPlayer.uiPadding(.bottom, 16) }
-                        }
+            transcript(s, color: color)
+                .overlay(alignment: .bottom) {
+                    if player.available { floatingPlayer.uiPadding(.bottom, 16) }
                 }
-            }
-            .transition(.opacity)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .animation(.easeInOut(duration: 0.18), value: tab)
-        .onChange(of: s.rewrites.count) { old, new in if new > old { tab = 1 } }
-        .onChange(of: state.rewritingIDs.contains(s.id)) { _, on in if on && tab == 0 { tab = 1 } }
         .task(id: s.id) {
             title = s.title
-            if Demo.page == "rewrite" { tab = 1 }
             if !state.findText.isEmpty {
                 find = state.findText
                 searching = true
@@ -174,18 +163,22 @@ struct CourseView: View {
                 proposal(s, sug).uiPadding(.top, 12)
             }
             HStack(spacing: 8) {
-                SegTabs(options: [(0, "Texte"),
-                                  (1, "Mise en page" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)"))],
-                        selection: $tab)
+                if state.rewritingIDs.contains(s.id), let st = state.rewriteStatus {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(st).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .transition(.opacity)
+                }
                 Spacer(minLength: 8)
                 if searching || !find.isEmpty {
                     SearchField(prompt: "Chercher dans ce cours", text: $find)
                         .uiFrame(width: 200)
                         .onExitCommand { find = ""; searching = false }
                 } else {
-                    IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
+                    IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { searching = true }
                 }
-                Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
+                Button("") { searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
                 RewriteButton(ids: [s.id], label: s.title, compact: false)
                 moreMenu(s)
             }

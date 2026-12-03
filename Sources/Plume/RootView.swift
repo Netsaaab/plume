@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject var state: AppState
     @EnvironmentObject var controller: SessionController
     @EnvironmentObject var library: LibraryStore
@@ -46,8 +47,11 @@ struct RootView: View {
                 OnboardingView(done: { onboarded = true })
             }
         }
-        .sheet(item: $state.rewriteTarget) { t in
-            RewriteSheet(target: t).environmentObject(state).environmentObject(library)
+        .onChange(of: state.aiWindowRequest) { _, p in
+            if let p {
+                openWindow(id: "ia", value: p)
+                state.aiWindowRequest = nil
+            }
         }
         .sheet(item: $state.editingSubject) { s in
             SubjectEditor(subject: s).environmentObject(library).environmentObject(state)

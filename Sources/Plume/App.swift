@@ -52,6 +52,8 @@ final class AppState: ObservableObject {
     @Published var detected: [DetectedSubject]?
     /// Cours à mettre en page par une IA (fenêtre de choix).
     @Published var rewriteTarget: RewriteTarget?
+    /// Fenêtre « Mise en page IA » à ouvrir.
+    @Published var aiWindowRequest: AIWindowPayload?
     @Published private(set) var rewriteStatus: String?
     @Published private(set) var rewritingIDs: Set<UUID> = []
 
@@ -389,7 +391,7 @@ final class AppState: ObservableObject {
             notice = "Rien à mettre en page : aucun texte transcrit."
             return
         }
-        rewriteTarget = RewriteTarget(sessionIDs: list, label: label)
+        aiWindowRequest = AIWindowPayload(ids: list)
     }
 
     /// Cours précédent du même dossier, déjà mis en page, et son plan (les titres de sa mise en page).
@@ -435,7 +437,7 @@ final class AppState: ObservableObject {
             }
             rewriteStatus = nil
             if done > 0 {
-                notice = done == 1 ? "Mise en page terminée : onglet « Mise en page » du cours." : "\(done) cours mis en page."
+                notice = done == 1 ? "Mise en page terminée : copie-la depuis la fenêtre Mise en page IA." : "\(done) cours mis en page."
             }
         }
     }
@@ -452,7 +454,7 @@ final class AppState: ObservableObject {
         }
         let style = AIStyle(rawValue: choice) ?? .structured
         s.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: site.name, model: "", text: t))
-        notice = "Mise en page ajoutée : onglet « Mise en page » du cours."
+        notice = "Réponse gardée dans Plume."
         library.save(s)
         return nil
     }
@@ -576,6 +578,18 @@ struct PlumeApp: App {
                 .frame(minWidth: 940, minHeight: 640)
         }
         .windowStyle(.hiddenTitleBar)
+
+        WindowGroup("Mise en page IA", id: "ia", for: AIWindowPayload.self) { $payload in
+            if let p = payload {
+                AIWindowView(payload: p)
+                    .environmentObject(state)
+                    .environmentObject(state.library)
+                    .environmentObject(state.controller)
+                    .environmentObject(state.schedule)
+            }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 780)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Transcrire") { state.home() }.keyboardShortcut("n")
