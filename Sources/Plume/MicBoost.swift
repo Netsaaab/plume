@@ -18,7 +18,7 @@ final class MicBoost {
     private let frameSeconds = 0.02           // analyse par tranches de 20 ms
 
     private(set) var gain: Float = 1
-    private var noise: Float = -1             // niveau du bruit de fond (RMS), -1 : pas encore mesuré
+    private var recentLevels: [Float] = []    // niveaux des ~3 dernières secondes (voix et silences)
     private var voiceFrames: [Float] = []     // niveaux des dernières tranches de voix (~4 s de parole)
     private var speechSeen = 0                // tranches de voix entendues depuis le début
     private var lastReported: Float = 1
@@ -84,10 +84,12 @@ final class MicBoost {
 
     /// Fait évoluer le gain d'après une tranche de 20 ms ; vrai si le gain a dû chuter d'un coup.
     private func update(level: Float, peak: Float, partial: Bool) -> Bool {
-        // bruit de fond : descend vite vers les passages calmes, remonte très lentement (≈ +0,6 dB/s)
-        if noise < 0 { noise = max(level, 0.000_05) }
-        else if level < noise { noise = noise * 0.9 + level * 0.1 }
-        else { noise = min(noise * 1.0015, 0.05) }
+        // bruit de fond : les passages les plus calmes des 3 dernières secondes (15e centile) ;
+        // entre deux syllabes, la voix se tait toujours un instant, et c'est ce niveau-là qu'on retient
+        recentLevels.append(level)
+        if recentLevels.count > 150 { recentLevels.removeFirst(recentLevels.count - 150) }
+        let calm = recentLevels.sorted()
+        let noise = calm[Int(Float(calm.count - 1) * 0.15)]
 
         let isVoice = !partial && level > max(noise * 3.2, 0.000_4)
         if isVoice {
@@ -103,7 +105,7 @@ final class MicBoost {
             sudden = true
         }
 
-        guard isVoice, voiceFrames.count >= 10 else { return sudden }   // pause : le gain ne bouge pas
+        guard isVoice, voiceFrames.count >= 6 else { return sudden }   // pause : le gain ne bouge pas
 
         // niveau de la voix : les syllabes les plus nettes (70e centile) des dernières secondes de parole
         var sorted = voiceFrames.sorted()
@@ -121,7 +123,7 @@ final class MicBoost {
             gain = max(wanted, gain * 0.92)                  // baisse rapide (≈ -36 dB/s)
         } else {
             let warmup = speechSeen < 150                    // les 3 premières secondes de parole
-            gain = min(wanted, gain * (warmup ? 1.03 : 1.008)) // ≈ +13 dB/s puis ≈ +3,5 dB/s
+            gain = min(wanted, gain * (warmup ? 1.045 : 1.008)) // ≈ +19 dB/s puis ≈ +3,5 dB/s
         }
         return sudden
     }
