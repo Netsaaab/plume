@@ -7,12 +7,20 @@ struct RootView: View {
     @AppStorage(Pref.theme) private var theme = "system"
     @AppStorage("onboarded2") private var onboarded = false
 
+    @AppStorage(Pref.uiScale) private var scalePref = "auto"
+    @State private var windowSize = CGSize(width: 1180, height: 780)
+
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(GeometryReader { geo in
+            Color.clear
+                .onAppear { windowSize = geo.size }
+                .onChange(of: geo.size) { _, s in windowSize = s }
+        })
         .background(Color.page)
         .ignoresSafeArea(.container, edges: .top)
         .overlay(alignment: .bottom) { NoticeBanner() }
@@ -36,7 +44,7 @@ struct RootView: View {
             }
         }
         .sheet(item: $state.rewriteTarget) { t in
-            RewriteSheet(target: t).environmentObject(state)
+            RewriteSheet(target: t).environmentObject(state).environmentObject(library)
         }
         .sheet(item: $state.editingSubject) { s in
             SubjectEditor(subject: s).environmentObject(library).environmentObject(state)
@@ -49,6 +57,7 @@ struct RootView: View {
                 state.go(.live)
             }
         }
+        .environment(\.uiScale, UIScale.value(for: windowSize, pref: scalePref))
     }
 
     @ViewBuilder private var content: some View {
@@ -67,6 +76,7 @@ struct RootView: View {
 struct TopBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var controller: SessionController
+    @Environment(\.uiScale) private var scale
 
     /// Onglet allumé selon la page.
     private var tab: Page? {
@@ -84,10 +94,10 @@ struct TopBar: View {
             // gris clair en thème clair, gris moyen en thème sombre, différente du fond de la page
             Rectangle()
                 .fill(Color.titleBand)
-                .frame(height: 32)
+                .uiHeight(32)
                 .overlay {
                     Text("plume")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .uiFont(12.5, weight: .bold)
                         .foregroundStyle(.secondary)
                 }
             bar
@@ -98,32 +108,33 @@ struct TopBar: View {
     @State private var barWidth: CGFloat = 1200
 
     /// Place libre de chaque côté des onglets centrés.
-    private var sideRoom: CGFloat { barWidth / 2 - 225 }
+    private var sideRoom: CGFloat { barWidth / 2 - 225 * scale }
+
+    /// Retour et Réglages : deux boutons identiques, de part et d'autre de la barre.
+    private func squareButton(_ symbol: String, active: Bool = false, disabled: Bool = false,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .uiFont(14, weight: .medium)
+                .frame(width: 34 * scale, height: 34 * scale)
+                .background(active ? Color.primary.opacity(0.13) : Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
+                .foregroundStyle(disabled ? Color.secondary.opacity(0.45) : Color.primary.opacity(0.85))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+    }
 
     private var bar: some View {
         ZStack {
             HStack(spacing: 8) {
                 // retour, bien séparé des boutons de la fenêtre
-                Button { state.back() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
-                        if !state.history.isEmpty && sideRoom >= 150 { Text(state.backLabel).lineLimit(1) }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
-                    .background(Color.soft, in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(state.history.isEmpty ? Color.secondary.opacity(0.5) : Color.primary.opacity(0.85))
-                .disabled(state.history.isEmpty)
-                .keyboardShortcut("[", modifiers: .command)
+                squareButton("chevron.left", disabled: state.history.isEmpty) { state.back() }
+                    .keyboardShortcut("[", modifiers: .command)
                 .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
                 Spacer()
                 tasks
-                Button { state.go(.settings) } label: { Image(systemName: "gearshape") }
-                    .buttonStyle(NavButton(active: state.page == .settings))
+                squareButton("gearshape", active: state.page == .settings) { state.go(.settings) }
                     .help("Réglages (⌘,)")
             }
             // onglets au centre de la barre
@@ -136,7 +147,7 @@ struct TopBar: View {
             .background(Color.soft, in: Capsule())
         }
         .padding(.horizontal, 14)
-        .frame(height: 48)
+        .uiHeight(48)
         .background(GeometryReader { geo in
             Color.clear
                 .onAppear { barWidth = geo.size.width }
@@ -149,15 +160,15 @@ struct TopBar: View {
         let showTranscription = controller.isActive && state.page != .live && state.page != .home
         let count = (state.rewriteStatus != nil ? 1 : 0) + (showTranscription ? 1 : 0)
         // place à droite des onglets, moins les réglages
-        let room = sideRoom - 50
-        let wide = count > 0 && room / CGFloat(count) >= 230
+        let room = sideRoom - 50 * scale
+        let wide = count > 0 && room / CGFloat(count) >= 230 * scale
         if let r = state.rewriteStatus {
             if wide {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text(r).lineLimit(1).truncationMode(.tail)
                 }
-                .font(.system(size: 12.5))
+                .uiFont(12.5)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: room / CGFloat(count), alignment: .trailing)
                 .help(r)
@@ -189,9 +200,9 @@ struct TopBar: View {
             if page == .home { state.home() } else { state.go(page) }
         } label: {
             Label(title, systemImage: icon)
-                .font(.system(size: 13, weight: on ? .semibold : .medium))
+                .uiFont(13, weight: on ? .semibold : .medium)
                 .padding(.horizontal, 12)
-                .frame(height: 28)
+                .uiHeight(28)
                 .foregroundStyle(on ? Color.primary : Color.secondary)
                 .background(on ? Color.page : Color.clear, in: Capsule())
                 .shadow(color: on ? .black.opacity(0.12) : .clear, radius: 1.5, y: 1)
@@ -211,7 +222,7 @@ struct NoticeBanner: View {
     var body: some View {
         if let n = state.notice {
             HStack(spacing: 10) {
-                Text(n).font(.system(size: 13))
+                Text(n).uiFont(13)
                 Button { state.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 16)
@@ -234,8 +245,8 @@ struct LockView: View {
         ZStack {
             Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
             VStack(spacing: 14) {
-                Image(systemName: "lock.fill").font(.system(size: 30)).foregroundStyle(.secondary)
-                Text("Plume est verrouillée").font(.system(size: 18, weight: .semibold))
+                Image(systemName: "lock.fill").uiFont(30).foregroundStyle(.secondary)
+                Text("Plume est verrouillée").uiFont(18, weight: .semibold)
                 Button("Déverrouiller") { state.unlock() }
                     .buttonStyle(PrimaryButton())
                     .keyboardShortcut(.defaultAction)
@@ -259,7 +270,7 @@ struct TaskIcon: View {
                 .frame(width: 22, height: 22)
                 .rotationEffect(.degrees(spin ? 360 : 0))
                 .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: spin)
-            Image(systemName: symbol).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(tint)
+            Image(systemName: symbol).uiFont(9.5, weight: .semibold).foregroundStyle(tint)
         }
         .frame(width: 28, height: 28)
         .onAppear { spin = true }

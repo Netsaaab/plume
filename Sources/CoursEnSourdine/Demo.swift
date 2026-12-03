@@ -102,6 +102,24 @@ enum Demo {
 
         > À retenir : autorisation préalable, vote sans l'intéressé, rapport spécial du commissaire aux comptes, approbation par l'assemblée.
         """)]
+        var cards = StudySet(kind: .cards, provider: "IA d'Apple")
+        cards.cards = [
+            Flashcard(front: "Qu'est-ce qu'une convention réglementée ?",
+                      back: "Une convention conclue entre la société et l'un de ses dirigeants ou actionnaires importants, directement ou par personne interposée, qui doit être autorisée à l'avance par le conseil.", known: true),
+            Flashcard(front: "Quel article du Code de commerce pose la procédure pour la SA ?", back: "L'article L. 225-38.", known: false),
+            Flashcard(front: "L'intéressé peut-il voter l'autorisation ?", back: "Non : il ne prend pas part au vote du conseil, ni à celui de l'assemblée."),
+            Flashcard(front: "Délai de prescription de l'action en nullité ?", back: "Trois ans à compter de la convention, ou de sa révélation si elle a été dissimulée."),
+        ]
+        var quiz = StudySet(kind: .quiz, provider: "Gemini")
+        quiz.quiz = [
+            QuizQuestion(question: "Qui doit autoriser une convention réglementée avant sa conclusion ?",
+                         choices: ["L'assemblée générale", "Le conseil d'administration", "Le commissaire aux comptes", "Le tribunal de commerce"],
+                         answer: 1, explanation: "L'autorisation préalable revient au conseil ; l'assemblée approuve ensuite, sur rapport spécial du commissaire aux comptes."),
+            QuizQuestion(question: "Quelles conventions échappent à la procédure ?",
+                         choices: ["Les prêts aux dirigeants", "Les cautions données pour un dirigeant", "Les opérations courantes à des conditions normales", "Toutes les conventions avec un actionnaire"],
+                         answer: 2, explanation: "Les conventions libres : opérations courantes conclues à des conditions normales."),
+        ]
+        s7.study = [cards, quiz]
         lib.save(s7)
         lib.save(course("TD 3 · Abus de majorité", socTD, "TD", at(-6, 8, 30), 5400))
         lib.save(course("L'Ancien Régime", hist, "CM", at(1, 14), 6900, read: 6900))
@@ -142,6 +160,8 @@ enum Demo {
             state.page = .calendar
             state.demoBusy()
         case "kinds": state.page = .courses
+        case "cards", "quiz":
+            if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
         case "ai", "menu-folder", "menu-course":
             state.page = page == "ai" ? .settings : .courses
         case "course":

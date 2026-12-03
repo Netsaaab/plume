@@ -2,117 +2,227 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Fenêtre « Mise en page par l'IA » : consigne (condensé → détaillé, ou libre) et IA à utiliser.
+/// Fenêtre de l'IA : mise en page (condensé → détaillé, ou libre) ou révision (fiches, quiz), et IA à utiliser.
 struct RewriteSheet: View {
     let target: RewriteTarget
     @EnvironmentObject var state: AppState
-    @AppStorage("ai.lastStyle") private var styleRaw = AIStyle.structured.rawValue
+    @EnvironmentObject var library: LibraryStore
+    @AppStorage("ai.lastChoice") private var choice = AIStyle.structured.rawValue
     @AppStorage("ai.customPrompt") private var custom = ""
-    @State private var provider: AIProvider?
+    @AppStorage("ai.engine") private var engineRaw = ""
+    @AppStorage("ai.freeChat") private var siteRaw = FreeChat.gemini.rawValue
+    @State private var webStep = false
+    @State private var webMessage: String?
 
-    private var style: AIStyle { AIStyle(rawValue: styleRaw) ?? .structured }
+    private var style: AIStyle? { AIStyle(rawValue: choice) }
+    private var studyKind: StudyKind? { StudyKind(rawValue: choice) }
+    private var site: FreeChat { FreeChat(rawValue: siteRaw) ?? .gemini }
+    /// « web » : compte gratuit dans le navigateur ; sinon une IA prête.
+    private var engine: String {
+        if engineRaw == "web" { return "web" }
+        if let p = AIProvider(rawValue: engineRaw), p.isReady { return p.rawValue }
+        return AIProvider.preferred?.rawValue ?? "web"
+    }
+    private var provider: AIProvider? { AIProvider(rawValue: engine) }
+    private var webAllowed: Bool { target.sessionIDs.count == 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "sparkles").font(.system(size: 18))
-                    .frame(width: 40, height: 40).background(Color.soft, in: RoundedRectangle(cornerRadius: 11))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Mise en page par l'IA").font(.system(size: 19, weight: .bold))
-                    Text(target.label).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            if webStep { webSteps } else { chooser }
+        }
+        .padding(24)
+        .frame(width: 640)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "sparkles").uiFont(18)
+                .frame(width: 40, height: 40).background(Color.soft, in: RoundedRectangle(cornerRadius: 11))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Outils IA").uiFont(19, weight: .bold)
+                Text(target.label).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
             }
-            Text("Du plus condensé au plus détaillé").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(AIStyle.allCases) { s in
-                    Button { styleRaw = s.rawValue } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Image(systemName: s.icon)
-                                Text(s.title).font(.system(size: 14, weight: .semibold))
-                                Spacer()
-                                if style == s { Image(systemName: "checkmark.circle.fill") }
-                            }
-                            Text(s.subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
-                        .background(style == s ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(style == s ? Color.primary : Color.line, lineWidth: style == s ? 1.5 : 1))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+        }
+    }
+
+    private func tile(_ id: String, icon: String, title: String, subtitle: String) -> some View {
+        Button { choice = id } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Image(systemName: icon)
+                    Text(title).uiFont(13.5, weight: .semibold)
+                    Spacer()
+                    if choice == id { Image(systemName: "checkmark.circle.fill") }
                 }
+                Text(subtitle).uiFont(11.5).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+            .background(choice == id ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(choice == id ? Color.primary : Color.line, lineWidth: choice == id ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var chooser: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Mise en page, du plus condensé au plus détaillé").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(AIStyle.allCases) { s in tile(s.rawValue, icon: s.icon, title: s.title, subtitle: s.subtitle) }
             }
             if style == .custom {
                 TextEditor(text: $custom)
-                    .font(.system(size: 13))
-                    .frame(height: 80)
+                    .uiFont(13)
+                    .frame(height: 64)
                     .padding(6)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
                     .overlay(alignment: .topLeading) {
                         if custom.isEmpty {
-                            Text("ex. « Fais-en un tableau des arrêts cités avec leur apport », « Prépare 10 questions de révision »…")
-                                .font(.system(size: 13)).foregroundStyle(.secondary).padding(11).allowsHitTesting(false)
+                            Text("ex. « Fais-en un tableau des arrêts cités avec leur apport »…")
+                                .uiFont(13).foregroundStyle(.secondary).padding(11).allowsHitTesting(false)
                         }
                     }
             }
-            Text("IA").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-            if AIProvider.ready.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Aucune IA n'est prête.").font(.system(size: 13.5, weight: .semibold))
-                    Text("Active Apple Intelligence, installe une IA locale (Ollama, LM Studio), ou ajoute la clé d'une IA en ligne.")
-                        .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    Button("Configurer une IA…") {
-                        state.rewriteTarget = nil
-                        state.go(.settings)
-                    }
-                    .buttonStyle(OutlineButton(compact: true))
-                }
-            } else {
-                HStack(spacing: 10) {
-                    Picker("", selection: Binding(get: { provider ?? AIProvider.preferred ?? .apple }, set: { provider = $0 })) {
-                        ForEach(AIProvider.ready) { p in
-                            Text(p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)").tag(p)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 380)
-                    Button("Autres IA…") {
-                        state.rewriteTarget = nil
-                        state.go(.settings)
-                    }
-                    .buttonStyle(.link)
-                    .font(.system(size: 12.5))
-                }
-                let chosen = provider ?? AIProvider.preferred ?? .apple
-                Label(chosen.isPrivate ? "Tout reste sur ton Mac : rien n'est envoyé sur internet."
-                      : "Le texte du cours sera envoyé à \(chosen.short) pour la mise en page.",
-                      systemImage: chosen.isPrivate ? "lock" : "exclamationmark.triangle")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(chosen.isPrivate ? Color.secondary : Color.orange)
-                if chosen == .apple {
-                    Text("L'IA d'Apple lit le cours par petits morceaux : un long cours peut prendre plusieurs minutes.")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                }
+            Text("Réviser").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(StudyKind.allCases) { k in tile(k.rawValue, icon: k.icon, title: k.title, subtitle: k.subtitle) }
             }
+            Text("IA").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Picker("", selection: Binding(get: { engine }, set: { engineRaw = $0 })) {
+                    ForEach(AIProvider.ready) { p in
+                        Text(p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)").tag(p.rawValue)
+                    }
+                    if webAllowed {
+                        if !AIProvider.ready.isEmpty { Divider() }
+                        Text("Mon compte gratuit (ChatGPT, Gemini, Claude, Le Chat)").tag("web")
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 400)
+                Button("Autres IA…") {
+                    state.rewriteTarget = nil
+                    state.go(.settings)
+                }
+                .buttonStyle(.link)
+                .uiFont(12.5)
+            }
+            engineNote
             HStack {
                 Spacer()
                 Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
-                Button("Mettre en page") {
-                    let p = provider ?? AIProvider.preferred ?? .apple
-                    UserDefaults.standard.set(p.rawValue, forKey: "ai.provider")
-                    state.startRewrite(target.sessionIDs, style: style, custom: custom, provider: p)
-                    state.rewriteTarget = nil
+                Button(engine == "web" ? "Préparer dans \(site.name)" : (studyKind == nil ? "Mettre en page" : "Préparer")) { go() }
+                    .buttonStyle(PrimaryButton())
+                    .keyboardShortcut(.defaultAction)
+                    .disabled((engine == "web" && !webAllowed) || (style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty))
+            }
+        }
+    }
+
+    @ViewBuilder private var engineNote: some View {
+        if engine == "web" {
+            HStack(spacing: 8) {
+                Text("Service").uiFont(12.5).foregroundStyle(.secondary)
+                PillPicker(options: FreeChat.allCases.map { ($0.rawValue, $0.name) }, selection: $siteRaw)
+            }
+            Text("Plume copie la consigne et le cours, et ouvre \(site.name) dans ton navigateur : tu colles, tu envoies, puis tu rapportes la réponse ici. Gratuit, avec ton compte, sans clé.")
+                .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let len = webPromptLength, len > site.comfortable {
+                Label("Ce cours est long : la version gratuite de \(site.name) risque de le refuser. Gemini accepte les cours les plus longs.",
+                      systemImage: "exclamationmark.triangle")
+                    .uiFont(12).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            Label("Le texte du cours sera envoyé à \(site.name).", systemImage: "exclamationmark.triangle")
+                .uiFont(12).foregroundStyle(.orange)
+        } else if let p = provider {
+            Label(p.isPrivate ? "Tout reste sur ton Mac : rien n'est envoyé sur internet."
+                  : "Le texte du cours sera envoyé à \(p.short)\(p.freeTierUsesData ? " (avec l'offre gratuite, il peut servir à améliorer ses modèles)" : "").",
+                  systemImage: p.isPrivate ? "lock" : "exclamationmark.triangle")
+                .uiFont(12.5)
+                .foregroundStyle(p.isPrivate ? Color.secondary : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+            if p == .apple {
+                Text("L'IA d'Apple lit le cours passage par passage, en fait le plan, puis le rédige partie par partie : comptez quelques minutes pour un long cours.")
+                    .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var webPromptLength: Int? {
+        guard let id = target.sessionIDs.first, let s = library.session(id) else { return nil }
+        return s.segments.reduce(0) { $0 + $1.text.count + 1 } + 800
+    }
+
+    private func webPrompt() -> String? {
+        guard let id = target.sessionIDs.first, let s = library.session(id) else { return nil }
+        let text = s.segments.map(\.text).joined(separator: " ")
+        if let k = studyKind { return StudyMaker.webPrompt(k, text: text, title: s.title) }
+        return FreeChat.rewritePrompt(style: style ?? .structured, custom: custom, text: text, title: s.title)
+    }
+
+    private func copyAndOpen() {
+        guard let p = webPrompt() else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(p, forType: .string)
+        NSWorkspace.shared.open(site.url)
+    }
+
+    private func go() {
+        if engine == "web" {
+            copyAndOpen()
+            webMessage = nil
+            webStep = true
+            return
+        }
+        guard let p = provider else { return }
+        UserDefaults.standard.set(p.rawValue, forKey: "ai.provider")
+        if let k = studyKind {
+            state.startStudy(target.sessionIDs, kind: k, provider: p)
+        } else {
+            state.startRewrite(target.sessionIDs, style: style ?? .structured, custom: custom, provider: p)
+        }
+        state.rewriteTarget = nil
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(n)").uiFont(12, weight: .bold)
+                .frame(width: 22, height: 22).background(Color.soft, in: Circle())
+            Text(text).uiFont(13.5).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var webSteps: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("\(studyKind?.title ?? (style ?? .structured).title) avec \(site.name)").uiFont(15, weight: .semibold)
+            step(1, "La consigne et le cours sont copiés. Dans \(site.name), qui vient de s'ouvrir, colle-les dans la conversation (⌘V) et envoie.")
+            step(2, "Quand la réponse est terminée, clique sur le bouton « Copier » sous la réponse.")
+            step(3, "Reviens ici et clique sur « Coller la réponse ».")
+            if let webMessage {
+                Label(webMessage, systemImage: "exclamationmark.circle")
+                    .uiFont(12.5).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button("Recopier le cours") { copyAndOpen() }.buttonStyle(OutlineButton(compact: true))
+                Button("Retour") { webStep = false }.buttonStyle(.link).uiFont(12.5)
+                Spacer()
+                Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
+                Button("Coller la réponse") {
+                    guard let id = target.sessionIDs.first else { return }
+                    let text = NSPasteboard.general.string(forType: .string) ?? ""
+                    if let err = state.saveWebResult(id, choice: choice, custom: custom, site: site, text: text) {
+                        webMessage = err
+                    } else {
+                        state.rewriteTarget = nil
+                    }
                 }
                 .buttonStyle(PrimaryButton())
                 .keyboardShortcut(.defaultAction)
-                .disabled(AIProvider.ready.isEmpty || (style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty))
             }
         }
-        .padding(24)
-        .frame(width: 600)
     }
 }
 
@@ -124,10 +234,10 @@ struct RewriteButton: View {
     @EnvironmentObject var state: AppState
     var body: some View {
         Button { state.askRewrite(ids, label: label) } label: {
-            Label("Mise en page IA", systemImage: "sparkles")
+            Label("Outils IA", systemImage: "sparkles")
         }
         .buttonStyle(OutlineButton(compact: compact))
-        .help("Remettre le cours en forme avec une IA : fiche condensée, cours structuré, cours détaillé ou consigne libre")
+        .help("Avec une IA : remettre le cours en forme (condensé → détaillé), ou préparer des fiches de révision et un quiz")
     }
 }
 
@@ -158,11 +268,11 @@ struct RewritePanel: View {
                     .padding(.horizontal, 10).frame(height: 28)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                 } else if let c = current {
-                    Text(c.label).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    Text(c.label).uiFont(12.5).foregroundStyle(.secondary)
                 }
                 if state.rewritingIDs.contains(session.id), let st = state.rewriteStatus {
                     ProgressView().controlSize(.small)
-                    Text(st).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(st).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if let c = current {
@@ -182,23 +292,23 @@ struct RewritePanel: View {
                     DeleteIcon { confirmDelete = true }
                 }
             }
-            .frame(maxWidth: 820)
+            .uiMaxWidth(820)
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
             Divider()
             ScrollView {
                 if let c = current {
                     MarkdownView(text: c.text, size: TextSize.body(textSize))
-                        .frame(maxWidth: 820, alignment: .leading)
+                        .uiMaxWidth(820, alignment: .leading)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 18)
                         .frame(maxWidth: .infinity)
                         .textSelection(.enabled)
                 } else {
                     VStack(spacing: 10) {
-                        Image(systemName: "sparkles").font(.system(size: 26)).foregroundStyle(.secondary)
+                        Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
                         Text(state.rewritingIDs.contains(session.id) ? "Mise en page en cours…" : "Pas encore de mise en page pour ce cours.")
-                            .font(.system(size: 15, weight: .semibold))
+                            .uiFont(15, weight: .semibold)
                         Text("Choisis une fiche condensée, un cours structuré, un cours détaillé ou ta propre consigne.")
                             .foregroundStyle(.secondary)
                     }
@@ -278,28 +388,28 @@ struct MarkdownView: View {
                 switch b {
                 case .h(let level, let t):
                     Text(inline(t))
-                        .font(.system(size: level == 1 ? size + 10 : level == 2 ? size + 5 : size + 2, weight: .bold))
+                        .uiFont(level == 1 ? size + 10 : level == 2 ? size + 5 : size + 2, weight: .bold)
                         .padding(.top, level == 1 ? 6 : 8)
                 case .bullet(let indent, let t):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("•").foregroundStyle(.secondary)
                         Text(inline(t)).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: size))
+                    .uiFont(size)
                     .padding(.leading, CGFloat(indent) * 18)
                 case .numbered(let n, let t):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(n).foregroundStyle(.secondary).monospacedDigit()
                         Text(inline(t)).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: size))
+                    .uiFont(size)
                 case .quote(let t):
                     Text(inline(t))
                         .font(.system(size: size).italic())
                         .padding(.leading, 12)
                         .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 3) }
                 case .para(let t):
-                    Text(inline(t)).font(.system(size: size)).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+                    Text(inline(t)).uiFont(size).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
                 case .rule:
                     Divider().padding(.vertical, 4)
                 }
@@ -317,15 +427,16 @@ struct AISettingsCard: View {
 
     var body: some View {
         Card {
-            Text("Intelligence artificielle (mise en page)").font(.system(size: 15, weight: .semibold))
-            Text("Pour remettre tes cours en forme. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac ; avec une IA en ligne, le texte du cours est envoyé à ce service, avec ta clé.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("Intelligence artificielle").uiFont(15, weight: .semibold)
+            Text("Pour remettre tes cours en forme et préparer fiches et quiz. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac. Gratuites aussi : Gemini, Mistral et OpenRouter avec une clé gratuite, ou ton compte gratuit ChatGPT, Gemini, Claude ou Le Chat (copier-coller, depuis la fenêtre Outils IA). Avec une IA en ligne, le texte du cours est envoyé à ce service.")
+                .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             let _ = refresh
             ForEach(AIProvider.allCases) { p in
                 SettingRow(title: p.label, detail: detail(p)) {
                     if p.isPrivate { PrivateBadge() }
+                    else if p.freeNote != nil { FreeBadge() }
                     if p.isReady {
-                        Text(preferredRaw == p.rawValue ? "Par défaut" : "Prête").font(.system(size: 12))
+                        Text(preferredRaw == p.rawValue ? "Par défaut" : "Prête").uiFont(12)
                             .foregroundStyle(preferredRaw == p.rawValue ? Color.primary : Color.green)
                     }
                     if p != .apple {
@@ -353,7 +464,7 @@ struct AISettingsCard: View {
         switch p {
         case .apple: return Analyzer.modelAvailable ? "Disponible sur ce Mac" : "Apple Intelligence n'est pas activée sur ce Mac"
         case .local: return p.isReady ? "\(p.baseURL)\(p.model.isEmpty ? "" : " · \(p.model)")" : "Ollama, LM Studio… sur ce Mac"
-        default: return p.isReady ? "Modèle : \(p.model)" : "Avec ta clé personnelle"
+        default: return p.isReady ? "Modèle : \(p.model)" : (p.freeNote ?? "Avec ta clé personnelle (payant)")
         }
     }
 }
@@ -371,24 +482,24 @@ struct AIProviderSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(provider.label).font(.system(size: 19, weight: .bold))
-            Text(provider.keyHelp).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(provider.label).uiFont(19, weight: .bold)
+            Text(provider.keyHelp).uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if provider.hasURL {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Adresse de l'API").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("Adresse de l'API").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                     TextField(provider == .local ? "http://localhost:11434/v1 (Ollama) ou http://localhost:1234/v1 (LM Studio)" : "https://…/v1",
                               text: $url).textFieldStyle(.roundedBorder)
                 }
             }
             if provider.needsKey {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Clé d'API").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("Clé d'API").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                     SecureField("Colle ta clé ici", text: $key).textFieldStyle(.roundedBorder)
-                    Text("Gardée dans le trousseau de ce Mac.").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text("Gardée dans le trousseau de ce Mac.").uiFont(11.5).foregroundStyle(.secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text("Modèle").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                Text("Modèle").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                 HStack {
                     TextField(provider.defaultModel.isEmpty ? "Nom du modèle" : provider.defaultModel, text: $model).textFieldStyle(.roundedBorder)
                     if !models.isEmpty {
@@ -399,11 +510,12 @@ struct AIProviderSheet: View {
                 }
             }
             if !provider.isPrivate {
-                Label("Avec cette IA, le texte des cours que tu mets en page est envoyé à \(provider.short).", systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 12)).foregroundStyle(.orange)
+                Label("Avec cette IA, le texte des cours que tu lui confies est envoyé à \(provider.short)\(provider.freeTierUsesData ? ". Avec l'offre gratuite, il peut servir à améliorer ses modèles." : ".")",
+                      systemImage: "exclamationmark.triangle")
+                    .uiFont(12).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             if let message {
-                Text(message).font(.system(size: 12.5)).foregroundStyle(ok ? .green : .red).fixedSize(horizontal: false, vertical: true)
+                Text(message).uiFont(12.5).foregroundStyle(ok ? .green : .red).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 if provider.needsKey || provider == .local {
@@ -474,5 +586,16 @@ struct AIProviderSheet: View {
             }
             busy = false
         }
+    }
+}
+
+/// Pastille « Gratuit ».
+struct FreeBadge: View {
+    var body: some View {
+        Text("Gratuit")
+            .uiFont(10.5, weight: .semibold)
+            .padding(.horizontal, 7).frame(height: 18)
+            .foregroundStyle(Color.green)
+            .background(Color.green.opacity(0.12), in: Capsule())
     }
 }

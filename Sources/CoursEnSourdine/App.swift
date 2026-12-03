@@ -375,6 +375,69 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Fiches de révision ou quiz, préparés par une IA.
+    func startStudy(_ ids: [UUID], kind: StudyKind, provider: AIProvider) {
+        rewritingIDs.formUnion(ids)
+        Task {
+            var done = 0
+            for (n, id) in ids.enumerated() {
+                guard let s = library.session(id), !s.segments.isEmpty else { continue }
+                let prefix = ids.count > 1 ? "\(kind.title) \(n + 1)/\(ids.count)" : kind.title
+                rewriteStatus = "\(prefix) · \(provider.short)…"
+                do {
+                    let set = try await StudyMaker.make(kind, text: s.segments.map(\.text).joined(separator: " "), title: s.title,
+                                                        provider: provider) { [weak self] step in
+                        Task { @MainActor in self?.rewriteStatus = "\(prefix) · \(provider.short) · \(step)" }
+                    }
+                    if var cur = library.session(id) {
+                        cur.study.append(set)
+                        library.save(cur)
+                        done += 1
+                    }
+                } catch {
+                    notice = "\(kind.title) impossible : \(error.localizedDescription)"
+                    rewritingIDs.subtract(ids)
+                    rewriteStatus = nil
+                    return
+                }
+                rewritingIDs.remove(id)
+            }
+            rewriteStatus = nil
+            if done > 0 {
+                notice = kind == .cards ? "Fiches prêtes : onglet « Réviser » du cours." : "Quiz prêt : onglet « Réviser » du cours."
+            }
+        }
+    }
+
+    /// Réponse rapportée depuis le compte gratuit d'une IA en ligne. Renvoie un message d'erreur, ou nil si c'est enregistré.
+    func saveWebResult(_ id: UUID, choice: String, custom: String, site: FreeChat, text: String) -> String? {
+        guard var s = library.session(id) else { return "Cours introuvable." }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count < 40 {
+            return "Le presse-papiers ne contient pas la réponse. Dans \(site.name), clique sur « Copier » sous la réponse, puis réessaie."
+        }
+        if t.hasPrefix(String(AIClient.system.prefix(40))) || t.hasPrefix(String(StudyMaker.system.prefix(40))) {
+            return "C'est encore le cours copié par Plume. Colle-le dans \(site.name), attends la réponse, copie-la, puis réessaie."
+        }
+        if let kind = StudyKind(rawValue: choice) {
+            let p = StudyMaker.parse(kind, t)
+            var set = StudySet(kind: kind, provider: site.name)
+            set.cards = p.0
+            set.quiz = p.1
+            guard set.count > 0 else {
+                return "Je ne trouve pas de \(kind == .cards ? "fiches" : "questions") dans cette réponse. Copie toute la réponse de \(site.name) avec son bouton « Copier », puis réessaie."
+            }
+            s.study.append(set)
+            notice = "\(set.count) \(kind == .cards ? "fiches ajoutées" : "questions ajoutées") : onglet « Réviser » du cours."
+        } else {
+            let style = AIStyle(rawValue: choice) ?? .structured
+            s.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: site.name, model: "", text: t))
+            notice = "Mise en page ajoutée : onglet « Mise en page » du cours."
+        }
+        library.save(s)
+        return nil
+    }
+
     // MARK: - Matières tirées de l'emploi du temps
 
     func detectSubjects() -> [DetectedSubject] {

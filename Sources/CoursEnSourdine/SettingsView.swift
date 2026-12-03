@@ -8,6 +8,7 @@ struct SettingsView: View {
 
     @AppStorage(Pref.theme) private var theme = "system"
     @AppStorage(Pref.textSize) private var textSize = 1
+    @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
@@ -34,7 +35,7 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Réglages").font(.system(size: 26, weight: .bold))
+                Text("Réglages").uiFont(26, weight: .bold)
                 HStack(alignment: .top, spacing: 14) {
                     VStack(spacing: 14) {
                         appearance
@@ -51,13 +52,13 @@ struct SettingsView: View {
                 }
                 HStack {
                     Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .uiFont(12).foregroundStyle(.secondary)
                     Spacer()
                     Button("Revoir la présentation") { UserDefaults.standard.set(false, forKey: "onboarded2") }
                         .buttonStyle(OutlineButton(compact: true))
                 }
             }
-            .frame(maxWidth: 1000)
+            .uiMaxWidth(1000)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
             .padding(.top, 6)
@@ -75,11 +76,17 @@ struct SettingsView: View {
 
     private var appearance: some View {
         Card {
-            Text("Apparence").font(.system(size: 15, weight: .semibold))
+            Text("Apparence").uiFont(15, weight: .semibold)
             HStack(spacing: 10) {
                 ThemeOption(value: "light", label: "Clair", selection: $theme)
                 ThemeOption(value: "dark", label: "Sombre", selection: $theme)
                 ThemeOption(value: "system", label: "Comme le Mac", selection: $theme)
+            }
+            SettingRow(title: "Taille de l'interface", detail: "« Suit la fenêtre » : tout grandit quand tu agrandis la fenêtre") {
+                Picker("", selection: $uiScale) {
+                    ForEach(UIScale.choices, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .labelsHidden().fixedSize()
             }
             SettingRow(title: "Taille du texte des cours") {
                 Picker("", selection: $textSize) {
@@ -96,7 +103,7 @@ struct SettingsView: View {
 
     private var transcription: some View {
         Card {
-            Text("Transcription").font(.system(size: 15, weight: .semibold))
+            Text("Transcription").uiFont(15, weight: .semibold)
             SettingRow(title: "Langue des cours") {
                 Picker("", selection: $localeID) {
                     if locales.isEmpty { Text("Français").tag("fr-FR") }
@@ -140,9 +147,9 @@ struct SettingsView: View {
 
     private var privacy: some View {
         Card {
-            Label("Confidentialité", systemImage: "lock").font(.system(size: 15, weight: .semibold))
+            Label("Confidentialité", systemImage: "lock").uiFont(15, weight: .semibold)
             Text("La transcription et l'analyse se font toujours sur ce Mac. L'agenda et le cloud ne sont utilisés que si tu les actives.")
-                .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             SettingRow(title: "Verrouiller l'app avec Touch ID", detail: "Au lancement, et après 5 min d'absence") {
                 Toggle("", isOn: Binding(get: { lock }, set: { on in
                     if on {
@@ -160,13 +167,13 @@ struct SettingsView: View {
 
     private var subjects: some View {
         Card {
-            Text("Matières").font(.system(size: 15, weight: .semibold))
+            Text("Matières").uiFont(15, weight: .semibold)
             FlowLayout(spacing: 6) {
                 ForEach(library.roots) { s in SubjectChip(subject: s) }
                 Button("+ Ajouter") { state.newSubject() }.buttonStyle(ChipButton())
             }
             Text("Clique sur une matière pour changer son nom, sa couleur, son icône et ses mots-clés. Passe dessus pour faire apparaître la poubelle.")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .uiFont(12).foregroundStyle(.secondary)
             if schedule.isConfigured {
                 Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
                     .buttonStyle(OutlineButton(compact: true))
@@ -179,7 +186,7 @@ struct SettingsView: View {
     private var calendars: some View {
         Card {
             HStack {
-                Text("Emploi du temps").font(.system(size: 15, weight: .semibold))
+                Text("Emploi du temps").uiFont(15, weight: .semibold)
                 Spacer()
                 if schedule.syncing { ProgressView().controlSize(.small) }
                 else if !schedule.feeds.isEmpty {
@@ -192,18 +199,18 @@ struct SettingsView: View {
             }
             if schedule.useMac && schedule.macDenied {
                 HStack {
-                    Text("Accès refusé par macOS.").font(.system(size: 12)).foregroundStyle(.orange)
+                    Text("Accès refusé par macOS.").uiFont(12).foregroundStyle(.orange)
                     Button("Ouvrir les réglages") {
                         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(u) }
                     }
-                    .buttonStyle(.link).font(.system(size: 12))
+                    .buttonStyle(.link).uiFont(12)
                 }
             }
             ForEach(ICSFeed.Kind.allCases) { kind in
                 let connected = schedule.feeds.filter { $0.kind == kind }
                 ForEach(connected) { f in
                     SettingRow(title: f.name, detail: f.error ?? "\(f.eventCount) créneaux · synchronisé \(f.lastSync.map { ScheduleStore.ago($0) } ?? "jamais")") {
-                        Text(f.error == nil ? "Connecté" : "Erreur").font(.system(size: 12)).foregroundStyle(f.error == nil ? .green : .orange)
+                        Text(f.error == nil ? "Connecté" : "Erreur").uiFont(12).foregroundStyle(f.error == nil ? .green : .orange)
                         Button("Déconnecter") { schedule.remove(f) }.buttonStyle(OutlineButton(compact: true))
                     }
                 }
@@ -220,7 +227,7 @@ struct SettingsView: View {
 
     private var storage: some View {
         Card {
-            Text("Stockage des cours").font(.system(size: 15, weight: .semibold))
+            Text("Stockage des cours").uiFont(15, weight: .semibold)
             VStack(spacing: 2) {
                 StorageOption(title: "Sur ce Mac uniquement", detail: "Par défaut", badge: true,
                               selected: library.location == .local) { choose(.local, path: nil) }
@@ -240,14 +247,14 @@ struct SettingsView: View {
                 .disabled(library.location == .local || library.moving)
             }
             if library.moving {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text(library.status).font(.system(size: 12.5)) }
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text(library.status).uiFont(12.5) }
             } else if !library.status.isEmpty {
-                Text(library.status).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                Text(library.status).uiFont(12.5).foregroundStyle(.secondary)
             }
-            if let storageError { Text(storageError).font(.system(size: 12.5)).foregroundStyle(.red) }
+            if let storageError { Text(storageError).uiFont(12.5).foregroundStyle(.red) }
             if library.needsCode { CodeCard() }
             if library.unreadable > 0 && !library.needsCode {
-                Text("\(library.unreadable) cours chiffrés ne s'ouvrent pas avec le code de ce Mac.").font(.system(size: 12.5)).foregroundStyle(.orange)
+                Text("\(library.unreadable) cours chiffrés ne s'ouvrent pas avec le code de ce Mac.").uiFont(12.5).foregroundStyle(.orange)
             }
         }
     }
@@ -281,7 +288,7 @@ struct SettingsView: View {
 struct PrivateBadge: View {
     var body: some View {
         Text("Privé")
-            .font(.system(size: 10.5, weight: .semibold))
+            .uiFont(10.5, weight: .semibold)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Color.green.opacity(0.14), in: Capsule())
             .foregroundStyle(Color.green)
@@ -311,7 +318,7 @@ struct ThemeOption: View {
                 .frame(height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(selection == value ? Color.primary : Color.line, lineWidth: selection == value ? 2 : 1))
-                Text(label).font(.system(size: 12.5))
+                Text(label).uiFont(12.5)
             }
             .contentShape(Rectangle())
         }
@@ -334,10 +341,10 @@ struct StorageOption: View {
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(title).font(.system(size: 13.5))
+                        Text(title).uiFont(13.5)
                         if badge { PrivateBadge() }
                     }
-                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(detail).uiFont(12).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
             }
@@ -386,18 +393,18 @@ struct CodeSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(existing ? "Code de chiffrement" : "Choisis un code de chiffrement").font(.system(size: 18, weight: .bold))
+            Text(existing ? "Code de chiffrement" : "Choisis un code de chiffrement").uiFont(18, weight: .bold)
             Text(existing
                  ? "Des cours chiffrés existent déjà à cet endroit. Entre le code choisi sur ton autre Mac."
                  : "Tes cours seront chiffrés sur ce Mac avant d'être envoyés : le service de stockage ne peut pas les lire. Il faudra ce même code sur tes autres Mac.")
-                .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .uiFont(13).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             SecureField("Code (8 caractères ou plus)", text: $code).textFieldStyle(.roundedBorder)
             if !existing {
                 SecureField("Répète le code", text: $confirm).textFieldStyle(.roundedBorder)
                 Label("Sans ce code, personne (ni toi) ne pourra relire les cours chiffrés. Note-le en lieu sûr.", systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .uiFont(12).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(.red) }
+            if let error { Text(error).uiFont(12.5).foregroundStyle(.red) }
             HStack {
                 Spacer()
                 Button("Annuler") { dismiss() }.buttonStyle(OutlineButton())
@@ -445,19 +452,19 @@ struct KindsCard: View {
     @State private var form: KindFormMode?
     var body: some View {
         Card {
-            Text("Types de séances").font(.system(size: 15, weight: .semibold))
+            Text("Types de séances").uiFont(15, weight: .semibold)
             FlowLayout(spacing: 6) {
                 ForEach(kinds, id: \.self) { k in
                     HStack(spacing: 5) {
                         Text(k)
                         if kinds.count > 1 {
                             Button { kinds.removeAll { $0 == k }; Kinds.set(kinds) } label: {
-                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                                Image(systemName: "xmark").uiFont(9, weight: .bold)
                             }
                             .buttonStyle(.plain).foregroundStyle(.secondary)
                         }
                     }
-                    .font(.system(size: 12.5))
+                    .uiFont(12.5)
                     .padding(.horizontal, 10)
                     .frame(height: 28)
                     .background(Color.soft, in: Capsule())
@@ -465,7 +472,7 @@ struct KindsCard: View {
                 Button("+ Nouveau type") { form = .new }.buttonStyle(ChipButton())
             }
             Text("Par ex. TP, Conférence, Séminaire, Colle. Les dossiers d'une matière qui portent le nom d'un type reçoivent automatiquement ses cours.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !library.roots.isEmpty {
                 Button("Créer des sous-dossiers par type dans les matières…") { form = .folders }
                     .buttonStyle(OutlineButton(compact: true))

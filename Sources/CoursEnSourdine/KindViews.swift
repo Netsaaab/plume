@@ -21,10 +21,10 @@ struct KindForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(existing ? "Sous-dossiers par type de séance" : "Nouveau type de séance")
-                .font(.system(size: 17, weight: .bold))
+                .uiFont(17, weight: .bold)
             if existing {
                 Text("Choisis les types, puis les matières où leur créer un dossier. Les cours déjà rangés de ce type y sont déplacés.")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 FlowLayout(spacing: 6) {
                     ForEach(Kinds.all, id: \.self) { k in
                         Button { toggle(&chosenKinds, k) } label: {
@@ -40,19 +40,19 @@ struct KindForm: View {
                 if !library.roots.isEmpty {
                     Toggle(cleanName.isEmpty ? "Créer aussi un sous-dossier à son nom dans mes matières"
                                              : "Créer aussi un sous-dossier « \(cleanName) » dans mes matières", isOn: $makeFolders)
-                        .toggleStyle(.checkbox).font(.system(size: 13))
+                        .toggleStyle(.checkbox).uiFont(13)
                 }
             }
             if showSubjects {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("Matières").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                        Text("Matières").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                         Spacer()
                         let all = chosenSubjects.count == library.roots.count
                         Button(all ? "Tout décocher" : "Tout cocher") {
                             chosenSubjects = all ? [] : Set(library.roots.map(\.id))
                         }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .buttonStyle(.plain).uiFont(12).foregroundStyle(.secondary)
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 7) {
@@ -64,7 +64,7 @@ struct KindForm: View {
                                         Text(s.name).lineLimit(1)
                                     }
                                 }
-                                .toggleStyle(.checkbox).font(.system(size: 13))
+                                .toggleStyle(.checkbox).uiFont(13)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,7 +120,7 @@ struct KindFolderChoice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("Créer dans chaque matière un sous-dossier par type de séance", isOn: $enabled)
-                .toggleStyle(.checkbox).font(.system(size: 13))
+                .toggleStyle(.checkbox).uiFont(13)
             if enabled {
                 FlowLayout(spacing: 6) {
                     ForEach(kinds, id: \.self) { k in
@@ -133,7 +133,7 @@ struct KindFolderChoice: View {
                     }
                     TextField("+ type", text: $newKind)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
+                        .uiFont(12.5)
                         .frame(width: 100)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
@@ -149,7 +149,7 @@ struct KindFolderChoice: View {
                 }
                 .padding(.leading, 20)
                 Text("Coche les types qui auront leur dossier. Tu pourras en ajouter d'autres plus tard dans les réglages.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).padding(.leading, 20)
+                    .uiFont(11.5).foregroundStyle(.secondary).padding(.leading, 20)
             }
         }
         .onAppear {
@@ -179,7 +179,7 @@ struct SubjectChip: View {
             .buttonStyle(.plain)
             Button { confirm = true } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 11, weight: .semibold))
+                    .uiFont(11, weight: .semibold)
                     .foregroundStyle(.red)
                     .frame(width: 16, height: 16)
                     .contentShape(Rectangle())
@@ -189,7 +189,7 @@ struct SubjectChip: View {
             .allowsHitTesting(hover)
             .help("Supprimer la matière")
         }
-        .font(.system(size: 12.5))
+        .uiFont(12.5)
         .padding(.leading, 11).padding(.trailing, 7)
         .frame(height: 28)
         .background(hover ? Color.soft : Color.page, in: Capsule())

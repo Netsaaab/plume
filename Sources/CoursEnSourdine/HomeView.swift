@@ -24,7 +24,7 @@ struct HomeView: View {
                 SourcePicker(selection: $source)
                     .padding(.top, 6)
                 zone
-                    .frame(maxWidth: 680)
+                    .uiMaxWidth(680)
                     .frame(height: 230)
                     .padding(.top, 22)
                 chips.padding(.top, 10)
@@ -34,7 +34,7 @@ struct HomeView: View {
                     nextEvent
                     recents
                 }
-                .frame(maxWidth: 680)
+                .uiMaxWidth(680)
                 .padding(.top, 26)
             }
             .frame(maxWidth: .infinity)
@@ -75,7 +75,7 @@ struct HomeView: View {
 
     private func roundIcon(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 18, weight: .medium))
+            .uiFont(18, weight: .medium)
             .frame(width: 54, height: 54)
             .background(Color.page, in: Circle())
             .padding(.bottom, 6)
@@ -86,8 +86,8 @@ struct HomeView: View {
             zoneBox(highlight: targeted) {
                 VStack(spacing: 8) {
                     roundIcon("arrow.up.doc")
-                    Text("Dépose un audio, une vidéo ou un dossier ici").font(.system(size: 20, weight: .bold))
-                    Text("ou clique pour parcourir tes fichiers").font(.system(size: 14)).foregroundStyle(.secondary)
+                    Text("Dépose un audio, une vidéo ou un dossier ici").uiFont(20, weight: .bold)
+                    Text("ou clique pour parcourir tes fichiers").uiFont(14).foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())
@@ -108,10 +108,10 @@ struct HomeView: View {
         zoneBox {
             VStack(spacing: 8) {
                 roundIcon("mic")
-                Text("Écouter la salle avec le micro").font(.system(size: 20, weight: .bold))
-                Text("Pour un cours en présentiel. Le texte s'écrit en direct.").font(.system(size: 14)).foregroundStyle(.secondary)
+                Text("Écouter la salle avec le micro").uiFont(20, weight: .bold)
+                Text("Pour un cours en présentiel. Le texte s'écrit en direct.").uiFont(14).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    Text("Amplifier le micro").font(.system(size: 13)).foregroundStyle(.secondary)
+                    Text("Amplifier le micro").uiFont(13).foregroundStyle(.secondary)
                     PillPicker(options: MicBoost.choices, selection: $micBoost)
                 }
                 .padding(.top, 4)
@@ -127,7 +127,7 @@ struct HomeView: View {
         zoneBox {
             VStack(spacing: 8) {
                 roundIcon("macwindow")
-                Text("Écouter une application, sans le son").font(.system(size: 20, weight: .bold))
+                Text("Écouter une application, sans le son").uiFont(20, weight: .bold)
                 HStack(spacing: 8) {
                     Picker("", selection: $appChoice) {
                         Text("Tout le son du Mac").tag(Int32(-1))
@@ -142,7 +142,7 @@ struct HomeView: View {
                         .buttonStyle(OutlineButton(compact: true))
                         .help("Actualiser la liste")
                 }
-                Toggle("Couper le son de cette application", isOn: $mute).toggleStyle(.checkbox).font(.system(size: 13))
+                Toggle("Couper le son de cette application", isOn: $mute).toggleStyle(.checkbox).uiFont(13)
                 Button("Démarrer") { startApp() }
                     .buttonStyle(PrimaryButton())
                     .disabled(controller.isActive)
@@ -154,11 +154,11 @@ struct HomeView: View {
     private var linkZone: some View {
         zoneBox {
             VStack(spacing: 14) {
-                Text("Colle le lien du cours").font(.system(size: 20, weight: .bold))
+                Text("Colle le lien du cours").uiFont(20, weight: .bold)
                 HStack(spacing: 8) {
                     TextField("https://… (EPI, Moodle, YouTube…)", text: $link)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 14.5))
+                        .uiFont(14.5)
                         .padding(.horizontal, 14)
                         .frame(height: 42)
                         .background(Color.page, in: RoundedRectangle(cornerRadius: 11))
@@ -168,10 +168,10 @@ struct HomeView: View {
                         .buttonStyle(PrimaryButton())
                         .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || controller.isActive)
                 }
-                .frame(maxWidth: 560)
+                .uiMaxWidth(560)
                 Text("Les cours en différé sont transcrits en quelques minutes. Si le site demande une connexion, il s'ouvre dans le navigateur intégré.")
-                    .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .frame(maxWidth: 520)
+                    .uiFont(13).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .uiMaxWidth(520)
             }
             .padding(.horizontal, 30)
         }
@@ -218,7 +218,7 @@ struct HomeView: View {
             }
             if !state.queue.isEmpty {
                 Text("\(state.queue.count) fichier\(state.queue.count > 1 ? "s" : "") en attente")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.leading, 6)
+                    .uiFont(12.5).foregroundStyle(.secondary).padding(.leading, 6)
                 Button("Vider") { state.clearQueue() }.buttonStyle(ChipButton())
             }
         }
@@ -231,15 +231,15 @@ struct HomeView: View {
             Card {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(s.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                        Text(statusText).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(2)
+                        Text(s.title).uiFont(15, weight: .semibold).lineLimit(1)
+                        Text(statusText).uiFont(12.5).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer()
                     Button("Voir le texte") { state.go(.live) }.buttonStyle(OutlineButton(compact: true))
                     Button("Arrêter") { controller.stop() }.buttonStyle(OutlineButton(compact: true))
                 }
                 if let p = controller.progress { ProgressView(value: p).tint(.primary) }
-                if let w = controller.warning { Text(w).font(.system(size: 12.5)).foregroundStyle(.orange) }
+                if let w = controller.warning { Text(w).uiFont(12.5).foregroundStyle(.orange) }
             }
         } else if let id = state.finishedID, library.session(id) != nil {
             FinishedCard(id: id)
@@ -268,7 +268,7 @@ struct HomeView: View {
                     Image(systemName: "calendar.badge.plus")
                     Text("Relie ton emploi du temps pour ranger tes cours automatiquement")
                 }
-                .font(.system(size: 13))
+                .uiFont(13)
                 .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
@@ -282,9 +282,9 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 2) {
             if !list.isEmpty {
                 HStack {
-                    Text("Récents").font(.system(size: 15, weight: .semibold))
+                    Text("Récents").uiFont(15, weight: .semibold)
                     Spacer()
-                    Button("Tout voir") { state.go(.courses) }.buttonStyle(.plain).foregroundStyle(.secondary).font(.system(size: 13))
+                    Button("Tout voir") { state.go(.courses) }.buttonStyle(.plain).foregroundStyle(.secondary).uiFont(13)
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 4)
@@ -304,7 +304,7 @@ struct SourcePicker: View {
             ForEach(items, id: \.0) { item in
                 Button { selection = item.0 } label: {
                     Image(systemName: item.1)
-                        .font(.system(size: 17))
+                        .uiFont(17)
                         .frame(width: 64, height: 42)
                         .foregroundStyle(selection == item.0 ? Color.primary : Color.secondary)
                         .background(selection == item.0 ? Color.page : Color.clear, in: Capsule())
@@ -337,14 +337,14 @@ struct RecentRow: View {
                 }
                 Spacer()
                 if session.status == .running {
-                    Text("en cours").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.orange)
+                    Text("en cours").uiFont(12.5, weight: .semibold).foregroundStyle(.orange)
                 } else {
-                    Text(Fmt.long(session.duration)).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    Text(Fmt.long(session.duration)).uiFont(12.5).foregroundStyle(.secondary)
                 }
-                Text(Fmt.relativeDay(session.when)).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                Text(Fmt.relativeDay(session.when)).uiFont(12.5).foregroundStyle(.secondary)
                     .frame(width: 80, alignment: .trailing)
             }
-            .font(.system(size: 14))
+            .uiFont(14)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .contentShape(Rectangle())
@@ -370,15 +370,15 @@ struct NextEventCard: View {
         let subj = Analyzer.matchSubject(event.title, library.roots)
         HStack(spacing: 14) {
             Image(systemName: "calendar")
-                .font(.system(size: 16))
+                .uiFont(16)
                 .foregroundStyle(subj?.color ?? .accentColor)
                 .frame(width: 40, height: 40)
                 .background((subj?.color ?? .accentColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(Words.capitalizedFirst(Fmt.relativeDay(event.start))) \(Fmt.hourText(event.start)) · \(event.title)")
-                    .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    .uiFont(14, weight: .semibold).lineLimit(1)
                 Text("D'après ton emploi du temps · la transcription sera rangée dans \(subj?.name ?? event.subjectGuess)")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
+                    .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Button(reminded ? "Rappel prévu ✓" : "Me le rappeler") {
@@ -407,11 +407,11 @@ struct SuggestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white)
+                Image(systemName: "checkmark").uiFont(11, weight: .heavy).foregroundStyle(.white)
                     .frame(width: 22, height: 22).background(Color.green, in: Circle())
-                Text("Transcription terminée").font(.system(size: 13.5, weight: .semibold))
+                Text("Transcription terminée").uiFont(13.5, weight: .semibold)
                 Text(detail.isEmpty ? "\(session.sourceName) · \(Fmt.long(session.duration))" : detail)
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
+                    .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 if let onDelete { DeleteIcon(action: onDelete) }
             }
@@ -422,31 +422,31 @@ struct SuggestionCard: View {
             Divider()
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Nom proposé").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("Nom proposé").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                     TextField("Nom du cours", text: $title)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 17, weight: .semibold))
+                        .uiFont(17, weight: .semibold)
                         .padding(.horizontal, 12)
                         .frame(height: 42)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
                 }
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Matière").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                        Text("Matière").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                         SubjectMenu(choice: $choice, proposedNew: suggestion.newSubjectName)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Type").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                        Text("Type").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                         KindPicker(kind: $kind)
                     }
                 }
                 if !suggestion.reasons.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Pourquoi cette proposition").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                        Text("Pourquoi cette proposition").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                         ForEach(suggestion.reasons, id: \.self) { r in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Image(systemName: r.icon).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 16)
-                                Text(r.text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                                Image(systemName: r.icon).uiFont(12).foregroundStyle(.secondary).frame(width: 16)
+                                Text(r.text).uiFont(13).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
@@ -470,12 +470,12 @@ struct SuggestionCard: View {
                     .buttonStyle(OutlineButton())
                     Spacer()
                     Button("Plus tard") { state.finishedID = nil }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).font(.system(size: 13))
+                        .buttonStyle(.plain).foregroundStyle(.secondary).uiFont(13)
                 }
                 Label(suggestion.byModel ? "Analysé par l'IA d'Apple, sur ton Mac : rien n'est envoyé sur internet."
                       : (suggestion.note ?? "Analyse sans IA, sur ton Mac (emploi du temps, vocabulaire du cours)."),
                       systemImage: suggestion.byModel ? "sparkles" : "info.circle")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    .uiFont(11.5).foregroundStyle(.secondary)
             }
             .padding(18)
         }
@@ -539,7 +539,7 @@ struct SubjectMenu: View {
             HStack(spacing: 6) {
                 TextField("Nom de la nouvelle matière", text: $newName)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13.5))
+                    .uiFont(13.5)
                     .padding(.horizontal, 10)
                     .frame(width: 220, height: 32)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.accentColor.opacity(0.6)))
@@ -598,10 +598,10 @@ struct CodeCard: View {
         Card {
             HStack(spacing: 8) {
                 Image(systemName: "lock")
-                Text("Tes cours sont chiffrés").font(.system(size: 14, weight: .semibold))
+                Text("Tes cours sont chiffrés").uiFont(14, weight: .semibold)
             }
             Text("Entre le code de chiffrement choisi pour tes cours afin de les ouvrir sur ce Mac.")
-                .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                .uiFont(12.5).foregroundStyle(.secondary)
             HStack {
                 SecureField("Code de chiffrement", text: $code).textFieldStyle(.roundedBorder).frame(maxWidth: 260)
                 Button("Ouvrir mes cours") {
@@ -610,7 +610,7 @@ struct CodeCard: View {
                 .buttonStyle(PrimaryButton())
                 .disabled(code.isEmpty)
             }
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(.red) }
+            if let error { Text(error).uiFont(12.5).foregroundStyle(.red) }
         }
     }
 }
@@ -632,9 +632,9 @@ struct FinishedCard: View {
                         HStack(spacing: 12) {
                             ProgressView().controlSize(.small)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Transcription terminée").font(.system(size: 14, weight: .semibold))
+                                Text("Transcription terminée").uiFont(14, weight: .semibold)
                                 Text(Analyzer.modelAvailable ? "L'IA d'Apple lit le cours sur ce Mac pour lui trouver un nom et une place…" : "Analyse du cours sur ce Mac pour lui trouver un nom et une place…")
-                                    .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                    .uiFont(12.5).foregroundStyle(.secondary)
                             }
                             Spacer()
                             DeleteIcon { confirmDelete = true }
@@ -649,11 +649,11 @@ struct FinishedCard: View {
                         HStack {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Transcription terminée : \(s.title)").font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                Text("Transcription terminée : \(s.title)").uiFont(14, weight: .semibold).lineLimit(1)
                                 if let path = library.path(of: s.subjectID) {
-                                    Text("Rangé dans \(path)").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                    Text("Rangé dans \(path)").uiFont(12.5).foregroundStyle(.secondary)
                                 } else if s.segments.isEmpty {
-                                    Text("Aucun texte n'a été transcrit.").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                                    Text("Aucun texte n'a été transcrit.").uiFont(12.5).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
@@ -670,7 +670,7 @@ struct FinishedCard: View {
                                 .buttonStyle(.plain).foregroundStyle(.secondary).help("Fermer")
                         }
                         if let w = controller.warning, controller.session?.id == id {
-                            Text(w).font(.system(size: 12.5)).foregroundStyle(.orange)
+                            Text(w).uiFont(12.5).foregroundStyle(.orange)
                         }
                     }
                 }
@@ -693,7 +693,7 @@ struct DeleteIcon: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "trash")
-                .font(.system(size: 13, weight: .medium))
+                .uiFont(13, weight: .medium)
                 .foregroundStyle(.red)
                 .frame(width: 30, height: 30)
                 .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))

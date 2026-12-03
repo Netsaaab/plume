@@ -55,6 +55,12 @@ jobs:
         run: |
           "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-boost 2>&1 | tee build/selftest-boost.txt
 
+      - name: Auto-test fiches, quiz et plan
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-study 2>&1 | tee build/selftest-study.txt
+
       - name: Auto-test chiffrement
         continue-on-error: true
         timeout-minutes: 2
@@ -127,6 +133,19 @@ jobs:
           shoot rewrite-sheet light 10
           shoot ai dark 11
           shoot kinds light 14
+          shoot cards light 15
+          shoot quiz dark 16
+          # grande fenêtre : l'interface grandit avec elle
+          defaults write fr.coursensourdine.app theme light
+          open -n --env COURS_DEMO=course "$APP"
+          sleep 9
+          osascript -e 'tell application "Plume" to activate' || true
+          osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set position of window 1 to {0, 25}' || true
+          osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set size of window 1 to {1600, 1000}' || true
+          sleep 3
+          screencapture -x build/capture-17.png || true
+          pkill -f CoursEnSourdine || true
+          sleep 2
           # fenêtre étroite avec une tâche en cours : l'état se réduit à une icône animée
           defaults write fr.coursensourdine.app theme dark
           open -n --env COURS_DEMO=busy "$APP"
@@ -199,7 +218,7 @@ jobs:
           rclick menu-course "Séance 7 · Les conventions réglementées" 13
           defaults write fr.coursensourdine.app theme system
           log show --last 3m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
             if [ -f build/capture-$i.png ]; then
               sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null
               echo "CAPTURE-$i-DEBUT"

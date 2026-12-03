@@ -29,7 +29,7 @@ struct BrowserView: View {
                 WebViewHost(webView: browser.webView)
                 if browser.address.isEmpty {
                     VStack(spacing: 8) {
-                        Image(systemName: "safari").font(.system(size: 40)).foregroundStyle(.secondary)
+                        Image(systemName: "safari").uiFont(40).foregroundStyle(.secondary)
                         Text("Tape l'adresse de ta plateforme de cours ci-dessus.").font(.headline)
                         Text("Tu restes connecté d'une fois sur l'autre.").foregroundStyle(.secondary)
                     }

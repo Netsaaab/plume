@@ -21,15 +21,15 @@ struct SubjectEditor: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 Image(systemName: subject.icon)
-                    .font(.system(size: 18))
+                    .uiFont(18)
                     .foregroundStyle(subject.onColor)
                     .frame(width: 44, height: 44)
                     .background(subject.color, in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(subject.isRoot ? (isNew ? "Nouvelle matière" : "Modifier la matière") : (isNew ? "Nouveau dossier" : "Modifier le dossier"))
-                        .font(.system(size: 19, weight: .bold))
+                        .uiFont(19, weight: .bold)
                     if let p = subject.parentID, let path = library.path(of: p) {
-                        Text("Dans « \(path) »").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                        Text("Dans « \(path) »").uiFont(12.5).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -41,7 +41,7 @@ struct SubjectEditor: View {
             }
             if !subject.isRoot {
                 HStack(spacing: 8) {
-                    Text("Suggestions :").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("Suggestions :").uiFont(12).foregroundStyle(.secondary)
                     ForEach(Kinds.all + ["Fiches", "Partiels"], id: \.self) { k in
                         Button(k) { subject.name = k }.buttonStyle(ChipButton())
                     }
@@ -72,7 +72,7 @@ struct SubjectEditor: View {
                     ForEach(Subject.icons, id: \.self) { name in
                         Button { subject.icon = name } label: {
                             Image(systemName: name)
-                                .font(.system(size: 16))
+                                .uiFont(16)
                                 .frame(width: 40, height: 40)
                                 .background(Color.page, in: RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(subject.icon == name ? Color.primary : Color.line, lineWidth: subject.icon == name ? 2 : 1))
@@ -88,17 +88,17 @@ struct SubjectEditor: View {
                     ForEach(subject.keywords, id: \.self) { k in
                         HStack(spacing: 5) {
                             Text(k)
-                            Button { subject.keywords.removeAll { $0 == k } } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                            Button { subject.keywords.removeAll { $0 == k } } label: { Image(systemName: "xmark").uiFont(9, weight: .bold) }
                                 .buttonStyle(.plain).foregroundStyle(.secondary)
                         }
-                        .font(.system(size: 12.5))
+                        .uiFont(12.5)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
                         .background(Color.soft, in: Capsule())
                     }
                     TextField("+ mot-clé", text: $newKeyword)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
+                        .uiFont(12.5)
                         .frame(width: 120)
                         .padding(.horizontal, 10)
                         .frame(height: 28)
@@ -106,14 +106,14 @@ struct SubjectEditor: View {
                         .onSubmit(addKeyword)
                 }
                 Text("Le nom de la matière compte déjà. Ajoute ses abréviations ou l'intitulé exact de ton emploi du temps (ex. « DSoc », « Droit des affaires 2 »).")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .uiFont(11.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             }
 
             HStack {
                 if !isNew {
                     Button("Supprimer…", role: .destructive) { confirmDelete = true }
-                        .buttonStyle(.plain).foregroundStyle(.red).font(.system(size: 13))
+                        .buttonStyle(.plain).foregroundStyle(.red).uiFont(13)
                 }
                 Spacer()
                 Button("Annuler") {
@@ -150,7 +150,7 @@ struct SubjectEditor: View {
 
     private func field<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+            Text(label).uiFont(12, weight: .semibold).foregroundStyle(.secondary)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -80,7 +80,7 @@ struct Rewrite: Codable, Identifiable, Hashable {
 }
 
 enum AIProvider: String, CaseIterable, Identifiable, Codable {
-    case apple, local, openai, anthropic, gemini, mistral, custom
+    case apple, local, gemini, mistral, openrouter, openai, anthropic, custom
     var id: String { rawValue }
 
     var label: String {
@@ -91,9 +91,25 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         case .anthropic: return "Claude (Anthropic)"
         case .gemini: return "Gemini (Google)"
         case .mistral: return "Mistral"
+        case .openrouter: return "OpenRouter (modèles gratuits)"
         case .custom: return "Autre service compatible OpenAI"
         }
     }
+
+    /// Utilisable sans rien payer.
+    var freeNote: String? {
+        switch self {
+        case .apple: return "Gratuite, sur ce Mac"
+        case .local: return "Gratuite, sur ce Mac"
+        case .gemini: return "Clé gratuite (Google AI Studio), sans carte bancaire"
+        case .mistral: return "Offre gratuite « Experiment », sans carte bancaire"
+        case .openrouter: return "Modèles gratuits, sans carte bancaire"
+        default: return nil
+        }
+    }
+
+    /// Offre gratuite d'un service en ligne : il peut se servir des textes envoyés pour améliorer ses modèles.
+    var freeTierUsesData: Bool { self == .gemini || self == .mistral || self == .openrouter }
 
     var short: String {
         switch self {
@@ -103,6 +119,7 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         case .anthropic: return "Claude"
         case .gemini: return "Gemini"
         case .mistral: return "Mistral"
+        case .openrouter: return "OpenRouter"
         case .custom: return "IA en ligne"
         }
     }
@@ -116,9 +133,10 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .openai: return "Crée une clé sur platform.openai.com › API keys."
         case .anthropic: return "Crée une clé sur console.anthropic.com › API Keys."
-        case .gemini: return "Crée une clé sur aistudio.google.com › Get API key."
-        case .mistral: return "Crée une clé sur console.mistral.ai › API Keys."
-        case .custom: return "OpenRouter, Groq, DeepSeek, Perplexity… : l'adresse de l'API et ta clé."
+        case .gemini: return "Gratuit : connecte-toi sur aistudio.google.com avec un compte Google, puis « Get API key » › « Create API key ». Pas de carte bancaire. Gemini lit un cours entier d'un coup."
+        case .mistral: return "Gratuit : crée un compte sur console.mistral.ai, choisis l'offre « Experiment » (gratuite, ton numéro de téléphone est demandé), puis API Keys › Create new key."
+        case .openrouter: return "Gratuit : crée un compte sur openrouter.ai, puis Keys › Create API Key. Le modèle « openrouter/free » choisit tout seul un modèle gratuit disponible."
+        case .custom: return "Groq, DeepSeek, Perplexity… : l'adresse de l'API et ta clé."
         case .local: return "Installe Ollama (ollama.com) ou LM Studio, télécharge un modèle, puis laisse l'application ouverte."
         case .apple: return "Active Apple Intelligence dans Réglages Système."
         }
@@ -128,7 +146,8 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .openai: return "gpt-5-mini"
         case .anthropic: return "claude-sonnet-5-5"
-        case .gemini: return "gemini-2.5-flash"
+        case .gemini: return "gemini-flash-latest"
+        case .openrouter: return "openrouter/free"
         case .mistral: return "mistral-large-latest"
         default: return ""
         }
@@ -138,6 +157,7 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .openai: return "https://api.openai.com/v1"
         case .mistral: return "https://api.mistral.ai/v1"
+        case .openrouter: return "https://openrouter.ai/api/v1"
         case .local: return "http://localhost:11434/v1"
         default: return ""
         }
@@ -148,7 +168,20 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .apple: return 2600
         case .local: return 9000
-        default: return 60000
+        case .openrouter: return 40000     // les modèles gratuits n'ont pas tous une grande mémoire
+        case .custom: return 60000
+        case .mistral: return 200_000
+        default: return 300_000            // Gemini, ChatGPT, Claude lisent un cours entier
+        }
+    }
+
+    /// Quantité de notes qu'on peut lui donner pour rédiger une partie (caractères).
+    var noteBudget: Int {
+        switch self {
+        case .apple: return 4500
+        case .local: return 12000
+        case .openrouter, .custom: return 30000
+        default: return 100_000
         }
     }
 
@@ -210,13 +243,14 @@ enum AIKeys {
 }
 
 enum AIError: LocalizedError {
-    case notConfigured(String), http(Int, String), empty, unavailable
+    case notConfigured(String), http(Int, String), empty, unavailable, badFormat
     var errorDescription: String? {
         switch self {
         case .notConfigured(let s): return "\(s) n'est pas configurée (Réglages › Intelligence artificielle)."
         case .http(let code, let msg): return "Le service a répondu \(code)\(msg.isEmpty ? "" : " : \(msg)")"
         case .empty: return "L'IA n'a rien répondu."
         case .unavailable: return "L'IA d'Apple n'est pas disponible sur ce Mac."
+        case .badFormat: return "La réponse de l'IA n'a pas le format attendu. Réessaie, ou choisis une autre IA."
         }
     }
 }
@@ -269,7 +303,7 @@ enum AIClient {
             let cands = json["candidates"] as? [[String: Any]]
             let parts = ((cands?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]])?.compactMap { $0["text"] as? String } ?? []
             return try nonEmpty(parts.joined())
-        case .openai, .mistral, .local, .custom:
+        case .openai, .mistral, .local, .custom, .openrouter:
             if p.needsKey, (p.key ?? "").isEmpty { throw AIError.notConfigured(p.short) }
             guard let url = URL(string: p.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + "/chat/completions") else {
                 throw AIError.notConfigured(p.short)
@@ -289,6 +323,24 @@ enum AIClient {
             let text = (choices?.first?["message"] as? [String: Any])?["content"] as? String ?? ""
             return try nonEmpty(text)
         }
+    }
+
+    #if canImport(FoundationModels)
+    /// Réponse structurée de l'IA d'Apple.
+    static func appleGenerate<T: Generable>(_ prompt: String, as type: T.Type, system: String) async throws -> T {
+        guard Analyzer.modelAvailable else { throw AIError.unavailable }
+        let session = LanguageModelSession(instructions: system)
+        let r = try await session.respond(to: prompt, generating: type, options: GenerationOptions(temperature: 0.2))
+        return r.content
+    }
+    #endif
+
+    /// L'IA d'Apple a trouvé le texte trop long pour sa mémoire.
+    static func isTooLong(_ error: Error) -> Bool {
+        #if canImport(FoundationModels)
+        if let e = error as? LanguageModelSession.GenerationError, case .exceededContextWindowSize = e { return true }
+        #endif
+        return false
     }
 
     /// Modèles proposés par le service.
@@ -330,8 +382,22 @@ enum AIClient {
     private static func send(_ req: URLRequest) async throws -> [String: Any] {
         var r = req
         r.timeoutInterval = 600
-        let (data, resp) = try await URLSession.shared.data(for: r)
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        var attempt = 0
+        while true {
+            let (data, resp) = try await URLSession.shared.data(for: r)
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            // offres gratuites : trop de demandes d'un coup, on patiente puis on réessaie
+            if let h = resp as? HTTPURLResponse, h.statusCode == 429 || h.statusCode == 503, attempt < 4 {
+                attempt += 1
+                let wait = Double(h.value(forHTTPHeaderField: "Retry-After") ?? "").map { min($0, 90) } ?? Double(15 * attempt)
+                try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                continue
+            }
+            return try check(json, resp)
+        }
+    }
+
+    private static func check(_ json: [String: Any], _ resp: URLResponse) throws -> [String: Any] {
         if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
             let msg = ((json["error"] as? [String: Any])?["message"] as? String) ?? (json["error"] as? String) ?? ""
             throw AIError.http(h.statusCode, msg)
@@ -340,47 +406,109 @@ enum AIClient {
     }
 }
 
-/// Met en page un cours entier, en morceaux si l'IA ne peut pas tout lire d'un coup.
+/// Met en page un cours entier. Si l'IA ne peut pas tout lire d'un coup : notes sur chaque passage,
+/// plan d'ensemble, puis rédaction partie par partie, pour un seul cours cohérent.
 enum Rewriter {
+    static func sectionInstruction(_ style: AIStyle, custom: String) -> String {
+        switch style {
+        case .condensed:
+            return "Fais de cette partie une fiche de révision très condensée : points clés en listes brèves, définitions en **gras**, notions et références à retenir. Pas de phrases inutiles."
+        case .structured:
+            return "Rédige cette partie comme dans un polycopié : paragraphes clairs, définitions en **gras**, exemples à leur place, sans hésitations ni répétitions, sans perdre d'information utile."
+        case .detailed:
+            return "Rédige cette partie de façon complète et détaillée : chaque notion, explication, exemple et référence des notes, en paragraphes clairs. Ne résume pas."
+        case .custom:
+            return "Consigne de l'étudiant pour tout le cours : « \(custom) ». Applique-la à cette partie."
+        }
+    }
+
     static func run(text: String, title: String, style: AIStyle, custom: String, provider: AIProvider,
                     progress: @escaping @Sendable (String) -> Void) async throws -> String {
         let instruction = style.instruction(custom: custom)
-        let parts = Analyzer.chunks(text, size: provider.chunkSize, maxCount: 10_000)
-        if parts.count == 1 {
+        if text.count <= provider.chunkSize {
             progress("rédaction")
             return try await AIClient.complete(provider, user: "\(instruction)\n\nTitre du cours : \(title)\n\nTranscription :\n\(text)")
         }
-        if style == .condensed {
-            // 1. l'essentiel de chaque morceau, 2. une seule fiche
-            var notes: [String] = []
-            for (i, p) in parts.enumerated() {
-                progress("lecture \(i + 1)/\(parts.count)")
-                notes.append(try await AIClient.complete(provider, user: """
-                Voici la partie \(i + 1) sur \(parts.count) de la transcription d'un cours. Relève en liste brève les notions, \
-                définitions et références enseignées dans cette partie, sans phrases inutiles.
+        let detail: Digest.Detail = style == .condensed ? .low : style == .detailed ? .high : .medium
+        let notes = try await Digest.notes(text: text, title: title, provider: provider, detail: detail, progress: progress)
+        let plan = await Digest.outline(notes, title: title, provider: provider, progress: progress)
+        var out = "# \(plan.title)\n"
+        if plan.sections.count > 1 {
+            out += "\n" + plan.sections.enumerated().map { "\($0.offset + 1). \($0.element.title)" }.joined(separator: "\n") + "\n"
+        }
+        for (i, sec) in plan.sections.enumerated() {
+            let groups = Digest.batches(notes[sec.range].map(\.text), limit: provider.noteBudget)
+            out += "\n## \(sec.title)\n"
+            for (j, g) in groups.enumerated() {
+                try Task.checkCancellation()
+                progress("rédaction \(i + 1)/\(plan.sections.count)")
+                let prompt = """
+                \(sectionInstruction(style, custom: custom))
 
-                \(p)
-                """, maxTokens: 2000))
+                Cours : « \(plan.title) ». Plan : \(plan.sections.map(\.title).joined(separator: " · ")).
+                Tu rédiges la partie \(i + 1) : « \(sec.title) »\(groups.count > 1 ? " (morceau \(j + 1) sur \(groups.count), à la suite du précédent)" : "").
+                N'écris pas le titre de la partie. Utilise des sous-titres ### si c'est utile.
+
+                Notes prises pendant cette partie du cours :
+                \(g)
+                """
+                var body: String
+                do {
+                    body = try await AIClient.complete(provider, user: prompt, maxTokens: 4000)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    if case AIError.notConfigured = error { throw error }
+                    if case AIError.unavailable = error { throw error }
+                    body = g      // partie refusée ou trop longue : les notes, telles quelles
+                }
+                out += "\n" + Digest.cleanSection(body, sectionTitle: sec.title) + "\n"
             }
-            var joined = notes.joined(separator: "\n\n")
-            if joined.count > provider.chunkSize * 2 { joined = String(joined.prefix(provider.chunkSize * 2)) }
-            progress("fiche finale")
-            return try await AIClient.complete(provider, user: "\(instruction)\n\nTitre du cours : \(title)\n\nNotes prises au fil du cours :\n\(joined)")
         }
-        // cours structuré, détaillé ou consigne libre : chaque morceau à la suite
-        var out: [String] = []
-        for (i, p) in parts.enumerated() {
-            progress("partie \(i + 1)/\(parts.count)")
-            out.append(try await AIClient.complete(provider, user: """
-            \(instruction)
+        return out
+    }
+}
 
-            Titre du cours : \(title)
-            Ceci est la partie \(i + 1) sur \(parts.count) du cours. \(i == 0 ? "Commence par le titre du cours." : "Continue la mise en forme dans la suite logique de la partie précédente, sans répéter le titre du cours.")
-
-            Transcription (partie \(i + 1)/\(parts.count)) :
-            \(p)
-            """))
+/// Comptes gratuits des IA en ligne, utilisés dans le navigateur : Plume prépare la consigne et le cours,
+/// l'étudiant les colle dans la conversation, puis rapporte la réponse.
+enum FreeChat: String, CaseIterable, Identifiable {
+    case gemini, chatgpt, claude, lechat
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .gemini: return "Gemini"
+        case .chatgpt: return "ChatGPT"
+        case .claude: return "Claude"
+        case .lechat: return "Le Chat (Mistral)"
         }
-        return out.joined(separator: "\n\n")
+    }
+    var url: URL {
+        switch self {
+        case .gemini: return URL(string: "https://gemini.google.com/app")!
+        case .chatgpt: return URL(string: "https://chatgpt.com/")!
+        case .claude: return URL(string: "https://claude.ai/new")!
+        case .lechat: return URL(string: "https://chat.mistral.ai/chat")!
+        }
+    }
+    /// Longueur de message acceptée sans souci par la version gratuite (caractères, estimation prudente).
+    var comfortable: Int {
+        switch self {
+        case .gemini: return 400_000
+        case .claude: return 150_000
+        case .chatgpt, .lechat: return 60_000
+        }
+    }
+
+    static func rewritePrompt(style: AIStyle, custom: String, text: String, title: String) -> String {
+        """
+        \(AIClient.system)
+
+        \(style.instruction(custom: custom))
+
+        Titre du cours : \(title)
+
+        Transcription :
+        \(text)
+        """
     }
 }

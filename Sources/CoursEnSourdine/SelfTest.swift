@@ -17,6 +17,7 @@ enum SelfTest {
         if args.contains("--selftest-vault") { vaultTest(); exit(0) }
         if args.contains("--selftest-detect") { detectTest(); exit(0) }
         if args.contains("--selftest-boost") { boostTest(); exit(0) }
+        if args.contains("--selftest-study") { studyTest(); exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
         let fetchOnly = args.contains("--selftest-fetch-only")
@@ -308,5 +309,51 @@ extension SelfTest {
         print("faible auto ×\(quiet.0)  fort ×\(loud.0)  désactivé ×\(off.0)  très faible fort ×\(strong.0)  crête signal saturé \(hot.1)")
         let ok = quiet.0 > 4 && quiet.0 < 5.2 && abs(loud.0 - 1) < 0.02 && abs(off.0 - 1) < 0.02 && strong.0 > 10 && hot.1 <= 1.0
         print(ok ? "AMPLIFICATION OK" : "AMPLIFICATION ÉCHEC")
+    }
+
+    /// Lecture des réponses des IA : fiches, quiz, notes, plan, nettoyage des parties.
+    static func studyTest() {
+        var fails: [String] = []
+        let cardsJSON = """
+        Voici tes fiches :
+        ```json
+        [{"recto": "Qu'est-ce qu'une SA ?", "verso": "Une société anonyme."}, {"question": "Délai ?", "reponse": "Trois ans."},
+         {"recto": "Qu'est-ce qu'une SA ?", "verso": "doublon"}]
+        ```
+        """
+        let c = StudyMaker.parse(.cards, cardsJSON).0
+        if c.count != 3 { fails.append("fiches lues : \(c.count)") }
+        let quizJSON = """
+        [{"question": "Qui autorise ?", "bonne": "Le conseil", "mauvaises": ["L'assemblée", "Le juge", "Le conseil"], "explication": "Art. L. 225-38"},
+         {"question": "Combien ?", "choix": ["un", "deux", "trois"], "reponse": "C", "explication": ""},
+         {"question": "Index ?", "options": ["a", "b"], "answer": 1}]
+        """
+        let q = StudyMaker.parse(.quiz, quizJSON).1
+        if q.count != 3 { fails.append("questions lues : \(q.count)") }
+        if let f = q.first {
+            if f.choices.count != 3 || f.choices[f.answer] != "Le conseil" { fails.append("question 1 : \(f.choices) \(f.answer)") }
+        }
+        if q.count > 1, q[1].choices[q[1].answer] != "trois" { fails.append("question 2 : \(q[1].choices) \(q[1].answer)") }
+        if q.count > 2, q[2].choices[q[2].answer] != "b" { fails.append("question 3") }
+        let wrapped = StudyMaker.parse(.cards, "{\"fiches\": [{\"recto\": \"A\", \"verso\": \"B\"}]}").0
+        if wrapped.count != 1 { fails.append("objet englobant") }
+
+        let n = Digest.parseNote("THÈME : Les conventions libres\n- point un\n* point deux\n\nautre point")
+        if n.topic != "Les conventions libres" || n.text.components(separatedBy: "\n").count != 3 { fails.append("note : \(n)") }
+        let (t, firsts) = Digest.parseOutline("TITRE : Les conventions réglementées\n1 | Notion\n4 | Procédure\n**9** | Sanctions", fallbackTitle: "x")
+        if t != "Les conventions réglementées" || firsts.map(\.0) != [1, 4, 9] { fails.append("plan lu : \(t) \(firsts)") }
+        let notes = (0..<12).map { Digest.Note(topic: "thème \($0)", text: "- p") }
+        let o = Digest.makeOutline(firsts, count: 12, title: t, notes: notes)
+        if o.sections.map(\.range) != [0..<3, 3..<8, 8..<12] { fails.append("sections : \(o.sections.map(\.range))") }
+        let o2 = Digest.makeOutline([(3, "Seule")], count: 12, title: t, notes: notes)
+        if o2.sections.count < 2 || o2.sections.first?.range.lowerBound != 0 || o2.sections.last?.range.upperBound != 12 { fails.append("plan de secours") }
+        let o3 = Digest.makeOutline([(5, "B"), (1, "A"), (5, "doublon"), (40, "C")], count: 12, title: t, notes: notes)
+        if o3.sections.map(\.range) != [0..<4, 4..<11, 11..<12] { fails.append("plan désordonné : \(o3.sections.map(\.range))") }
+        let cleaned = Digest.cleanSection("## Procédure\nTexte.\n# Titre\n## Sous-partie\nSuite.", sectionTitle: "Procédure")
+        if cleaned != "Texte.\n### Sous-partie\nSuite." { fails.append("nettoyage : \(cleaned.debugDescription)") }
+        let b = Digest.batches(["aaaa", "bbbb", "cccc"], limit: 9)
+        if b != ["aaaa\nbbbb", "cccc"] { fails.append("paquets : \(b)") }
+
+        print(fails.isEmpty ? "RÉVISION OK" : "RÉVISION ÉCHEC\n" + fails.joined(separator: "\n"))
     }
 }

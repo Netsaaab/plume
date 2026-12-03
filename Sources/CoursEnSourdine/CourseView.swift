@@ -96,36 +96,40 @@ struct CourseView: View {
         return VStack(spacing: 0) {
             band(s, subj: subj, color: color, ink: ink)
             actions(s)
-                .frame(maxWidth: 820)
+                .uiMaxWidth(820)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 12)
             if s.needsFiling, let sug = s.suggestion {
                 proposal(s, sug)
-                    .frame(maxWidth: 820)
+                    .uiMaxWidth(820)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 8)
             }
-            if !s.rewrites.isEmpty || state.rewritingIDs.contains(s.id) {
-                HStack {
-                    PillPicker(options: [(0, "Transcription"), (1, "Mise en page IA\(s.rewrites.isEmpty ? "" : " (\(s.rewrites.count))")")], selection: $tab)
-                    Spacer()
-                }
-                .frame(maxWidth: 820)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
+            HStack {
+                PillPicker(options: [(0, "Transcription"),
+                                     (1, "Mise en page\(s.rewrites.isEmpty ? "" : " (\(s.rewrites.count))")"),
+                                     (2, "Réviser\(s.study.isEmpty ? "" : " (\(s.study.count))")")], selection: $tab)
+                Spacer()
             }
+            .uiMaxWidth(820)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
             Divider()
             if tab == 1 {
                 RewritePanel(session: s)
+            } else if tab == 2 {
+                StudyPanel(session: s)
             } else {
                 transcript(s, color: color)
             }
         }
         .onChange(of: s.rewrites.count) { old, new in if new > old { tab = 1 } }
-        .onChange(of: state.rewritingIDs.contains(s.id)) { _, on in if on { tab = 1 } }
+        .onChange(of: s.study.count) { old, new in if new > old { tab = 2 } }
+        .onChange(of: state.rewritingIDs.contains(s.id)) { _, on in if on && tab == 0 { tab = 1 } }
         .task(id: s.id) {
             title = s.title
             if Demo.page == "rewrite" { tab = 1 }
+            if Demo.page == "cards" || Demo.page == "quiz" { tab = 2 }
             if !state.findText.isEmpty {
                 find = state.findText
                 state.findText = ""
@@ -162,18 +166,18 @@ struct CourseView: View {
     private func band(_ s: Session, subj: Subject?, color: Color, ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("\(library.path(of: s.subjectID) ?? "À ranger")\(s.kind.flatMap { k in library.subject(s.subjectID).map { Kinds.matches(folder: $0.name, kind: k) } == true ? nil : " · \(k)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
-                .font(.system(size: 12.5, weight: .semibold))
+                .uiFont(12.5, weight: .semibold)
                 .foregroundStyle(ink.opacity(0.8))
             TextField("Titre", text: $title)
                 .textFieldStyle(.plain)
-                .font(.system(size: 28, weight: .bold))
+                .uiFont(28, weight: .bold)
                 .foregroundStyle(ink)
                 .onSubmit { commitTitle(s) }
             if player.available {
                 HStack(spacing: 12) {
                     Button { player.toggle() } label: {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                            .font(.system(size: 15))
+                            .uiFont(15)
                             .foregroundStyle(color)
                             .frame(width: 42, height: 42)
                             .background(ink, in: Circle())
@@ -202,13 +206,13 @@ struct CourseView: View {
             } else if loadingAudio {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Récupération de l'audio…").font(.system(size: 12.5)).foregroundStyle(ink.opacity(0.85))
+                    Text("Récupération de l'audio…").uiFont(12.5).foregroundStyle(ink.opacity(0.85))
                 }
             } else {
-                Text("Pas d'audio enregistré pour ce cours.").font(.system(size: 12.5)).foregroundStyle(ink.opacity(0.8))
+                Text("Pas d'audio enregistré pour ce cours.").uiFont(12.5).foregroundStyle(ink.opacity(0.8))
             }
         }
-        .frame(maxWidth: 820, alignment: .leading)
+        .uiMaxWidth(820, alignment: .leading)
         .padding(.horizontal, 24)
         .padding(.vertical, 20)
         .frame(maxWidth: .infinity)
@@ -247,7 +251,7 @@ struct CourseView: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
             RewriteButton(ids: [s.id], label: s.title)
             if player.available {
-                Toggle("Suivre la lecture", isOn: $follow).toggleStyle(.checkbox).font(.system(size: 12.5))
+                Toggle("Suivre la lecture", isOn: $follow).toggleStyle(.checkbox).uiFont(12.5)
             }
             Spacer()
             SearchField(prompt: "Chercher dans ce cours", text: $find).frame(width: 190)
@@ -262,8 +266,8 @@ struct CourseView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles").foregroundStyle(.secondary)
-                Text("Où ranger ce cours ?").font(.system(size: 13, weight: .semibold))
-                Text("Nom proposé : \(sug.title)").font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
+                Text("Où ranger ce cours ?").uiFont(13, weight: .semibold)
+                Text("Nom proposé : \(sug.title)").uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
             }
             HStack(spacing: 10) {
                 SubjectMenu(choice: $propChoice, proposedNew: sug.newSubjectName)
@@ -303,7 +307,7 @@ struct CourseView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if !q.isEmpty {
                         Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "\(matches.count) passage\(matches.count > 1 ? "s" : "") avec « \(q) »")
-                            .font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.bottom, 6)
+                            .uiFont(12.5).foregroundStyle(.secondary).padding(.bottom, 6)
                     }
                     ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -313,7 +317,7 @@ struct CourseView: View {
                                 .fontWeight(i == cur ? .semibold : .regular)
                                 .frame(width: 66, alignment: .leading)
                             Text(highlighted(seg.text, q))
-                                .font(.system(size: TextSize.body(textSize)))
+                                .uiFont(TextSize.body(textSize))
                                 .lineSpacing(4)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -344,7 +348,7 @@ struct CourseView: View {
                         Text("Aucun texte.").foregroundStyle(.secondary)
                     }
                 }
-                .frame(maxWidth: 820)
+                .uiMaxWidth(820)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)

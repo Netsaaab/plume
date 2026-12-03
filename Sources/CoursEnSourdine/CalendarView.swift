@@ -31,7 +31,7 @@ struct CalendarView: View {
                 emptyState
             }
         }
-        .frame(maxWidth: 1100)
+        .uiMaxWidth(1100)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .padding(.horizontal, 24)
         .padding(.top, 6)
@@ -55,7 +55,7 @@ struct CalendarView: View {
             Button { weekStart = cal.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart } label: { Image(systemName: "chevron.left") }
                 .buttonStyle(OutlineButton(compact: true))
             Text("\(Fmt.dayShort.string(from: weekStart)) – \(Fmt.dayShort.string(from: end))")
-                .font(.system(size: 22, weight: .bold))
+                .uiFont(22, weight: .bold)
                 .padding(.horizontal, 4)
             Button { weekStart = cal.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(OutlineButton(compact: true))
@@ -65,7 +65,7 @@ struct CalendarView: View {
                 if schedule.syncing { ProgressView().controlSize(.small) } else { Circle().fill(Color.green).frame(width: 7, height: 7) }
                 Text(schedule.statusText).lineLimit(1)
             }
-            .font(.system(size: 12.5))
+            .uiFont(12.5)
             .foregroundStyle(.secondary)
             Button("Calendriers…") { state.go(.settings) }.buttonStyle(OutlineButton(compact: true))
         }
@@ -77,7 +77,7 @@ struct CalendarView: View {
             Label { Text("Pas de transcription") } icon: { Image(systemName: "circle") }
             Label { Text("À venir, rappel possible") } icon: { Image(systemName: "clock") }
         }
-        .font(.system(size: 12))
+        .uiFont(12)
         .foregroundStyle(.secondary)
     }
 
@@ -107,7 +107,7 @@ struct CalendarView: View {
                 ForEach(days, id: \.self) { d in
                     let today = cal.isDateInToday(d)
                     Text(Fmt.weekdayShort.string(from: d).capitalized)
-                        .font(.system(size: 12, weight: .semibold))
+                        .uiFont(12, weight: .semibold)
                         .foregroundStyle(today ? Color.page : Color.primary)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(today ? Color.primary : Color.clear, in: RoundedRectangle(cornerRadius: 6))
@@ -119,7 +119,7 @@ struct CalendarView: View {
                 HStack(alignment: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         ForEach(firstHour..<lastHour, id: \.self) { h in
-                            Text("\(h) h").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text("\(h) h").uiFont(11).foregroundStyle(.secondary)
                                 .frame(width: 44, height: hourH, alignment: .topTrailing)
                                 .padding(.trailing, 8)
                                 .offset(y: -6)
@@ -191,9 +191,9 @@ struct CalendarView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Emploi du temps").font(.system(size: 26, weight: .bold))
+            Text("Emploi du temps").uiFont(26, weight: .bold)
             Card(padding: 20) {
-                Text("Relie ton emploi du temps").font(.system(size: 16, weight: .semibold))
+                Text("Relie ton emploi du temps").uiFont(16, weight: .semibold)
                 Text("Chaque créneau sera relié à sa transcription, et les cours enregistrés pendant un créneau seront nommés et rangés tout seuls.")
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
@@ -202,10 +202,10 @@ struct CalendarView: View {
                 }
                 if schedule.macDenied {
                     Text("L'accès aux calendriers a été refusé. Autorise « Plume » dans Réglages Système › Confidentialité et sécurité › Calendriers.")
-                        .font(.system(size: 12.5)).foregroundStyle(.orange)
+                        .uiFont(12.5).foregroundStyle(.orange)
                 }
             }
-            .frame(maxWidth: 620)
+            .uiMaxWidth(620)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -236,23 +236,23 @@ struct EventBlock: View {
         let past = event.end < Date()
         let session = linked
         VStack(alignment: .leading, spacing: 3) {
-            Text(event.title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+            Text(event.title).uiFont(12, weight: .semibold).lineLimit(2)
             if event.duration >= 3600, !event.location.isEmpty {
-                Text(event.location).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                Text(event.location).uiFont(11).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let s = session {
                 Label { Text(s.status == .running ? "En cours…" : "Transcrit · \(Fmt.long(s.duration))") } icon: {
                     Image(systemName: "checkmark").foregroundStyle(.green)
                 }
-                .font(.system(size: 11))
+                .uiFont(11)
             } else if past {
                 if event.duration >= 3000 {
                     Button("Importer l'enregistrement", action: onImport)
                         .buttonStyle(OutlineButton(compact: true))
-                        .font(.system(size: 11))
+                        .uiFont(11)
                 } else {
-                    Label("Pas de transcription", systemImage: "circle").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Label("Pas de transcription", systemImage: "circle").uiFont(11).foregroundStyle(.secondary)
                 }
             } else {
                 Button {
@@ -262,7 +262,7 @@ struct EventBlock: View {
                           systemImage: reminded ? "bell.fill" : "clock")
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11))
+                .uiFont(11)
                 .foregroundStyle(.secondary)
             }
         }

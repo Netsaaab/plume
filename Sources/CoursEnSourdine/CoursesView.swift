@@ -32,7 +32,7 @@ struct CoursesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    Text("Mes cours").font(.system(size: 26, weight: .bold))
+                    Text("Mes cours").uiFont(26, weight: .bold)
                     Spacer()
                     SearchField(prompt: "Rechercher un mot", text: $search).frame(width: 220)
                     Menu {
@@ -84,7 +84,7 @@ struct CoursesView: View {
                     }
                     if library.sessions.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Aucun cours pour l'instant.").font(.system(size: 15, weight: .semibold))
+                            Text("Aucun cours pour l'instant.").uiFont(15, weight: .semibold)
                             Text("Dépose un enregistrement sur l'accueil, colle un lien ou écoute une application : le cours sera transcrit puis rangé ici.")
                                 .foregroundStyle(.secondary)
                             Button("Transcrire un cours") { state.home() }.buttonStyle(PrimaryButton()).padding(.top, 6)
@@ -103,7 +103,7 @@ struct CoursesView: View {
                     }
                 }
             }
-            .frame(maxWidth: 880)
+            .uiMaxWidth(880)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
             .padding(.top, 6)
@@ -149,10 +149,10 @@ struct CoursesView: View {
 
     private var toFileBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("À ranger · \(toFile.count)").font(.system(size: 13.5, weight: .semibold))
+            Text("À ranger · \(toFile.count)").uiFont(13.5, weight: .semibold)
             ForEach(toFile.prefix(8)) { s in ToFileRow(session: s) }
             if toFile.count > 8 {
-                Text("et \(toFile.count - 8) autres…").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                Text("et \(toFile.count - 8) autres…").uiFont(12.5).foregroundStyle(.secondary)
             }
         }
         .padding(14)
@@ -180,7 +180,7 @@ struct ToFileRow: View {
                     Text("« \(session.title) »")
                 }
             }
-            .font(.system(size: 13.5))
+            .uiFont(13.5)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -255,17 +255,17 @@ struct FolderSection: View {
                 Button { onToggle(folder.id) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 10, weight: .bold)).frame(width: 12)
+                            .uiFont(10, weight: .bold).frame(width: 12)
                         if folder.isRoot {
-                            Image(systemName: folder.icon).font(.system(size: 12)).foregroundStyle(folder.onColor)
+                            Image(systemName: folder.icon).uiFont(12).foregroundStyle(folder.onColor)
                                 .frame(width: 22, height: 22).background(color, in: RoundedRectangle(cornerRadius: 6))
                         } else {
                             Image(systemName: folder.icon == "book.closed" ? "folder" : folder.icon)
-                                .font(.system(size: 14)).foregroundStyle(color).frame(width: 22, height: 22)
+                                .uiFont(14).foregroundStyle(color).frame(width: 22, height: 22)
                         }
-                        Text(folder.name).font(.system(size: folder.isRoot ? 14.5 : 13.5, weight: .semibold))
+                        Text(folder.name).uiFont(folder.isRoot ? 14.5 : 13.5, weight: .semibold)
                         Text("\(all.count) cours · \(Fmt.long(all.reduce(0) { $0 + $1.duration }))")
-                            .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                            .uiFont(12.5).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -307,7 +307,7 @@ struct FolderSection: View {
                 }
                 if own.isEmpty && kids.isEmpty {
                     Text("Vide. Glisse un cours ou un dossier ici.")
-                        .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                        .uiFont(12.5).foregroundStyle(.secondary)
                         .padding(.leading, CGFloat(depth) * 22 + 30).padding(.vertical, 4)
                 } else {
                     ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
@@ -338,9 +338,9 @@ struct CourseRow: View {
     var body: some View {
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "line.3.horizontal").font(.system(size: 10)).foregroundStyle(Color.secondary.opacity(0.5)).frame(width: 14)
+                Image(systemName: "line.3.horizontal").uiFont(10).foregroundStyle(Color.secondary.opacity(0.5)).frame(width: 14)
                 Text(session.kind ?? "CM")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .uiFont(10.5, weight: .semibold)
                     .foregroundStyle(.secondary)
                     .frame(width: 30, height: 18)
                     .background(Color.soft, in: RoundedRectangle(cornerRadius: 5))
@@ -349,7 +349,7 @@ struct CourseRow: View {
                 Text(Fmt.relativeDay(session.when)).foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
                 CourseStatus(session: session).frame(width: 104, alignment: .trailing)
             }
-            .font(.system(size: 13.5))
+            .uiFont(13.5)
             .padding(.vertical, 8)
             .padding(.leading, 22 + indent)
             .padding(.trailing, 8)
@@ -371,14 +371,14 @@ struct CourseCardItem: View {
     var body: some View {
         Button { state.go(.course(session.id)) } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("\(session.kind ?? "CM") · \(Fmt.relativeDay(session.when))").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(color)
-                Text(session.title).font(.system(size: 14, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                Text("\(session.kind ?? "CM") · \(Fmt.relativeDay(session.when))").uiFont(11.5, weight: .semibold).foregroundStyle(color)
+                Text(session.title).uiFont(14, weight: .semibold).lineLimit(2).multilineTextAlignment(.leading)
                 HStack {
                     Text(Fmt.long(session.duration))
                     Spacer()
                     CourseStatus(session: session)
                 }
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .uiFont(12).foregroundStyle(.secondary)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -407,7 +407,7 @@ struct CourseStatus: View {
                 Text("pas encore lu")
             }
         }
-        .font(.system(size: 12))
+        .uiFont(12)
         .foregroundStyle(.secondary)
         .lineLimit(1)
     }
@@ -565,7 +565,7 @@ struct SearchResults: View {
         }
         VStack(alignment: .leading, spacing: 4) {
             Text(hits.isEmpty ? "Aucun cours ne contient « \(query) »." : "\(hits.count) cours")
-                .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                .uiFont(12.5, weight: .semibold).foregroundStyle(.secondary)
             ForEach(hits) { hit in
                 let subj = library.root(of: hit.session.subjectID)
                 Button {
@@ -575,11 +575,11 @@ struct SearchResults: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             SubjectDot(color: subj?.color ?? .secondary)
-                            Text(hit.session.title).font(.system(size: 14, weight: .semibold))
-                            Text(library.path(of: hit.session.subjectID) ?? "à ranger").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                            Text(hit.session.title).uiFont(14, weight: .semibold)
+                            Text(library.path(of: hit.session.subjectID) ?? "à ranger").uiFont(12.5).foregroundStyle(.secondary)
                         }
                         if let t = hit.snippet {
-                            Text(highlight(t, query)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(highlight(t, query)).uiFont(13).foregroundStyle(.secondary).lineLimit(2)
                         }
                     }
                     .padding(10)

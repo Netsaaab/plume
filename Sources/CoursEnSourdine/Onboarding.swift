@@ -31,7 +31,7 @@ struct OnboardingView: View {
                     default: ready
                     }
                 }
-                .frame(maxWidth: 620)
+                .uiMaxWidth(620)
                 .transition(.opacity)
             }
             .padding(40)
@@ -49,7 +49,7 @@ struct OnboardingView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 72, height: 72)
-            Text("Bienvenue dans Plume").font(.system(size: 30, weight: .bold))
+            Text("Bienvenue dans Plume").uiFont(30, weight: .bold)
             VStack(alignment: .leading, spacing: 16) {
                 point("mic.and.signal.meter", "Transcris tes cours sans le son",
                       "Fichier, micro, Zoom, Teams ou lien : le texte s'écrit pendant que tu fais autre chose.")
@@ -69,9 +69,9 @@ struct OnboardingView: View {
 
     private var calendar: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Relie ton emploi du temps").font(.system(size: 28, weight: .bold))
+            Text("Relie ton emploi du temps").uiFont(28, weight: .bold)
             Text("Tes matières seront créées automatiquement à partir de tes cours, et chaque transcription sera rangée toute seule.")
-                .font(.system(size: 14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .uiFont(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let kind = feedKind {
                 Button { feedKind = nil } label: { Label("Autres choix", systemImage: "chevron.left") }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -93,7 +93,7 @@ struct OnboardingView: View {
                     option("building.columns", "Emploi du temps de la fac", "Lien iCal de l'ENT, ADE, HyperPlanning, Moodle…") { feedKind = .other }
                 }
                 if busy { ProgressView().controlSize(.small) }
-                if let macMessage { Text(macMessage).font(.system(size: 12.5)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+                if let macMessage { Text(macMessage).uiFont(12.5).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
             }
             HStack {
                 Button("Retour") { step = 0 }.buttonStyle(OutlineButton())
@@ -106,14 +106,14 @@ struct OnboardingView: View {
     private var subjects: some View {
         VStack(alignment: .leading, spacing: 16) {
             if detected.isEmpty {
-                Text("Aucune matière trouvée").font(.system(size: 28, weight: .bold))
+                Text("Aucune matière trouvée").uiFont(28, weight: .bold)
                 Text("Ton emploi du temps ne contient pas de cours sur les prochains mois. Tu pourras créer tes matières dans « Mes cours », ou plus tard depuis les réglages.")
-                    .font(.system(size: 14)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .uiFont(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("Continuer") { step = 3 }.buttonStyle(PrimaryButton())
             } else {
-                Text("\(detected.count) matière\(detected.count > 1 ? "s" : "") dans ton emploi du temps").font(.system(size: 28, weight: .bold))
+                Text("\(detected.count) matière\(detected.count > 1 ? "s" : "") dans ton emploi du temps").uiFont(28, weight: .bold)
                 Text("Coche celles à créer. Tu peux changer leur nom, et leur couleur en cliquant sur la pastille.")
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
+                    .uiFont(14).foregroundStyle(.secondary)
                 ScrollView { SubjectImportList(items: $detected) }.frame(maxHeight: 280)
                 KindFolderChoice(enabled: $kindFolders, chosen: $folderKinds)
                 HStack {
@@ -133,7 +133,7 @@ struct OnboardingView: View {
 
     private var ready: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("C'est prêt").font(.system(size: 30, weight: .bold))
+            Text("C'est prêt").uiFont(30, weight: .bold)
             VStack(alignment: .leading, spacing: 14) {
                 point("square.and.arrow.down", "Dépose un enregistrement",
                       "Ou choisis micro, application ou lien avec les icônes en haut de l'accueil.")
@@ -145,7 +145,7 @@ struct OnboardingView: View {
             if !Analyzer.modelAvailable {
                 Label("Pour des noms de cours plus précis, active Apple Intelligence dans Réglages Système : l'analyse se fera par l'IA d'Apple, sur ton Mac.",
                       systemImage: "lightbulb")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Button("C'est parti", action: done).buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction).padding(.top, 4)
         }
@@ -159,11 +159,11 @@ struct OnboardingView: View {
 
     private func point(_ icon: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.system(size: 16)).frame(width: 34, height: 34)
+            Image(systemName: icon).uiFont(16).frame(width: 34, height: 34)
                 .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 15, weight: .semibold))
-                Text(text).font(.system(size: 13.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).uiFont(15, weight: .semibold)
+                Text(text).uiFont(13.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -171,14 +171,14 @@ struct OnboardingView: View {
     private func option(_ icon: String, _ title: String, _ detail: String, badge: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 16)).frame(width: 36, height: 36)
+                Image(systemName: icon).uiFont(16).frame(width: 36, height: 36)
                     .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(title).font(.system(size: 14.5, weight: .semibold))
+                        Text(title).uiFont(14.5, weight: .semibold)
                         if badge { PrivateBadge() }
                     }
-                    Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    Text(detail).uiFont(12.5).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
@@ -209,8 +209,8 @@ struct SubjectImportList: View {
                     .help("Changer la couleur")
                     TextField("Nom de la matière", text: $d.name)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 14, weight: .medium))
-                    Text(d.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        .uiFont(14, weight: .medium)
+                    Text(d.detail).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -231,9 +231,9 @@ struct SubjectImportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Matières trouvées dans ton emploi du temps").font(.system(size: 19, weight: .bold))
+            Text("Matières trouvées dans ton emploi du temps").uiFont(19, weight: .bold)
             Text("Coche celles à créer. Tu peux changer leur nom, et leur couleur en cliquant sur la pastille.")
-                .font(.system(size: 13)).foregroundStyle(.secondary)
+                .uiFont(13).foregroundStyle(.secondary)
             ScrollView { SubjectImportList(items: $items) }.frame(maxHeight: 380)
             KindFolderChoice(enabled: $kindFolders, chosen: $folderKinds)
             HStack {
@@ -284,14 +284,14 @@ struct FeedForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(kind.label).font(.system(size: 16, weight: .semibold))
+            Text(kind.label).uiFont(16, weight: .semibold)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(i + 1).").foregroundStyle(.secondary).frame(width: 18, alignment: .trailing)
                         Text(s).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.system(size: 13))
+                    .uiFont(13)
                 }
             }
             HStack {
@@ -303,8 +303,8 @@ struct FeedForm: View {
                     .disabled(url.trimmingCharacters(in: .whitespaces).isEmpty || busy)
             }
             Text("Le calendrier est lu directement par ce Mac ; l'adresse reste sur ce Mac. Seuls les créneaux sont utilisés, rien n'est envoyé.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let error { Text(error).font(.system(size: 12.5)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+                .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let error { Text(error).uiFont(12.5).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
         }
     }
 

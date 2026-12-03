@@ -53,9 +53,9 @@ struct PrimaryButton: ButtonStyle {
     var tint: Color? = nil
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13.5, weight: .semibold))
+            .uiFont(13.5, weight: .semibold)
             .padding(.horizontal, 16)
-            .frame(height: 36)
+            .uiHeight(36)
             .foregroundStyle(tint == nil ? Color.page : Color.white)
             .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: 10))
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -68,7 +68,7 @@ struct OutlineButton: ButtonStyle {
     var compact = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 12.5 : 13.5))
+            .uiFont(compact ? 12.5 : 13.5)
             .padding(.horizontal, compact ? 10 : 13)
             .frame(height: compact ? 28 : 34)
             .background(Color.page, in: RoundedRectangle(cornerRadius: compact ? 8 : 9))
@@ -83,9 +83,9 @@ struct NavButton: ButtonStyle {
     var active = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .uiFont(13, weight: .medium)
             .padding(.horizontal, 11)
-            .frame(height: 32)
+            .uiHeight(32)
             .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.75))
             .background(active ? Color.soft : (configuration.isPressed ? Color.softer : Color.clear), in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
@@ -97,9 +97,9 @@ struct ChipButton: ButtonStyle {
     var selected = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5))
+            .uiFont(12.5)
             .padding(.horizontal, 11)
-            .frame(height: 28)
+            .uiHeight(28)
             .foregroundStyle(selected ? Color.page : Color.primary)
             .background(selected ? Color.primary : Color.page, in: Capsule())
             .overlay(Capsule().stroke(selected ? Color.clear : Color.line))
@@ -132,9 +132,9 @@ struct PillPicker<T: Hashable>: View {
                 let value = opt.0
                 Button { selection = value } label: {
                     Text(opt.1)
-                        .font(.system(size: 12.5))
+                        .uiFont(12.5)
                         .padding(.horizontal, 12)
-                        .frame(height: 26)
+                        .uiHeight(26)
                         .background(selection == value ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                         .shadow(color: selection == value ? .black.opacity(0.12) : .clear, radius: 1, y: 1)
                         .foregroundStyle(selection == value ? Color.primary : Color.secondary)
@@ -193,15 +193,15 @@ struct SearchField: View {
     @Binding var text: String
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-            TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 13))
+            Image(systemName: "magnifyingglass").uiFont(12).foregroundStyle(.secondary)
+            TextField(prompt, text: $text).textFieldStyle(.plain).uiFont(13)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                     .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 30)
+        .uiHeight(30)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
     }
 }
@@ -214,8 +214,8 @@ struct SettingRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13.5))
-                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(.secondary) }
+                Text(title).uiFont(13.5)
+                if let detail { Text(detail).uiFont(12).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 8)
             trailing
@@ -273,7 +273,7 @@ struct KindPicker: View {
             if list.count <= 4 {
                 PillPicker(options: list.map { ($0, $0) }, selection: $kind)
                 Button { creating = true } label: {
-                    Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "plus").uiFont(11, weight: .semibold)
                         .frame(width: 26, height: 26)
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
                         .contentShape(Rectangle())
@@ -291,7 +291,7 @@ struct KindPicker: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 .padding(.horizontal, 12)
-                .frame(height: 32)
+                .uiHeight(32)
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
             }
         }
@@ -303,5 +303,64 @@ struct KindPicker: View {
             }
             .environmentObject(library).environmentObject(state)
         }
+    }
+}
+
+
+// MARK: - Taille de l'interface, qui suit celle de la fenêtre
+
+private struct UIScaleKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+
+extension EnvironmentValues {
+    /// 1 pour une fenêtre de 1180 × 780 ; plus grand quand on agrandit la fenêtre, plus petit quand on la rétrécit.
+    var uiScale: CGFloat {
+        get { self[UIScaleKey.self] }
+        set { self[UIScaleKey.self] = newValue }
+    }
+}
+
+enum UIScale {
+    static let choices: [(String, String)] = [("auto", "Suit la fenêtre"), ("1", "Normale"), ("1.15", "Grande"), ("1.3", "Très grande")]
+
+    static func value(for size: CGSize, pref: String) -> CGFloat {
+        if let fixed = Double(pref) { return CGFloat(fixed) }
+        guard size.width > 0, size.height > 0 else { return 1 }
+        let s = min(size.width / 1180, size.height / 780)
+        // par paliers, pour ne pas tout redessiner à chaque pixel
+        let stepped = (s * 20).rounded() / 20
+        return min(1.4, max(0.9, stepped))
+    }
+}
+
+private struct ScaledFont: ViewModifier {
+    @Environment(\.uiScale) private var scale
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * scale, weight: weight, design: design))
+    }
+}
+
+private struct ScaledHeight: ViewModifier {
+    @Environment(\.uiScale) private var scale
+    let height: CGFloat
+    func body(content: Content) -> some View { content.frame(height: height * scale) }
+}
+
+private struct ScaledMaxWidth: ViewModifier {
+    @Environment(\.uiScale) private var scale
+    let width: CGFloat
+    let alignment: Alignment
+    func body(content: Content) -> some View { content.frame(maxWidth: width * scale, alignment: alignment) }
+}
+
+extension View {
+    func uiFont(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(ScaledFont(size: size, weight: weight, design: design))
+    }
+    func uiHeight(_ height: CGFloat) -> some View { modifier(ScaledHeight(height: height)) }
+    func uiMaxWidth(_ width: CGFloat, alignment: Alignment = .center) -> some View {
+        modifier(ScaledMaxWidth(width: width, alignment: alignment))
     }
 }

@@ -88,9 +88,9 @@ struct SegmentLine: View {
                 .foregroundStyle(current ? Color.primary : Color.secondary)
                 .frame(width: 64, alignment: .leading)
             Text(text)
-                .font(.system(size: 15))
+                .uiFont(15)
                 .lineSpacing(3)
-                .frame(maxWidth: 720, alignment: .leading)
+                .uiMaxWidth(720, alignment: .leading)
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 8)
