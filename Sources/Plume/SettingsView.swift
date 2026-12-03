@@ -32,165 +32,102 @@ struct SettingsView: View {
         var id: String { "\(location.rawValue)|\(path ?? "")|\(encrypt)" }
     }
 
-    @State private var section: SettingsSection?
-    @AppStorage("ai.provider") private var preferredAI = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let section {
-                    sectionPage(section)
-                } else {
-                    mainPage
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Réglages").uiFont(26, weight: .bold)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 14) {
+                            leftColumn.frame(minWidth: 400)
+                            rightColumn.frame(minWidth: 400)
+                        }
+                        VStack(spacing: 14) {
+                            leftColumn
+                            rightColumn
+                        }
+                    }
+                    HStack {
+                        Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.").uiFont(12).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Revoir la présentation") { UserDefaults.standard.set(false, forKey: "onboarded2") }
+                            .buttonStyle(OutlineButton(compact: true))
+                    }
+                }
+                .uiMaxWidth(1060)
+                .frame(maxWidth: .infinity)
+                .uiPadding(.horizontal, 24)
+                .uiPadding(.top, 6)
+                .uiPadding(.bottom, 30)
+            }
+            .onAppear {
+                let target = state.settingsSection ?? (Demo.page == "ai" ? .ai : nil)
+                state.settingsSection = nil
+                if let target {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(target, anchor: .top) }
+                    }
                 }
             }
-            .uiMaxWidth(720)
-            .frame(maxWidth: .infinity)
-            .uiPadding(.horizontal, 24)
-            .uiPadding(.top, 6)
-            .uiPadding(.bottom, 30)
-            .id(section)
+            .onChange(of: state.settingsSection) { _, t in
+                if let t {
+                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(t, anchor: .top) }
+                    state.settingsSection = nil
+                }
+            }
         }
-        .onAppear {
-            if let s = state.settingsSection { section = s; state.settingsSection = nil }
-            if Demo.page == "ai" { section = .ai }
-        }
-        .onChange(of: state.settingsSection) { _, s in if let s { section = s; state.settingsSection = nil } }
         .task { locales = await Transcriber.supportedLocales() }
-        .sheet(item: $feedKind) { k in FeedSheet(kind: k).environmentObject(schedule).environmentObject(state) }
-        .onChange(of: schedule.macAccess) { _, ok in if ok && schedule.useMac { state.offerSubjectImport() } }
-        .sheet(item: $pending) { p in CodeSheet(pending: p).environmentObject(library) }
     }
 
-    // MARK: - L'essentiel d'abord
-
-    private var mainPage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Réglages").uiFont(26, weight: .bold)
-                Text("Les réglages de tous les jours. Le reste est rangé par thème dans « Plus de réglages ».")
-                    .uiFont(12.5).foregroundStyle(.secondary)
-            }
-            Card {
-                SettingRow(title: "Apparence") {
-                    PillPicker(options: [("light", "Clair"), ("dark", "Sombre"), ("system", "Auto")], selection: $theme)
-                }
-                localeRow
-                SettingRow(title: "Amplifier le micro", detail: "Pour un cours en amphi") {
-                    PillPicker(options: MicBoost.choices, selection: $micBoost)
-                }
-                SettingRow(title: "IA par défaut", detail: AIProvider.ready.isEmpty ? "Aucune IA prête pour l'instant" : nil) {
-                    if AIProvider.ready.isEmpty {
-                        Button("Configurer") { section = .ai }.buttonStyle(OutlineButton(compact: true))
-                    } else {
-                        Picker("", selection: Binding(get: { AIProvider.preferred?.rawValue ?? "" }, set: { preferredAI = $0 })) {
-                            ForEach(AIProvider.ready) { p in Text(p.short).tag(p.rawValue) }
-                        }
-                        .labelsHidden().fixedSize()
-                    }
-                }
-                SettingRow(title: "Emploi du temps", detail: calendarSummary) {
-                    Button("Gérer") { section = .calendar }.buttonStyle(OutlineButton(compact: true))
-                }
-                SettingRow(title: "Où sont mes cours", detail: storageSummary) {
-                    Button("Changer") { section = .storage }.buttonStyle(OutlineButton(compact: true))
-                }
-            }
-            Text("PLUS DE RÉGLAGES").uiFont(11.5, weight: .semibold).tracking(0.6).foregroundStyle(.secondary)
-                .uiPadding(.top, 6).uiPadding(.leading, 4)
-            VStack(spacing: 0) {
-                ForEach(Array(SettingsSection.allCases.enumerated()), id: \.element) { i, sec in
-                    if i > 0 { Rectangle().fill(Color.line).frame(height: 1).uiPadding(.leading, 50) }
-                    Button { section = sec } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: sec.icon)
-                                .uiFont(12.5, weight: .semibold)
-                                .foregroundStyle(.white)
-                                .uiFrame(width: 26, height: 26)
-                                .background(sec.color, in: RoundedRectangle(cornerRadius: 7))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(sec.title).uiFont(13.5, weight: .medium)
-                                Text(sec.subtitle).uiFont(11.5).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").uiFont(12, weight: .semibold).foregroundStyle(.tertiary)
-                        }
-                        .uiPadding(.horizontal, 14)
-                        .uiPadding(.vertical, 10)
-                        .contentShape(Rectangle())
-                        .hoverFill(Rectangle(), 0.04)
-                    }
-                    .buttonStyle(PressStyle())
-                }
-            }
-            .background(Color.page, in: RoundedRectangle(cornerRadius: 16))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.line))
-            Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.")
-                .uiFont(12).foregroundStyle(.secondary).uiPadding(.leading, 4)
-        }
-    }
-
-    private var calendarSummary: String {
-        var parts: [String] = []
-        if schedule.useMac && schedule.macAccess { parts.append("calendriers du Mac") }
-        if !schedule.feeds.isEmpty { parts.append("\(schedule.feeds.count) lien\(schedule.feeds.count > 1 ? "s" : "") d'agenda") }
-        return parts.isEmpty ? "Pas encore relié" : "Relié : " + parts.joined(separator: " et ")
-    }
-
-    private var storageSummary: String {
-        switch library.location {
-        case .local: return "Sur ce Mac"
-        case .icloud: return "iCloud Drive" + (library.encrypted ? ", chiffrés" : "")
-        case .custom: return (storagePath.isEmpty ? "Autre dossier" : (storagePath as NSString).lastPathComponent) + (library.encrypted ? ", chiffrés" : "")
-        }
-    }
-
-    private var localeRow: some View {
-        SettingRow(title: "Langue des cours") {
-            Picker("", selection: $localeID) {
-                if locales.isEmpty { Text("Français").tag("fr-FR") }
-                ForEach(locales, id: \.self) { l in
-                    Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
-                }
-            }
-            .labelsHidden().uiFrame(width: 180)
-        }
-    }
-
-    @ViewBuilder private func sectionPage(_ sec: SettingsSection) -> some View {
-        Button { section = nil } label: {
-            Label("Réglages", systemImage: "chevron.left").uiFont(13, weight: .medium)
-        }
-        .buttonStyle(PressStyle())
-        .foregroundStyle(.secondary)
-        HStack(spacing: 12) {
-            Image(systemName: sec.icon)
-                .uiFont(15, weight: .semibold).foregroundStyle(.white)
-                .uiFrame(width: 34, height: 34)
-                .background(sec.color, in: RoundedRectangle(cornerRadius: 9))
-            Text(sec.title).uiFont(24, weight: .bold)
-        }
-        switch sec {
-        case .general:
-            appearance
+    private var leftColumn: some View {
+        VStack(spacing: 14) {
+            appearance.id(SettingsSection.general)
+            transcription.id(SettingsSection.transcription)
+            AISettingsCard().id(SettingsSection.ai)
             UpdatesCard()
-            HStack {
-                Text("Revoir la présentation du premier lancement").uiFont(12.5).foregroundStyle(.secondary)
-                Spacer()
-                Button("Revoir") { UserDefaults.standard.set(false, forKey: "onboarded2") }.buttonStyle(OutlineButton(compact: true))
-            }
-        case .transcription: transcription
-        case .organize:
-            subjects
-            KindsCard()
+        }
+    }
 
-        case .calendar: calendars
-        case .ai: AISettingsCard()
-        case .storage:
-            storage
+    private var rightColumn: some View {
+        VStack(spacing: 14) {
+            storage.id(SettingsSection.storage)
+            archiveCard
+            subjects.id(SettingsSection.organize)
+            KindsCard()
+            calendars.id(SettingsSection.calendar)
             privacy
         }
+    }
+
+    /// Fin d'année, bien en vue ; l'archivage demande une confirmation.
+    private var archiveCard: some View {
+        Card {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "archivebox.fill")
+                    .uiFont(18)
+                    .foregroundStyle(.white)
+                    .uiFrame(width: 40, height: 40)
+                    .background(Color(hex: "#f59e0b"), in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Fin d'année").uiFont(15, weight: .semibold)
+                    Text("Mets toute l'année de côté, rangée comme aujourd'hui, et repars de zéro pour la nouvelle. Rien n'est effacé, et tu peux la remettre à tout moment.")
+                        .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack {
+                if !library.archiveLabels.isEmpty {
+                    Menu("Années archivées") {
+                        ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                }
+                Spacer()
+                Button("Archiver l'année…") { archiving = true }.buttonStyle(PrimaryButton())
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(hex: "#f59e0b").opacity(0.45), lineWidth: 1.5))
+        .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
     }
 
     // MARK: - Apparence
@@ -203,13 +140,13 @@ struct SettingsView: View {
                 ThemeOption(value: "dark", label: "Sombre", selection: $theme)
                 ThemeOption(value: "system", label: "Comme le Mac", selection: $theme)
             }
-            SettingRow(title: "Taille de l'interface", detail: "« Suit la fenêtre » : tout grandit quand tu agrandis la fenêtre") {
+            SettingRow(title: "Taille de l'interface", info: "« Suit la fenêtre » : tout grandit quand tu agrandis la fenêtre et rapetisse quand tu la réduis. Sinon, une taille fixe.") {
                 Picker("", selection: $uiScale) {
                     ForEach(UIScale.choices, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: "Taille du texte des cours") {
+            SettingRow(title: "Taille du texte des cours", info: "Taille du texte dans la page de lecture d'un cours.") {
                 Picker("", selection: $textSize) {
                     Text("Petite").tag(0)
                     Text("Moyenne").tag(1)
@@ -234,10 +171,11 @@ struct SettingsView: View {
                 }
                 .labelsHidden().uiFrame(width: 180)
             }
-            SettingRow(title: "Amplifier le micro", detail: "Monte le son quand la voix arrive faiblement (fond d'amphi), le laisse tel quel sinon") {
+            SettingRow(title: "Amplifier le micro", info: "Auto : monte le son quand la voix arrive faiblement (fond d'amphi), le laisse tel quel sinon. Fort : amplifie davantage. Non : le micro tel quel.") {
                 PillPicker(options: MicBoost.choices, selection: $micBoost)
             }
-            SettingRow(title: "Cours en différé", detail: "Dans le navigateur intégré") {
+            MicTestRow()
+            SettingRow(title: "Cours en différé", info: "Pour un cours en vidéo ouvert dans le navigateur intégré : le lire en accéléré, en silence, ou télécharger la vidéo puis la transcrire.") {
                 Picker("", selection: $browserSpeed) {
                     Text("Le plus rapide").tag(0.0)
                     Text("Direct (×1)").tag(1.0)
@@ -247,7 +185,8 @@ struct SettingsView: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: "Nommer et ranger les cours après analyse", detail: Analyzer.modelStatus) {
+            SettingRow(title: "Nommer et ranger les cours après analyse", detail: Analyzer.modelStatus,
+                       info: "À la fin d'une transcription, Plume lit le cours (sur ce Mac) pour lui proposer un titre et la matière où le ranger.") {
                 Picker("", selection: $naming) {
                     Text("Renommer et me proposer le rangement").tag("propose")
                     Text("Tout faire automatiquement").tag("auto")
@@ -255,10 +194,11 @@ struct SettingsView: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: "Utiliser l'emploi du temps pour ranger") {
+            SettingRow(title: "Utiliser l'emploi du temps pour ranger",
+                       info: "Un cours enregistré pendant un créneau de ton emploi du temps est rangé directement dans la matière de ce créneau, avec son type (CM, TD…), sans avoir à deviner d'après le texte.") {
                 Toggle("", isOn: $useCalendar).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
-            SettingRow(title: "Garder l'audio pour le réécouter") {
+            SettingRow(title: "Garder l'audio pour le réécouter", info: "L'enregistrement reste avec la transcription, pour réécouter un passage. Désactivé, seul le texte est gardé (moins de place).") {
                 Toggle("", isOn: $record).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
         }
@@ -271,7 +211,7 @@ struct SettingsView: View {
             Label("Confidentialité", systemImage: "lock").uiFont(15, weight: .semibold)
             Text("La transcription et l'analyse se font toujours sur ce Mac. L'agenda et le cloud ne sont utilisés que si tu les actives.")
                 .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SettingRow(title: "Verrouiller l'app avec Touch ID", detail: "Au lancement, et après 5 min d'absence") {
+            SettingRow(title: "Verrouiller l'app avec Touch ID", info: "Touch ID (ou ton mot de passe) est demandé à l'ouverture de Plume et après 5 minutes d'absence.") {
                 Toggle("", isOn: Binding(get: { lock }, set: { on in
                     if on {
                         Task { if await state.confirmIdentity() { lock = true } }
@@ -314,7 +254,7 @@ struct SettingsView: View {
                     Button("Synchroniser") { Task { await schedule.sync() } }.buttonStyle(OutlineButton(compact: true))
                 }
             }
-            SettingRow(title: "Calendriers du Mac", detail: "Comptes ajoutés dans Réglages Système › Comptes Internet") {
+            SettingRow(title: "Calendriers du Mac", info: "Les calendriers déjà sur ton Mac (iCloud, Google, Exchange… ajoutés dans Réglages Système › Comptes Internet).") {
                 PrivateBadge()
                 Toggle("", isOn: $schedule.useMac).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
@@ -360,7 +300,8 @@ struct SettingsView: View {
                               selected: library.location == .custom) { pickFolder() }
             }
             .disabled(library.moving)
-            SettingRow(title: "Chiffrer les cours envoyés dans le cloud", detail: library.location == .local ? "Utile seulement avec un stockage cloud" : (library.encrypted ? "Chiffré (AES-256), code gardé dans le trousseau" : nil)) {
+            SettingRow(title: "Chiffrer les cours envoyés dans le cloud", detail: library.location == .local ? "Utile seulement avec un stockage cloud" : (library.encrypted ? "Chiffré (AES-256), code gardé dans le trousseau" : nil),
+                       info: "Avec iCloud ou un autre dossier synchronisé : les cours sont chiffrés avant de partir, avec un code que toi seul connais. Les noms des dossiers restent lisibles.") {
                 Toggle("", isOn: Binding(get: { library.location != .local && encrypt }, set: { on in
                     choose(library.location, path: library.location == .custom ? storagePath : nil, encrypt: on)
                 }))
@@ -377,14 +318,10 @@ struct SettingsView: View {
             if library.unreadable > 0 && !library.needsCode {
                 Text("\(library.unreadable) cours chiffrés ne s'ouvrent pas avec le code de ce Mac.").uiFont(12.5).foregroundStyle(.orange)
             }
-            SettingRow(title: "Dossier des cours", detail: "Un dossier par matière et par type ; dans chaque cours, l'enregistrement et la transcription") {
+            SettingRow(title: "Dossier des cours", info: "Un dossier par matière et par type ; dans chaque cours, l'enregistrement et la transcription.") {
                 Button("Ouvrir dans le Finder") { NSWorkspace.shared.open(library.root) }.buttonStyle(OutlineButton(compact: true))
             }
-            SettingRow(title: "Fin d'année", detail: "Met l'année de côté, bien rangée, et repart de zéro pour la nouvelle") {
-                Button("Archiver l'année…") { archiving = true }.buttonStyle(OutlineButton(compact: true))
-            }
         }
-        .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
     }
 
     private func pickFolder() {
@@ -628,7 +565,7 @@ struct UpdatesCard: View {
         Card {
             Text("Mises à jour").uiFont(15, weight: .semibold)
             SettingRow(title: "Mettre à jour automatiquement",
-                       detail: "Plume vérifie sur GitHub s'il y a une nouvelle version, la télécharge et l'installe quand tu la quittes. Seul GitHub est contacté ; rien d'autre n'est envoyé.") {
+                       info: "Plume vérifie sur GitHub s'il y a une nouvelle version, la télécharge et l'installe quand tu la quittes. Seul GitHub est contacté ; rien d'autre n'est envoyé.") {
                 Toggle("", isOn: $auto).toggleStyle(.switch).labelsHidden()
             }
             HStack(spacing: 10) {

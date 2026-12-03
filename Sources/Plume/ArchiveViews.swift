@@ -7,6 +7,7 @@ struct ArchiveYearSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var label = LibraryStore.currentYearLabel()
     @State private var keepSubjects = true
+    @State private var confirm = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -30,17 +31,23 @@ struct ArchiveYearSheet: View {
             HStack {
                 Spacer()
                 Button("Annuler") { dismiss() }.buttonStyle(OutlineButton())
-                Button("Archiver") {
-                    library.archiveYear(label, keepSubjects: keepSubjects)
-                    state.notice = "Année \(label.trimmingCharacters(in: .whitespaces)) archivée. Bonne rentrée !"
-                    dismiss()
-                }
+                Button("Archiver…") { confirm = true }
                 .buttonStyle(PrimaryButton())
                 .disabled(label.trimmingCharacters(in: .whitespaces).isEmpty || library.sessions.isEmpty && library.roots.isEmpty)
             }
         }
         .uiPadding(24)
         .uiFrame(width: 520)
+        .confirmationDialog("Archiver l'année \(label.trimmingCharacters(in: .whitespaces)) ?", isPresented: $confirm) {
+            Button("Archiver l'année", role: .destructive) {
+                library.archiveYear(label, keepSubjects: keepSubjects)
+                state.notice = "Année \(label.trimmingCharacters(in: .whitespaces)) archivée. Bonne rentrée !"
+                dismiss()
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Tes \(library.sessions.count) cours quittent Mes cours et l'accueil pour les archives. Tu pourras les remettre à tout moment.")
+        }
     }
 }
 

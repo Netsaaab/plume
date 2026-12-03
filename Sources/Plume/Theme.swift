@@ -251,11 +251,16 @@ struct SearchField: View {
 struct SettingRow<Trailing: View>: View {
     let title: String
     var detail: String? = nil
+    /// Explication, affichée en passant sur le petit « i ».
+    var info: String? = nil
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).uiFont(13.5)
+                HStack(spacing: 5) {
+                    Text(title).uiFont(13.5)
+                    if let info { InfoDot(text: info) }
+                }
                 if let detail { Text(detail).uiFont(12).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 8)
@@ -471,4 +476,34 @@ extension View {
     }
     /// Bouton plein : un peu plus clair au survol.
     func hoverDim() -> some View { modifier(HoverDim()) }
+}
+
+
+/// Petit « i » : l'explication apparaît quand le curseur passe dessus.
+struct InfoDot: View {
+    let text: String
+    @State private var show = false
+    @State private var hovering = false
+    var body: some View {
+        Image(systemName: "info.circle")
+            .uiFont(11.5)
+            .foregroundStyle(hovering ? Color.primary.opacity(0.75) : Color.secondary.opacity(0.7))
+            .contentShape(Rectangle().inset(by: -4))
+            .onHover { h in
+                hovering = h
+                if h {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if hovering { show = true } }
+                } else {
+                    show = false
+                }
+            }
+            .popover(isPresented: $show, arrowEdge: .top) {
+                Text(text)
+                    .uiFont(12.5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .uiPadding(12)
+                    .frame(width: 270, alignment: .leading)
+            }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
 }

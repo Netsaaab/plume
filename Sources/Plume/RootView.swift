@@ -89,6 +89,7 @@ struct TopBar: View {
     @EnvironmentObject var controller: SessionController
     @Environment(\.uiScale) private var scale
     @Namespace private var tabSpace
+    @State private var quickSettings = false
 
     /// Onglet allumé selon la page.
     private var tab: Page? {
@@ -121,8 +122,12 @@ struct TopBar: View {
                         .keyboardShortcut("]", modifiers: .command)
                         .help(state.forwardStack.isEmpty ? "Suivant (⌘])" : "Aller à « \(state.forwardLabel) » (⌘])")
                     Spacer()
-                    navIcon("gearshape") { withAnimation(.easeInOut(duration: 0.2)) { state.go(.settings) } }
-                        .help("Réglages (⌘,)")
+                    navIcon("gearshape") { quickSettings.toggle() }
+                        .help("Réglages")
+                        .popover(isPresented: $quickSettings, arrowEdge: .bottom) {
+                            QuickSettings { quickSettings = false }
+                                .environmentObject(state).environmentObject(state.updater).environmentObject(state.library)
+                        }
                 }
                 .padding(.trailing, 10)
             }
@@ -364,5 +369,110 @@ struct UpdateBanner: View {
             .uiPadding(18)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+}
+
+
+/// Menu rapide sous la roue : les réglages de tous les jours, puis « Tous les réglages… ».
+struct QuickSettings: View {
+    var close: () -> Void
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var updater: Updater
+    @EnvironmentObject var library: LibraryStore
+    @AppStorage(Pref.theme) private var theme = "system"
+    @AppStorage(Pref.micBoost) private var micBoost = "auto"
+    @AppStorage(Pref.locale) private var localeID = "fr-FR"
+    @State private var locales: [Locale] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach([("light", "Clair", "sun.max"), ("dark", "Sombre", "moon"), ("system", "Auto", "circle.lefthalf.filled")], id: \.0) { t in
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { theme = t.0 } } label: {
+                        Label(t.1, systemImage: t.2)
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .foregroundStyle(theme == t.0 ? Color.page : Color.primary)
+                            .background(theme == t.0 ? Color.primary : Color.soft, in: RoundedRectangle(cornerRadius: 9))
+                            .hoverFill(RoundedRectangle(cornerRadius: 9), theme == t.0 ? 0 : 0.06)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(.bottom, 8)
+            line("Micro", info: "Amplification du micro en amphi") {
+                PillPicker(options: MicBoost.choices, selection: $micBoost)
+            }
+            line("Langue") {
+                Picker("", selection: $localeID) {
+                    if locales.isEmpty { Text("Français").tag("fr-FR") }
+                    ForEach(locales, id: \.self) { l in
+                        Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
+                    }
+                }
+                .labelsHidden().fixedSize()
+            }
+            line("Cours") {
+                Button {
+                    state.settingsSection = .storage
+                    state.go(.settings)
+                    close()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(library.location == .local ? "Sur ce Mac" : library.location == .icloud ? "iCloud Drive" : "Autre dossier")
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(PressStyle())
+            }
+            line("Mise à jour") {
+                switch updater.phase {
+                case .ready:
+                    Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton())
+                case .checking, .downloading:
+                    ProgressView().controlSize(.small)
+                default:
+                    HStack(spacing: 6) {
+                        Text("Version \(updater.currentBuild)").foregroundStyle(.secondary)
+                        Button { Task { await updater.check(manual: true) } } label: { Image(systemName: "arrow.clockwise") }
+                            .buttonStyle(PressStyle())
+                            .help("Rechercher une mise à jour")
+                    }
+                }
+            }
+            Divider().padding(.vertical, 6)
+            Button {
+                state.go(.settings)
+                close()
+            } label: {
+                HStack {
+                    Label("Tous les réglages…", systemImage: "gearshape")
+                    Spacer()
+                    Text("⌘,").foregroundStyle(.tertiary)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.vertical, 6).padding(.horizontal, 6)
+                .hoverFill(RoundedRectangle(cornerRadius: 7), 0.06)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+        }
+        .font(.system(size: 13))
+        .padding(14)
+        .frame(width: 310)
+        .task { locales = await Transcriber.supportedLocales() }
+    }
+
+    private func line<C: View>(_ title: String, info: String? = nil, @ViewBuilder _ content: () -> C) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            content()
+        }
+        .frame(minHeight: 34)
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 }

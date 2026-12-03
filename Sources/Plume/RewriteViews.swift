@@ -496,18 +496,10 @@ struct AISettingsCard: View {
             group("En ligne, avec une clé payante (API)", [.openai, .anthropic, .custom])
             VStack(alignment: .leading, spacing: 4) {
                 Text("Avec ton compte, gratuit ou avec abonnement").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
-                Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans la fenêtre Mise en page IA : Plume prépare la consigne et le cours, tu les colles dans le site, puis tu rapportes la réponse.")
+                Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans Mise en page IA : le site s'ouvre à côté du cours, avec la consigne et le cours prêts à coller.")
                     .uiFont(12).fixedSize(horizontal: false, vertical: true)
             }
             .uiPadding(.top, 6)
-            if AIProvider.ready.count > 1 {
-                SettingRow(title: "IA par défaut") {
-                    Picker("", selection: $preferredRaw) {
-                        ForEach(AIProvider.ready) { p in Text(p.short).tag(p.rawValue) }
-                    }
-                    .labelsHidden().fixedSize()
-                }
-            }
         }
         .sheet(item: $editing, onDismiss: { refresh += 1 }) { p in AIProviderSheet(provider: p) }
     }
@@ -523,15 +515,13 @@ struct AISettingsCard: View {
             else if p.freeNote != nil { FreeBadge() }
             else { PaidBadge() }
             if p.isReady {
-                Text(preferredRaw == p.rawValue ? "Par défaut" : "Prête").uiFont(12)
-                    .foregroundStyle(preferredRaw == p.rawValue ? Color.primary : Color.green)
+                Text("Prête").uiFont(12).foregroundStyle(Color.green)
             }
             if p != .apple {
                 Button(p.isReady ? "Modifier" : "Configurer") { editing = p }.buttonStyle(OutlineButton(compact: true))
             }
         }
         .contextMenu {
-            if p.isReady { Button("Utiliser par défaut") { preferredRaw = p.rawValue } }
             if p != .apple { Button("Configurer…") { editing = p } }
         }
     }
