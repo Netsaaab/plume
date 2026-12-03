@@ -25,8 +25,8 @@ enum Pref {
         UserDefaults.standard.register(defaults: [
             theme: "system", textSize: 1, locale: "fr-FR", browserSpeed: 0.0, naming: "propose",
             useCalendar: true, record: true, mute: true, lock: false, macCalendars: false,
-            storage: "local", encrypt: true, homeSource: "file", semester: "Tout", sort: "recent",
-            kinds: ["CM", "TD"],
+            storage: "local", encrypt: true, homeSource: "mic", semester: "Tout", sort: "recent",
+            kinds: ["CM", "TD"], micBoost: "auto",
         ])
     }
 }
