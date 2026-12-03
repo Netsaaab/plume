@@ -483,7 +483,8 @@ struct MarkdownView: View {
 struct AISettingsCard: View {
     @State private var editing: AIProvider?
     @State private var refresh = 0
-    @AppStorage("ai.provider") private var preferredRaw = ""
+    /// Groupes ouverts (tous fermés au départ).
+    @State private var open: Set<String> = []
 
     var body: some View {
         Card {
@@ -491,22 +492,58 @@ struct AISettingsCard: View {
             Text("Pour remettre tes cours en forme. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac ; avec une IA en ligne, le texte du cours est envoyé à ce service.")
                 .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             let _ = refresh
-            group("Sur ce Mac, gratuites et privées", [.apple, .local])
-            group("En ligne, avec une clé gratuite", [.gemini, .mistral, .openrouter])
-            group("En ligne, avec une clé payante (API)", [.openai, .anthropic, .custom])
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Avec ton compte, gratuit ou avec abonnement").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
-                Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans Mise en page IA : le site s'ouvre à côté du cours, avec la consigne et le cours prêts à coller.")
-                    .uiFont(12).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0) {
+                group("Sur ce Mac, gratuites et privées", [.apple, .local])
+                group("En ligne, avec une clé gratuite", [.gemini, .mistral, .openrouter])
+                group("En ligne, avec une clé payante (API)", [.openai, .anthropic, .custom])
+                section("Avec ton compte (ChatGPT, Claude…)", summary: "sans clé") {
+                    Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans Mise en page IA : le site s'ouvre à côté du cours, avec la consigne et le cours prêts à coller.")
+                        .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .uiPadding(.vertical, 6)
+                }
             }
-            .uiPadding(.top, 6)
         }
         .sheet(item: $editing, onDismiss: { refresh += 1 }) { p in AIProviderSheet(provider: p) }
     }
 
-    @ViewBuilder private func group(_ title: String, _ list: [AIProvider]) -> some View {
-        Text(title).uiFont(12, weight: .semibold).foregroundStyle(.secondary).uiPadding(.top, 6)
-        ForEach(list) { p in row(p) }
+    /// Un groupe d'IA, replié : son titre et combien sont prêtes ; ouvert : ses IA.
+    private func group(_ title: String, _ list: [AIProvider]) -> some View {
+        let ready = list.filter(\.isReady).count
+        let summary = ready == 0 ? "aucune prête" : (ready == 1 ? "1 prête" : "\(ready) prêtes") + " sur \(list.count)"
+        return section(title, summary: summary) {
+            ForEach(list) { p in row(p) }
+        }
+    }
+
+    private func section<C: View>(_ title: String, summary: String, @ViewBuilder _ content: () -> C) -> some View {
+        let isOpen = open.contains(title)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    if isOpen { open.remove(title) } else { open.insert(title) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .uiFont(10.5, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .uiFrame(width: 12)
+                    Text(title).uiFont(13.5)
+                    Spacer()
+                    Text(summary).uiFont(12).foregroundStyle(.secondary)
+                }
+                .uiPadding(.vertical, 9)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            if isOpen {
+                VStack(alignment: .leading, spacing: 0) { content() }
+                    .uiPadding(.leading, 20)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
     private func row(_ p: AIProvider) -> some View {
