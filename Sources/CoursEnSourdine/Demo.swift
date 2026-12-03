@@ -139,6 +139,9 @@ enum Demo {
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) {
                 state.rewriteTarget = RewriteTarget(sessionIDs: [s.id], label: s.title)
             }
+        case "busy":
+            state.page = .calendar
+            state.demoBusy()
         case "ai", "menu-folder", "menu-course":
             state.page = page == "ai" ? .settings : .courses
         case "course":

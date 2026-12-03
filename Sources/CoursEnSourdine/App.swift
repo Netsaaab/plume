@@ -329,6 +329,9 @@ final class AppState: ObservableObject {
 
     // MARK: - Mise en page par une IA
 
+    /// Mode démonstration : une mise en page en cours, pour vérifier la barre du haut.
+    func demoBusy() { rewriteStatus = "Mise en page · IA d'Apple · partie 4/12" }
+
     func askRewrite(_ ids: [UUID], label: String) {
         let list = ids.filter { library.session($0)?.segments.isEmpty == false }
         guard !list.isEmpty else {

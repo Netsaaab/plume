@@ -120,6 +120,19 @@ jobs:
           shoot rewrite light 9
           shoot rewrite-sheet light 10
           shoot ai dark 11
+          # fenêtre étroite avec une tâche en cours : l'état se réduit à une icône animée
+          defaults write fr.coursensourdine.app theme dark
+          open -n --env COURS_DEMO=busy "$APP"
+          sleep 9
+          osascript -e 'tell application "Cours en sourdine" to activate' || true
+          osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set size of window 1 to {950, 680}' || true
+          sleep 2
+          screencapture -x build/capture-12.png || true
+          osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set size of window 1 to {1500, 760}' || true
+          sleep 2
+          screencapture -x build/capture-13.png || true
+          pkill -f CoursEnSourdine || true
+          sleep 2
           # clic droit (menus contextuels) : on vise le texte avec l'accessibilité, puis cliclick
           brew install cliclick >/dev/null 2>&1 || true
           rclick() { # $1 = page, $2 = texte visé, $3 = numéro
