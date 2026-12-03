@@ -385,12 +385,12 @@ final class AppState: ObservableObject {
                 let prefix = ids.count > 1 ? "\(kind.title) \(n + 1)/\(ids.count)" : kind.title
                 rewriteStatus = "\(prefix) · \(provider.short)…"
                 do {
-                    let set = try await StudyMaker.make(kind, text: s.segments.map(\.text).joined(separator: " "), title: s.title,
+                    let deck = try await StudyMaker.make(kind, text: s.segments.map(\.text).joined(separator: " "), title: s.title,
                                                         provider: provider) { [weak self] step in
                         Task { @MainActor in self?.rewriteStatus = "\(prefix) · \(provider.short) · \(step)" }
                     }
                     if var cur = library.session(id) {
-                        cur.study.append(set)
+                        cur.study.append(deck)
                         library.save(cur)
                         done += 1
                     }
@@ -421,14 +421,14 @@ final class AppState: ObservableObject {
         }
         if let kind = StudyKind(rawValue: choice) {
             let p = StudyMaker.parse(kind, t)
-            var set = StudySet(kind: kind, provider: site.name)
-            set.cards = p.0
-            set.quiz = p.1
-            guard set.count > 0 else {
+            var deck = StudySet(kind: kind, provider: site.name)
+            deck.cards = p.0
+            deck.quiz = p.1
+            guard deck.count > 0 else {
                 return "Je ne trouve pas de \(kind == .cards ? "fiches" : "questions") dans cette réponse. Copie toute la réponse de \(site.name) avec son bouton « Copier », puis réessaie."
             }
-            s.study.append(set)
-            notice = "\(set.count) \(kind == .cards ? "fiches ajoutées" : "questions ajoutées") : onglet « Réviser » du cours."
+            s.study.append(deck)
+            notice = "\(deck.count) \(kind == .cards ? "fiches ajoutées" : "questions ajoutées") : onglet « Réviser » du cours."
         } else {
             let style = AIStyle(rawValue: choice) ?? .structured
             s.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: site.name, model: "", text: t))

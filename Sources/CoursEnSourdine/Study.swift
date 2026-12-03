@@ -109,12 +109,12 @@ enum StudyMaker {
     static func make(_ kind: StudyKind, text: String, title: String, provider: AIProvider,
                      progress: @escaping @Sendable (String) -> Void) async throws -> StudySet {
         let total = target(kind, length: text.count)
-        var set = StudySet(kind: kind, provider: provider.short)
+        var deck = StudySet(kind: kind, provider: provider.short)
         if text.count <= provider.chunkSize {
             progress("rédaction")
             let raw = try await ask(kind, count: total, material: "Transcription du cours :\n\(text)", title: title, provider: provider)
-            set.cards = raw.0
-            set.quiz = raw.1
+            deck.cards = raw.0
+            deck.quiz = raw.1
         } else {
             let notes = try await Digest.notes(text: text, title: title, provider: provider, detail: .medium, progress: progress)
             let groups = Digest.batches(notes.map { ($0.topic.isEmpty ? "" : "## \($0.topic)\n") + $0.text }, limit: provider.noteBudget)
@@ -124,17 +124,17 @@ enum StudyMaker {
                 let share = max(3, Int((Double(total) / Double(groups.count)).rounded(.up)))
                 do {
                     let r = try await ask(kind, count: share, material: "Notes prises pendant le cours :\n\(g)", title: title, provider: provider)
-                    set.cards += r.0
-                    set.quiz += r.1
+                    deck.cards += r.0
+                    deck.quiz += r.1
                 } catch {
-                    if set.count == 0 && i == groups.count - 1 { throw error }
+                    if deck.count == 0 && i == groups.count - 1 { throw error }
                 }
             }
         }
-        set.cards = dedupe(set.cards, key: \.front)
-        set.quiz = dedupe(set.quiz, key: \.question)
-        if set.count == 0 { throw AIError.empty }
-        return set
+        deck.cards = dedupe(deck.cards, key: \.front)
+        deck.quiz = dedupe(deck.quiz, key: \.question)
+        if deck.count == 0 { throw AIError.empty }
+        return deck
     }
 
     private static func ask(_ kind: StudyKind, count: Int, material: String, title: String,

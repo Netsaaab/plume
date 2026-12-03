@@ -44,9 +44,9 @@ struct StudyPanel: View {
                 Group {
                     if let c = current {
                         if c.kind == .cards {
-                            CardsRunner(set: c) { save($0) }.id(c.id)
+                            CardsRunner(deck: c) { save($0) }.id(c.id)
                         } else {
-                            QuizRunner(set: c) { save($0) }.id(c.id)
+                            QuizRunner(deck: c) { save($0) }.id(c.id)
                         }
                     } else {
                         VStack(spacing: 10) {
@@ -91,23 +91,23 @@ struct StudyPanel: View {
 
 /// Fiches : clic (ou espace) pour retourner, puis « Je savais » / « À revoir ».
 struct CardsRunner: View {
-    @State var set: StudySet
+    @State var deck: StudySet
     let onChange: (StudySet) -> Void
     @State private var index = 0
     @State private var flipped = false
     @State private var onlyMissed = false
 
     private var order: [Int] {
-        set.cards.indices.filter { !onlyMissed || set.cards[$0].known != true }
+        deck.cards.indices.filter { !onlyMissed || deck.cards[$0].known != true }
     }
 
     var body: some View {
         let list = order
-        let known = set.cards.filter { $0.known == true }.count
+        let known = deck.cards.filter { $0.known == true }.count
         VStack(spacing: 18) {
             HStack {
-                Text("\(known) sue\(known > 1 ? "s" : "") sur \(set.cards.count)").uiFont(13).foregroundStyle(.secondary)
-                ProgressView(value: Double(known), total: Double(max(1, set.cards.count))).frame(width: 160)
+                Text("\(known) sue\(known > 1 ? "s" : "") sur \(deck.cards.count)").uiFont(13).foregroundStyle(.secondary)
+                ProgressView(value: Double(known), total: Double(max(1, deck.cards.count))).frame(width: 160)
                 Spacer()
                 Toggle("Seulement celles à revoir", isOn: $onlyMissed)
                     .toggleStyle(.checkbox).uiFont(12.5)
@@ -118,17 +118,17 @@ struct CardsRunner: View {
                     Image(systemName: "checkmark.seal").uiFont(30).foregroundStyle(.green)
                     Text("Tout est su !").uiFont(16, weight: .semibold)
                     Button("Tout reprendre") {
-                        for i in set.cards.indices { set.cards[i].known = nil }
+                        for i in deck.cards.indices { deck.cards[i].known = nil }
                         onlyMissed = false
                         index = 0
-                        onChange(set)
+                        onChange(deck)
                     }
                     .buttonStyle(OutlineButton(compact: true))
                 }
                 .frame(maxWidth: .infinity, minHeight: 260)
             } else {
                 let i = list[min(index, list.count - 1)]
-                let card = set.cards[i]
+                let card = deck.cards[i]
                 Button { withAnimation(.easeInOut(duration: 0.25)) { flipped.toggle() } } label: {
                     VStack(spacing: 14) {
                         Text(flipped ? "RÉPONSE" : "QUESTION")
@@ -173,8 +173,8 @@ struct CardsRunner: View {
     }
 
     private func mark(_ i: Int, _ ok: Bool, _ n: Int) {
-        set.cards[i].known = ok
-        onChange(set)
+        deck.cards[i].known = ok
+        onChange(deck)
         flipped = false
         if onlyMissed && ok {
             index = min(index, max(0, n - 2))
@@ -186,7 +186,7 @@ struct CardsRunner: View {
 
 /// Quiz : une question à la fois, correction immédiate, score à la fin.
 struct QuizRunner: View {
-    @State var set: StudySet
+    @State var deck: StudySet
     let onChange: (StudySet) -> Void
     @State private var index = 0
     @State private var picked: Int?
@@ -196,10 +196,10 @@ struct QuizRunner: View {
     var body: some View {
         if finished {
             VStack(spacing: 12) {
-                Text("\(score) / \(set.quiz.count)").uiFont(40, weight: .bold).monospacedDigit()
-                Text(score == set.quiz.count ? "Sans faute !" : score * 2 >= set.quiz.count ? "Bien joué." : "Encore un tour pour bien le retenir.")
+                Text("\(score) / \(deck.quiz.count)").uiFont(40, weight: .bold).monospacedDigit()
+                Text(score == deck.quiz.count ? "Sans faute !" : score * 2 >= deck.quiz.count ? "Bien joué." : "Encore un tour pour bien le retenir.")
                     .uiFont(15).foregroundStyle(.secondary)
-                if let best = set.bestScore { Text("Meilleur score : \(best) / \(set.quiz.count)").uiFont(12.5).foregroundStyle(.secondary) }
+                if let best = deck.bestScore { Text("Meilleur score : \(best) / \(deck.quiz.count)").uiFont(12.5).foregroundStyle(.secondary) }
                 Button("Recommencer") {
                     index = 0; picked = nil; score = 0; finished = false
                 }
@@ -207,15 +207,15 @@ struct QuizRunner: View {
                 .padding(.top, 6)
             }
             .frame(maxWidth: .infinity, minHeight: 300)
-        } else if set.quiz.indices.contains(index) {
-            let q = set.quiz[index]
+        } else if deck.quiz.indices.contains(index) {
+            let q = deck.quiz[index]
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("Question \(index + 1) sur \(set.quiz.count)").uiFont(12.5).foregroundStyle(.secondary)
+                    Text("Question \(index + 1) sur \(deck.quiz.count)").uiFont(12.5).foregroundStyle(.secondary)
                     Spacer()
                     Text("Score : \(score)").uiFont(12.5).monospacedDigit().foregroundStyle(.secondary)
                 }
-                ProgressView(value: Double(index), total: Double(set.quiz.count))
+                ProgressView(value: Double(index), total: Double(deck.quiz.count))
                 Text(q.question).uiFont(19, weight: .semibold).fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(q.choices.enumerated()), id: \.offset) { i, choice in
                     Button { answer(i, q) } label: {
@@ -243,7 +243,7 @@ struct QuizRunner: View {
                     }
                     HStack {
                         Spacer()
-                        Button(index + 1 < set.quiz.count ? "Question suivante" : "Voir le score") { next() }
+                        Button(index + 1 < deck.quiz.count ? "Question suivante" : "Voir le score") { next() }
                             .buttonStyle(PrimaryButton())
                             .keyboardShortcut(.defaultAction)
                     }
@@ -266,13 +266,13 @@ struct QuizRunner: View {
 
     private func next() {
         picked = nil
-        if index + 1 < set.quiz.count {
+        if index + 1 < deck.quiz.count {
             index += 1
         } else {
             finished = true
-            if score > (set.bestScore ?? -1) {
-                set.bestScore = score
-                onChange(set)
+            if score > (deck.bestScore ?? -1) {
+                deck.bestScore = score
+                onChange(deck)
             }
         }
     }
