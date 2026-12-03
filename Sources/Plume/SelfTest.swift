@@ -381,7 +381,6 @@ extension SelfTest {
 
         let lib = LibraryStore()
         wait(2.5)
-        if !exists("Contrats spéciaux/CM/Contrats spéciaux — CM.docx") { fails.append("document du dossier absent : \(list("Contrats spéciaux/CM"))") }
         let rich = RichText.attributed("# Titre\n## I. Partie\n- Point **gras** et *italique*\nTexte.")
         if !rich.string.contains("•\tPoint gras et italique") || rich.string.contains("**") { fails.append("mise en forme : \(rich.string.debugDescription)") }
         let course = "Contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat"
@@ -401,7 +400,6 @@ extension SelfTest {
         matiere.name = "Droit des contrats spéciaux"
         lib.saveSubject(matiere)
         wait(2.5)
-        if !exists("Droit des contrats spéciaux/CM/Droit des contrats spéciaux — CM.docx") { fails.append("document après renommage : \(list("Droit des contrats spéciaux/CM"))") }
         if exists("Contrats spéciaux") { fails.append("ancien dossier de matière resté : \(list("Contrats spéciaux"))") }
         if !exists("Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat/enregistrement.m4a") {
             fails.append("renommage de la matière : \(list(""))")

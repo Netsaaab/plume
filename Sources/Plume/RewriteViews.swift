@@ -323,18 +323,8 @@ struct RewritePanel: View {
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(OutlineButton(compact: true))
-                    .help("Copier le cours mis en forme (titres, listes, gras), à coller dans Word, Pages, Google Docs ou Notes")
-                    if let doc = library.documentURL(for: session.subjectID), library.keepsDocuments, !library.encrypted {
-                        Button {
-                            NSWorkspace.shared.open(doc)
-                        } label: {
-                            Label("Document du dossier", systemImage: "doc.richtext")
-                        }
-                        .buttonStyle(OutlineButton(compact: true))
-                        .help("« \(doc.lastPathComponent) » : tous les cours de ce dossier mis en page, chacun à la suite du précédent")
-                    }
+                    .help("Copier la mise en page avec sa mise en forme (titres, listes, gras), pour la coller à la suite de ton cours dans Word, Pages, Google Docs ou Notes")
                     Menu("Exporter") {
-                        Button("Word (.docx)…") { export(c, ext: "docx") }
                         Button("Markdown (.md)…") { export(c, ext: "md") }
                         Button("Texte (.txt)…") { export(c, ext: "txt") }
                     }
@@ -385,13 +375,7 @@ struct RewritePanel: View {
         panel.nameFieldStringValue = "\(session.title) – \(r.style.title)".replacingOccurrences(of: "/", with: "-") + "." + ext
         panel.allowedContentTypes = [UTType(filenameExtension: ext) ?? .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if ext == "docx" {
-            var doc = r.text
-            if !doc.hasPrefix("#") { doc = "# \(session.title)\n\n" + doc }
-            try? RichText.docx(RichText.attributed(doc))?.write(to: url)
-        } else {
-            try? r.text.write(to: url, atomically: true, encoding: .utf8)
-        }
+        try? r.text.write(to: url, atomically: true, encoding: .utf8)
     }
 }
 

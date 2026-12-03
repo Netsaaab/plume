@@ -45,7 +45,6 @@ final class LibraryStore: ObservableObject {
     private var folders: [UUID: URL] = [:]
     /// Enregistrement rangé dans le dossier du cours, par nom de fichier audio.
     private var audioIndex: [String: URL] = [:]
-    private var docWork: DispatchWorkItem?
 
     static let folderName = "Plume"
     static let oldFolderName = "Cours en sourdine"
@@ -300,7 +299,6 @@ final class LibraryStore: ObservableObject {
         migrateFolders()
         mergeDuplicateFolders()
         if !legacy.isEmpty { migrateLegacy(legacy) }
-        scheduleDocuments()
         if waiting {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.load() }
         }
@@ -411,7 +409,6 @@ final class LibraryStore: ObservableObject {
         if let a = s.audioFile, let old = audioIndex[a], let current, old.deletingLastPathComponent().standardizedFileURL == current.standardizedFileURL {
             audioIndex[a] = target.appendingPathComponent(old.lastPathComponent)
         }
-        if !s.rewrites.isEmpty || current?.standardizedFileURL != target.standardizedFileURL { scheduleDocuments() }
         let text = k == nil ? Self.plainText(s, path: path(of: s.subjectID)) : nil
         let layout = k == nil ? s.rewrites.last.map { "# \(s.title)\n\n" + $0.text } : nil
         let keep = Set(subjectFolders(base).map(\.standardizedFileURL.path) + [base.standardizedFileURL.path])
@@ -496,7 +493,6 @@ final class LibraryStore: ObservableObject {
     }
 
     func delete(_ s: Session) {
-        if !s.rewrites.isEmpty { scheduleDocuments() }   // différé : le cours est déjà retiré quand le document est réécrit
         sessions.removeAll { $0.id == s.id }
         archivedSessions.removeAll { $0.id == s.id }
         pendingSave[s.id]?.cancel()
@@ -619,65 +615,6 @@ final class LibraryStore: ObservableObject {
             }
             return nil
         }.value
-    }
-
-    // MARK: - Document de chaque dossier (les cours mis en page, l'un à la suite de l'autre)
-
-    var keepsDocuments: Bool { UserDefaults.standard.object(forKey: Pref.courseDocument) as? Bool ?? true }
-
-    /// Dossier d'une matière ou d'un sous-dossier, sur le disque.
-    func folderDirectory(_ id: UUID) -> URL? {
-        guard let subj = subject(id), let comps = subjectComponents(id) else { return nil }
-        var u = yearBase(writeRoot, archive: subj.archive)
-        for c in comps { u.appendPathComponent(c, isDirectory: true) }
-        return u
-    }
-
-    func documentURL(for folderID: UUID?) -> URL? {
-        guard let id = folderID else { return nil }
-        return folderDirectory(id)?.appendingPathComponent(documentName(for: id))
-    }
-
-    private var docListURL: URL { localRoot.appendingPathComponent("documents.json") }
-
-    func scheduleDocuments() {
-        docWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.writeDocuments() }
-        docWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
-    }
-
-    /// Réécrit le document de chaque dossier qui a des cours mis en page ; retire ceux qui n'ont plus lieu d'être.
-    /// Jamais en clair dans un cloud chiffré.
-    private func writeDocuments() {
-        var jobs: [(URL, Data)] = []
-        var now: [String] = []
-        if keepsDocuments && key == nil {
-            let ids = Set((sessions + archivedSessions).filter { !$0.rewrites.isEmpty }.compactMap(\.subjectID))
-            for id in ids {
-                guard let url = documentURL(for: id) else { continue }
-                let doc = Self.buildDocument(title: path(of: id) ?? "Cours", courses: laidOutCourses(in: id))
-                guard let data = RichText.docx(doc) else { continue }
-                jobs.append((url, data))
-                now.append(url.standardizedFileURL.path)
-            }
-        }
-        let before = (try? JSONDecoder().decode([String].self, from: Data(contentsOf: docListURL))) ?? []
-        let stale = Set(before).subtracting(now)
-        let keep = Set(subjectFolders(writeRoot).map(\.standardizedFileURL.path) + [root.standardizedFileURL.path])
-        let list = docListURL
-        io.async {
-            let fm = FileManager.default
-            for p in stale {
-                try? fm.removeItem(atPath: p)
-                Self.prune(URL(fileURLWithPath: p).deletingLastPathComponent(), keep: keep)
-            }
-            for (u, d) in jobs {
-                try? fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? d.write(to: u, options: .atomic)
-            }
-            try? JSONEncoder().encode(now).write(to: list, options: .atomic)
-        }
     }
 
     // MARK: - Archiver l'année
@@ -925,7 +862,6 @@ final class LibraryStore: ObservableObject {
             for d in dirs { try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
         }
         relocateAll()
-        scheduleDocuments()
     }
 
     /// Matière dont le nom ou un mot-clé apparaît dans `text` (le plus long gagne).

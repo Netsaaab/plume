@@ -10,7 +10,6 @@ struct SettingsView: View {
     @AppStorage(Pref.textSize) private var textSize = 1
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @State private var archiving = false
-    @AppStorage(Pref.courseDocument) private var courseDocument = true
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
@@ -185,13 +184,7 @@ struct SettingsView: View {
         case .organize:
             subjects
             KindsCard()
-            Card {
-                SettingRow(title: "Un document Word par dossier",
-                           detail: "Dans chaque matière (et chaque type), un document qui enchaîne les cours mis en page, chacun à la suite du précédent. Il se met à jour tout seul.") {
-                    Toggle("", isOn: $courseDocument).toggleStyle(.switch).labelsHidden()
-                        .onChange(of: courseDocument) { _, _ in library.scheduleDocuments() }
-                }
-            }
+
         case .calendar: calendars
         case .ai: AISettingsCard()
         case .storage:

@@ -1,7 +1,7 @@
 import AppKit
 
-/// Le cours mis en page, prêt à partir ailleurs : texte mis en forme (titres, listes, gras) pour Word, Pages,
-/// Google Docs ou Notes, et un document par dossier qui enchaîne les cours dans l'ordre, chacun à la suite du précédent.
+/// Copie du cours mis en page avec sa mise en forme (titres, listes, gras), pour le coller dans son propre
+/// document (Word, Pages, Google Docs, Notes…), à la suite du cours précédent.
 enum RichText {
     static let bodyFont = "Helvetica Neue"
 
@@ -107,53 +107,13 @@ enum RichText {
         pb.setString(markdown, forType: .string)
     }
 
-    /// Document Word (.docx).
-    static func docx(_ a: NSAttributedString) -> Data? {
-        try? a.data(from: NSRange(location: 0, length: a.length),
-                    documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
-    }
 }
 
 extension LibraryStore {
-    /// Nom du document d'un dossier : « Contrats spéciaux — CM.docx ».
-    func documentName(for folderID: UUID) -> String {
-        Self.clean((path(of: folderID) ?? "Cours").replacingOccurrences(of: " › ", with: " — "), max: 90) + ".docx"
-    }
-
     /// Cours d'un dossier qui ont une mise en page, dans l'ordre où ils ont eu lieu.
     func laidOutCourses(in folderID: UUID) -> [Session] {
         (sessions + archivedSessions)
             .filter { $0.subjectID == folderID && !$0.rewrites.isEmpty }
             .sorted { $0.when < $1.when }
-    }
-
-    /// Le document qui enchaîne les cours d'un dossier : chaque cours à la suite du précédent.
-    static func buildDocument(title: String, courses: [Session]) -> NSAttributedString {
-        let doc = NSMutableAttributedString()
-        let head = NSMutableParagraphStyle()
-        head.paragraphSpacing = 4
-        doc.append(NSAttributedString(string: title + "\n", attributes: [
-            .font: NSFont(name: RichText.bodyFont + " Bold", size: 24) ?? NSFont.boldSystemFont(ofSize: 24),
-            .foregroundColor: NSColor.black, .paragraphStyle: head]))
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
-        f.dateStyle = .long
-        for (i, s) in courses.enumerated() {
-            let p = NSMutableParagraphStyle()
-            p.paragraphSpacingBefore = i == 0 ? 16 : 30
-            p.paragraphSpacing = 2
-            doc.append(NSAttributedString(string: s.title + "\n", attributes: [
-                .font: NSFont(name: RichText.bodyFont + " Bold", size: 20) ?? NSFont.boldSystemFont(ofSize: 20),
-                .foregroundColor: NSColor.black, .paragraphStyle: p]))
-            let meta = NSMutableParagraphStyle()
-            meta.paragraphSpacing = 10
-            doc.append(NSAttributedString(string: ([s.kind, f.string(from: s.when)].compactMap { $0 }).joined(separator: " · ") + "\n", attributes: [
-                .font: NSFont(name: RichText.bodyFont, size: 11) ?? NSFont.systemFont(ofSize: 11),
-                .foregroundColor: NSColor.darkGray, .paragraphStyle: meta]))
-            if let r = s.rewrites.last {
-                doc.append(RichText.attributed(r.text, demoteFirstTitle: true))
-            }
-        }
-        return doc
     }
 }
