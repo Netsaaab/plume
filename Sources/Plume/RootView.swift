@@ -471,8 +471,8 @@ struct QuickSettings: View {
 
     private func line<C: View>(_ title: String, info: String? = nil, @ViewBuilder _ content: () -> C) -> some View {
         HStack {
-            Text(title)
-            Spacer()
+            Text(title).fixedSize()
+            Spacer(minLength: 12)
             content()
         }
         .frame(minHeight: 34)
