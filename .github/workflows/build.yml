@@ -20,6 +20,28 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Préparer la signature fixe de Plume
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_P12" ]; then echo "Pas de certificat : signature ad hoc"; exit 0; fi
+          KC="$RUNNER_TEMP/plume-signature.keychain-db"
+          KCPASS="$(openssl rand -hex 16)"
+          security create-keychain -p "$KCPASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPASS" "$KC"
+          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/plume.p12"
+          security import "$RUNNER_TEMP/plume.p12" -k "$KC" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/plume.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          ID=$(security find-identity -p codesigning "$KC" | awk '/\)/ {print $2; exit}')
+          if [ -z "$ID" ]; then ID=$(security find-certificate -a -Z "$KC" | awk '/SHA-1 hash:/ {print $3; exit}'); fi
+          echo "SIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+          echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+          echo "Certificat importé : $ID"
+
       - name: Fabriquer l'app
         run: ./scripts/build-app.sh
 
