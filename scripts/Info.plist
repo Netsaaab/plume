@@ -19,6 +19,7 @@
   <key>NSMicrophoneUsageDescription</key><string>Cours en sourdine utilise le micro pour retranscrire un cours en présentiel.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Cours en sourdine lit ton emploi du temps, sur ce Mac, pour relier chaque créneau à sa transcription et ranger tes cours. Rien n'est envoyé.</string>
   <key>NSCalendarsUsageDescription</key><string>Cours en sourdine lit ton emploi du temps, sur ce Mac, pour relier chaque créneau à sa transcription et ranger tes cours. Rien n'est envoyé.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NSSpeechRecognitionUsageDescription</key><string>La reconnaissance vocale de macOS transforme le cours en texte, directement sur ton Mac.</string>
 </dict>
 </plist>

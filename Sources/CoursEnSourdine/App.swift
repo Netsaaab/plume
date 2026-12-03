@@ -44,6 +44,10 @@ final class AppState: ObservableObject {
     @Published var findText = ""
     /// Matières trouvées dans l'emploi du temps, à proposer (fenêtre de création).
     @Published var detected: [DetectedSubject]?
+    /// Cours à mettre en page par une IA (fenêtre de choix).
+    @Published var rewriteTarget: RewriteTarget?
+    @Published private(set) var rewriteStatus: String?
+    @Published private(set) var rewritingIDs: Set<UUID> = []
 
     private var pendingEvent: CourseEvent?
     private var resignedAt: Date?
@@ -322,6 +326,51 @@ final class AppState: ObservableObject {
         library.save(s)
     }
 
+    // MARK: - Mise en page par une IA
+
+    func askRewrite(_ ids: [UUID], label: String) {
+        let list = ids.filter { library.session($0)?.segments.isEmpty == false }
+        guard !list.isEmpty else {
+            notice = "Rien à mettre en page : aucun texte transcrit."
+            return
+        }
+        rewriteTarget = RewriteTarget(sessionIDs: list, label: label)
+    }
+
+    func startRewrite(_ ids: [UUID], style: AIStyle, custom: String, provider: AIProvider) {
+        rewritingIDs.formUnion(ids)
+        Task {
+            var done = 0
+            for (n, id) in ids.enumerated() {
+                guard let s = library.session(id), !s.segments.isEmpty else { continue }
+                let prefix = ids.count > 1 ? "Mise en page \(n + 1)/\(ids.count)" : "Mise en page"
+                rewriteStatus = "\(prefix) · \(provider.short)…"
+                do {
+                    let text = try await Rewriter.run(text: s.segments.map(\.text).joined(separator: " "), title: s.title,
+                                                      style: style, custom: custom, provider: provider) { [weak self] step in
+                        Task { @MainActor in self?.rewriteStatus = "\(prefix) · \(provider.short) · \(step)" }
+                    }
+                    if var cur = library.session(id) {
+                        cur.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: provider.short,
+                                                    model: provider == .apple ? "" : provider.model, text: text))
+                        library.save(cur)
+                        done += 1
+                    }
+                } catch {
+                    notice = "Mise en page impossible : \(error.localizedDescription)"
+                    rewritingIDs.subtract(ids)
+                    rewriteStatus = nil
+                    return
+                }
+                rewritingIDs.remove(id)
+            }
+            rewriteStatus = nil
+            if done > 0 {
+                notice = done == 1 ? "Mise en page terminée : onglet « Mise en page » du cours." : "\(done) cours mis en page."
+            }
+        }
+    }
+
     // MARK: - Matières tirées de l'emploi du temps
 
     func detectSubjects() -> [DetectedSubject] {
@@ -482,4 +531,11 @@ enum TimeParse {
         default: return p[0] * 3600 + p[1] * 60 + p[2]
         }
     }
+}
+
+
+struct RewriteTarget: Identifiable {
+    let id = UUID()
+    let sessionIDs: [UUID]
+    let label: String
 }

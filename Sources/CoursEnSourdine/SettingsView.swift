@@ -30,6 +30,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Réglages").font(.system(size: 26, weight: .bold))
@@ -37,6 +38,7 @@ struct SettingsView: View {
                     VStack(spacing: 14) {
                         appearance
                         transcription
+                        AISettingsCard().id("ia")
                         privacy
                     }
                     VStack(spacing: 14) {
@@ -59,6 +61,8 @@ struct SettingsView: View {
             .padding(.horizontal, 24)
             .padding(.top, 6)
             .padding(.bottom, 30)
+        }
+        .onAppear { if Demo.page == "ai" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("ia", anchor: .top) } } }
         }
         .task { locales = await Transcriber.supportedLocales() }
         .sheet(item: $feedKind) { k in FeedSheet(kind: k).environmentObject(schedule).environmentObject(state) }

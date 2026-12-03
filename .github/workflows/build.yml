@@ -117,9 +117,53 @@ jobs:
           shoot home dark 6
           shoot onboarding dark 7
           shoot sheet light 8
+          shoot rewrite light 9
+          shoot rewrite-sheet light 10
+          shoot ai dark 11
+          # clic droit (menus contextuels) : on vise le texte avec l'accessibilité, puis cliclick
+          brew install cliclick >/dev/null 2>&1 || true
+          rclick() { # $1 = page, $2 = texte visé, $3 = numéro
+            defaults write fr.coursensourdine.app theme light
+            open -n --env COURS_DEMO="$1" "$APP"
+            sleep 9
+            osascript -e 'tell application "Cours en sourdine" to activate' || true
+            sleep 1
+            POS=$(osascript - "$2" <<'OSA'
+          on run argv
+            set target to item 1 of argv
+            tell application "System Events"
+              tell process "CoursEnSourdine"
+                repeat with e in (entire contents of window 1)
+                  try
+                    if role of e is "AXStaticText" and value of e is target then
+                      set p to position of e
+                      set s to size of e
+                      return ((item 1 of p) + (item 1 of s) div 2) & "," & ((item 2 of p) + (item 2 of s) div 2)
+                    end if
+                  end try
+                end repeat
+              end tell
+            end tell
+            return ""
+          end run
+          OSA
+            )
+            POS=$(echo "$POS" | tr -d ' ')
+            echo "position de « $2 » : $POS"
+            if [ -n "$POS" ] && command -v cliclick >/dev/null; then
+              cliclick "rc:$POS"
+              sleep 1.5
+              screencapture -x "build/capture-$3.png" || true
+              cliclick "kp:esc" || true
+            fi
+            pkill -f CoursEnSourdine || true
+            sleep 2
+          }
+          rclick menu-folder "Droit des sociétés" 12
+          rclick menu-course "Séance 7 · Les conventions réglementées" 13
           defaults write fr.coursensourdine.app theme system
           log show --last 3m --predicate 'process == "CoursEnSourdine"' --style compact 2>/dev/null | grep -iE "fault|crash|fatal" | head -20 || true
-          for i in 1 2 3 4 5 6 7 8; do
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
             if [ -f build/capture-$i.png ]; then
               sips -Z 1000 -s format jpeg -s formatOptions 40 build/capture-$i.png --out build/petit-$i.jpg >/dev/null
               echo "CAPTURE-$i-DEBUT"

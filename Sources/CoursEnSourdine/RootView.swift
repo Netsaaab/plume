@@ -35,6 +35,9 @@ struct RootView: View {
                 OnboardingView(done: { onboarded = true })
             }
         }
+        .sheet(item: $state.rewriteTarget) { t in
+            RewriteSheet(target: t).environmentObject(state)
+        }
         .sheet(item: $state.editingSubject) { s in
             SubjectEditor(subject: s).environmentObject(library).environmentObject(state)
         }
@@ -76,6 +79,16 @@ struct TopBar: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            // bande des boutons de la fenêtre (fermer, réduire, agrandir)
+            Color.clear.frame(height: 30)
+            // séparation, de la couleur des séparateurs du thème (clair ou sombre)
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+            bar
+        }
+    }
+
+    private var bar: some View {
         ZStack {
             HStack(spacing: 8) {
                 // retour, bien séparé des boutons de la fenêtre
@@ -96,6 +109,15 @@ struct TopBar: View {
                 .keyboardShortcut("[", modifiers: .command)
                 .help("Précédent (⌘[)")
                 Spacer()
+                if let r = state.rewriteStatus {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(r).lineLimit(1)
+                    }
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 240, alignment: .trailing)
+                }
                 if controller.isActive, state.page != .live, state.page != .home {
                     Button { state.go(.live) } label: {
                         HStack(spacing: 6) {
@@ -111,16 +133,15 @@ struct TopBar: View {
             }
             // onglets au centre de la barre
             HStack(spacing: 2) {
-                tabButton("Accueil", "house", .home)
                 tabButton("Mes cours", "list.bullet", .courses)
+                tabButton("Accueil", "house", .home)
                 tabButton("Emploi du temps", "calendar", .calendar)
             }
             .padding(3)
             .background(Color.soft, in: Capsule())
         }
-        .padding(.leading, 92)
-        .padding(.trailing, 14)
-        .frame(height: 52)
+        .padding(.horizontal, 14)
+        .frame(height: 48)
     }
 
     private func tabButton(_ title: String, _ icon: String, _ page: Page) -> some View {

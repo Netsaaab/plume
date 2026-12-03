@@ -165,6 +165,8 @@ struct Session: Codable, Identifiable, Hashable {
     var analyzing = false
     var themes: [String] = []
     var lastPosition: Double = 0
+    /// Mises en page par une IA (fiche condensée, cours structuré…)
+    var rewrites: [Rewrite] = []
 
     init(title: String, source: SourceKind, sourceName: String = "", speed: Double = 1,
          locale: String = "fr-FR", status: Status = .done) {
@@ -178,7 +180,7 @@ struct Session: Codable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, folder, created, source, sourceName, speed, locale, duration, segments, audioFile, status
-        case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition
+        case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites
     }
 
     init(from d: Decoder) throws {
@@ -204,6 +206,7 @@ struct Session: Codable, Identifiable, Hashable {
         analyzing = try c.decodeIfPresent(Bool.self, forKey: .analyzing) ?? false
         themes = try c.decodeIfPresent([String].self, forKey: .themes) ?? []
         lastPosition = try c.decodeIfPresent(Double.self, forKey: .lastPosition) ?? 0
+        rewrites = (try? c.decodeIfPresent([Rewrite].self, forKey: .rewrites)) ?? []
     }
 
     /// Moment du cours : l'heure réelle si on la connaît, sinon la date de transcription.

@@ -458,6 +458,10 @@ struct SuggestionCard: View {
                         state.go(.course(session.id))
                     }
                     .buttonStyle(OutlineButton())
+                    Button {
+                        state.askRewrite([session.id], label: title.isEmpty ? session.title : title)
+                    } label: { Label("Mise en page IA", systemImage: "sparkles") }
+                    .buttonStyle(OutlineButton())
                     Spacer()
                     Button("Plus tard") { state.finishedID = nil }
                         .buttonStyle(.plain).foregroundStyle(.secondary).font(.system(size: 13))
@@ -648,6 +652,7 @@ struct FinishedCard: View {
                             }
                             Spacer()
                             if !s.segments.isEmpty {
+                                RewriteButton(ids: [s.id], label: s.title)
                                 Button("Ouvrir le cours") {
                                     state.finishedID = nil
                                     state.go(.course(s.id))

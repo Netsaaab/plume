@@ -275,6 +275,14 @@ struct FolderSection: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
+                if !all.isEmpty {
+                    Button { state.askRewrite(all.map(\.id), label: "\(all.count) cours de « \(folder.name) »") } label: {
+                        Image(systemName: "sparkles")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Mise en page IA de tous les cours de « \(folder.name) »")
+                }
                 Menu {
                     FolderContextMenu(folder: folder, onDelete: onDelete)
                 } label: {
@@ -440,6 +448,7 @@ struct CourseContextMenu: View {
             }
         }
         Button("Proposer un nom et un rangement") { state.analyze(session, force: true) }
+        Button("Mise en page IA…") { state.askRewrite([session.id], label: session.title) }
         Divider()
         if session.isRead {
             Button("Marquer comme non lu") { setPosition(0) }
@@ -521,6 +530,13 @@ struct FolderContextMenu: View {
                         library.saveSubject(f)
                     }
                 }
+            }
+        }
+        let ids = Set([folder.id] + library.descendants(of: folder.id).map(\.id))
+        let courses = library.sessions.filter { $0.subjectID.map(ids.contains) == true && !$0.needsFiling }
+        if !courses.isEmpty {
+            Button("Mise en page IA des \(courses.count) cours…") {
+                state.askRewrite(courses.map(\.id), label: "\(courses.count) cours de « \(folder.name) »")
             }
         }
         Menu("Présentation des cours") {

@@ -70,6 +70,7 @@ struct CourseView: View {
     @State private var savedPosition: Double = 0
     @State private var propChoice = "none"
     @State private var propKind = ""
+    @State private var tab = 0
 
     private var session: Session? {
         if let s = controller.session, s.id == id, s.status == .running { return s }
@@ -104,11 +105,27 @@ struct CourseView: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, 8)
             }
+            if !s.rewrites.isEmpty || state.rewritingIDs.contains(s.id) {
+                HStack {
+                    PillPicker(options: [(0, "Transcription"), (1, "Mise en page IA\(s.rewrites.isEmpty ? "" : " (\(s.rewrites.count))")")], selection: $tab)
+                    Spacer()
+                }
+                .frame(maxWidth: 820)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+            }
             Divider()
-            transcript(s, color: color)
+            if tab == 1 {
+                RewritePanel(session: s)
+            } else {
+                transcript(s, color: color)
+            }
         }
+        .onChange(of: s.rewrites.count) { old, new in if new > old { tab = 1 } }
+        .onChange(of: state.rewritingIDs.contains(s.id)) { _, on in if on { tab = 1 } }
         .task(id: s.id) {
             title = s.title
+            if Demo.page == "rewrite" { tab = 1 }
             if !state.findText.isEmpty {
                 find = state.findText
                 state.findText = ""
@@ -228,6 +245,7 @@ struct CourseView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .padding(.horizontal, 10).frame(height: 28)
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+            RewriteButton(ids: [s.id], label: s.title)
             if player.available {
                 Toggle("Suivre la lecture", isOn: $follow).toggleStyle(.checkbox).font(.system(size: 12.5))
             }

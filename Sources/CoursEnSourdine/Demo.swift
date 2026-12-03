@@ -75,7 +75,35 @@ enum Demo {
             return s
         }
         lib.save(course("Séance 6 · Le conseil d'administration", socCM, "CM", at(-5, 9), 10260, read: 10260))
-        lib.save(course("Séance 7 · Les conventions réglementées", socCM, "CM", at(2, 9), 10684, read: 2497))
+        var s7 = course("Séance 7 · Les conventions réglementées", socCM, "CM", at(2, 9), 10684, read: 2497)
+        s7.rewrites = [Rewrite(style: .structured, prompt: nil, provider: "Claude", model: "claude-sonnet-5-5", text: """
+        # Les conventions réglementées
+
+        ## I. Le principe : l'autorisation préalable
+
+        Toute **convention réglementée**, c'est-à-dire conclue entre la société et l'un de ses dirigeants (ou un actionnaire important), doit être **autorisée au préalable par le conseil d'administration**.
+
+        - L'intéressé **ne prend pas part au vote**.
+        - Le conseil doit **motiver** son autorisation.
+
+        ## II. La sanction : la nullité
+
+        ### A. Une nullité facultative
+
+        À défaut d'autorisation, la convention **peut être annulée**, mais seulement si elle a eu des **conséquences dommageables** pour la société.
+
+        ### B. La prescription
+
+        L'action en nullité se prescrit par **trois ans** à compter de la convention, ou de sa **révélation** si elle a été dissimulée.
+
+        ## III. Les autres catégories
+
+        1. **Conventions libres** : opérations courantes conclues à des conditions normales, sans procédure.
+        2. **Conventions interdites** : prêts, découverts, cautions au profit des dirigeants personnes physiques.
+
+        > À retenir : autorisation préalable, vote sans l'intéressé, rapport spécial du commissaire aux comptes, approbation par l'assemblée.
+        """)]
+        lib.save(s7)
         lib.save(course("TD 3 · Abus de majorité", socTD, "TD", at(-6, 8, 30), 5400))
         lib.save(course("L'Ancien Régime", hist, "CM", at(1, 14), 6900, read: 6900))
         lib.save(course("La TVA", fisc, "CM", at(2, 14), 6000))
@@ -104,6 +132,15 @@ enum Demo {
         case "sheet":
             state.page = .courses
             state.finishSheet = true
+        case "rewrite":
+            if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
+        case "rewrite-sheet":
+            state.page = .courses
+            if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) {
+                state.rewriteTarget = RewriteTarget(sessionIDs: [s.id], label: s.title)
+            }
+        case "ai", "menu-folder", "menu-course":
+            state.page = page == "ai" ? .settings : .courses
         case "course":
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
         default: state.page = .home
