@@ -427,7 +427,7 @@ enum Rewriter {
         let instruction = style.instruction(custom: custom)
         if text.count <= provider.chunkSize {
             progress("rédaction")
-            return try await AIClient.complete(provider, user: "\(instruction)\n\nTitre du cours : \(title)\n\nTranscription :\n\(text)")
+            return try await AIClient.complete(provider, user: "\(instruction)\n\nTranscription :\n\(text)")
         }
         let detail: Digest.Detail = style == .condensed ? .low : style == .detailed ? .high : .medium
         let notes = try await Digest.notes(text: text, title: title, provider: provider, detail: detail, progress: progress)
@@ -445,7 +445,7 @@ enum Rewriter {
                 let prompt = """
                 \(sectionInstruction(style, custom: custom))
 
-                Cours : « \(plan.title) ». Plan : \(plan.sections.map(\.title).joined(separator: " · ")).
+                Plan du cours : \(plan.sections.map(\.title).joined(separator: " · ")).
                 Tu rédiges la partie \(i + 1) : « \(sec.title) »\(groups.count > 1 ? " (morceau \(j + 1) sur \(groups.count), à la suite du précédent)" : "").
                 N'écris pas le titre de la partie. Utilise des sous-titres ### si c'est utile.
 
@@ -510,8 +510,6 @@ enum FreeChat: String, CaseIterable, Identifiable {
         \(AIClient.system)
 
         \(style.instruction(custom: custom))
-
-        Titre du cours : \(title)
 
         Transcription :
         \(text)

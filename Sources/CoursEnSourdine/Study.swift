@@ -99,8 +99,6 @@ enum StudyMaker {
 
         \(format(kind))
 
-        Titre du cours : \(title)
-
         Transcription du cours :
         \(text)
         """
@@ -139,7 +137,7 @@ enum StudyMaker {
 
     private static func ask(_ kind: StudyKind, count: Int, material: String, title: String,
                             provider: AIProvider) async throws -> ([Flashcard], [QuizQuestion]) {
-        let prompt = "\(instruction(kind, count: count))\n\nTitre du cours : \(title)\n\n\(material)"
+        let prompt = "\(instruction(kind, count: count))\n\n\(material)"
         if provider == .apple {
             #if canImport(FoundationModels)
             switch kind {

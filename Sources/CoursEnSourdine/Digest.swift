@@ -51,7 +51,7 @@ enum Digest {
     private static func note(_ part: String, index: Int, count: Int, title: String, provider: AIProvider,
                              detail: Detail, depth: Int = 0) async throws -> [Note] {
         let prompt = """
-        Cours : « \(title) ». Passage \(index + 1) sur \(count) de la transcription automatique (elle peut contenir des erreurs \
+        Passage \(index + 1) sur \(count) de la transcription automatique d'un cours (elle peut contenir des erreurs \
         de reconnaissance vocale : corrige-les quand le sens est évident).
         Relève ce qui est enseigné dans ce passage : \(detail.ask). Une idée complète par point. Ignore les hésitations, \
         les consignes pratiques et les digressions. N'invente rien.
@@ -135,12 +135,12 @@ enum Digest {
         }.joined(separator: "\n")
         let wanted = n <= 6 ? "2 à 4" : n <= 14 ? "3 à 6" : "4 à 8"
         let prompt = """
-        Voici, dans l'ordre, les thèmes des \(n) passages successifs d'un cours intitulé « \(title) » :
+        Voici, dans l'ordre, les thèmes des \(n) passages successifs d'un cours :
         \(list)
 
         Regroupe ces passages en \(wanted) grandes parties qui suivent l'ordre du cours, chaque partie couvrant des passages \
         consécutifs. Donne à chaque partie un titre clair, comme dans un plan de cours, et indique le numéro de son premier passage \
-        (la première partie commence au passage 1). Donne aussi un titre précis au cours entier.
+        (la première partie commence au passage 1). Donne aussi au cours entier un titre précis, tiré uniquement de ces thèmes.
         """
         var firsts: [(Int, String)] = []
         var courseTitle = title
