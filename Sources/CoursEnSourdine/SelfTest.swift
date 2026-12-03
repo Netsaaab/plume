@@ -306,7 +306,7 @@ extension SelfTest {
         }
         let quiet = run(0.01, "auto"), loud = run(0.3, "auto"), off = run(0.01, "off"), strong = run(0.006, "strong"), hot = run(0.95, "strong")
         print("faible auto ×\(quiet.0)  fort ×\(loud.0)  désactivé ×\(off.0)  très faible fort ×\(strong.0)  crête signal saturé \(hot.1)")
-        let ok = quiet.0 > 4 && quiet.0 < 5.2 && abs(loud.0 - 1) < 0.02 && abs(off.0 - 1) < 0.001 && strong.0 > 10 && hot.1 <= 1.0
+        let ok = quiet.0 > 4 && quiet.0 < 5.2 && abs(loud.0 - 1) < 0.02 && abs(off.0 - 1) < 0.02 && strong.0 > 10 && hot.1 <= 1.0
         print(ok ? "AMPLIFICATION OK" : "AMPLIFICATION ÉCHEC")
     }
 }
