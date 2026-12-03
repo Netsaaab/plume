@@ -409,7 +409,6 @@ final class LibraryStore: ObservableObject {
         return children(of: root).first { Kinds.matches(folder: $0.name, kind: kind) }?.id ?? root
     }
 
-    @discardableResult
     /// Un sous-dossier par type dans chaque matière choisie (s'il n'y est pas déjà).
     /// Les cours de ce type rangés directement dans la matière y sont déplacés. Renvoie le nombre de dossiers créés.
     @discardableResult
