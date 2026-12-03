@@ -14,6 +14,8 @@ struct RootView: View {
         VStack(spacing: 0) {
             TopBar()
             content
+                .id(state.page)
+                .transition(.opacity.combined(with: .offset(y: 6)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(GeometryReader { geo in
@@ -83,6 +85,7 @@ struct TopBar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var controller: SessionController
     @Environment(\.uiScale) private var scale
+    @Namespace private var tabSpace
 
     /// Onglet allumé selon la page.
     private var tab: Page? {
@@ -125,20 +128,18 @@ struct TopBar: View {
     /// Place libre de chaque côté des onglets centrés.
     private var sideRoom: CGFloat { barWidth / 2 - 225 * scale }
 
-    /// Retour et Réglages : deux boutons identiques, de part et d'autre de la barre.
-    private func squareButton(_ symbol: String, active: Bool = false, disabled: Bool = false,
-                              action: @escaping () -> Void) -> some View {
-        // même icône, même couleur, même fond pour Retour et Réglages ; pas d'effet « grisé » quand il n'y a rien avant
-        Button { if !disabled { action() } } label: {
+    /// Précédent, suivant et réglages : de simples icônes, comme dans le Finder, qui s'allument au survol.
+    private func navIcon(_ symbol: String, enabled: Bool = true, size: CGFloat = 15, action: @escaping () -> Void) -> some View {
+        Button { if enabled { action() } } label: {
             Image(systemName: symbol)
-                .uiFont(15, weight: .medium)
-                .frame(width: 34 * scale, height: 34 * scale)
-                .foregroundStyle(Color.primary.opacity(0.6))
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 10 * scale))
-                .hoverFill(RoundedRectangle(cornerRadius: 10 * scale), disabled ? 0 : 0.08)
+                .uiFont(size, weight: .medium)
+                .foregroundStyle(Color.primary.opacity(enabled ? 0.7 : 0.25))
+                .frame(width: 30 * scale, height: 28 * scale)
+                .hoverFill(RoundedRectangle(cornerRadius: 7 * scale), enabled ? 0.09 : 0)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .animation(.easeOut(duration: 0.15), value: enabled)
     }
 
     private var bar: some View {
@@ -147,13 +148,17 @@ struct TopBar: View {
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { Self.titleDoubleClick() }
             HStack(spacing: 8) {
-                // retour, bien séparé des boutons de la fenêtre
-                squareButton("chevron.left", disabled: state.history.isEmpty) { state.back() }
-                    .keyboardShortcut("[", modifiers: .command)
-                .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
+                HStack(spacing: 2) {
+                    navIcon("chevron.left", enabled: !state.history.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.back() } }
+                        .keyboardShortcut("[", modifiers: .command)
+                        .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
+                    navIcon("chevron.right", enabled: !state.forwardStack.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.forward() } }
+                        .keyboardShortcut("]", modifiers: .command)
+                        .help(state.forwardStack.isEmpty ? "Suivant (⌘])" : "Aller à « \(state.forwardLabel) » (⌘])")
+                }
                 Spacer()
                 tasks
-                squareButton("gearshape", active: state.page == .settings) { state.go(.settings) }
+                navIcon("gearshape", size: 16) { withAnimation(.easeInOut(duration: 0.2)) { state.go(.settings) } }
                     .help("Réglages (⌘,)")
             }
             // onglets au centre de la barre
@@ -162,6 +167,7 @@ struct TopBar: View {
                 tabButton("Accueil", "house", .home)
                 tabButton("Emploi du temps", "calendar", .calendar)
             }
+            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: tab)
             .uiPadding(3)
             .background(Color.soft, in: Capsule())
         }
@@ -216,19 +222,26 @@ struct TopBar: View {
     private func tabButton(_ title: String, _ icon: String, _ page: Page) -> some View {
         let on = tab == page
         return Button {
-            if page == .home { state.home() } else { state.go(page) }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                if page == .home { state.home() } else { state.go(page) }
+            }
         } label: {
             Label(title, systemImage: icon)
                 .uiFont(13, weight: on ? .semibold : .medium)
                 .uiPadding(.horizontal, 12)
                 .uiHeight(28)
                 .foregroundStyle(on ? Color.primary : Color.secondary)
-                .background(on ? Color.page : Color.clear, in: Capsule())
+                .background {
+                    if on {
+                        Capsule().fill(Color.page)
+                            .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                            .matchedGeometryEffect(id: "onglet", in: tabSpace)
+                    }
+                }
                 .hoverFill(Capsule(), on ? 0 : 0.07)
-                .shadow(color: on ? .black.opacity(0.12) : .clear, radius: 1.5, y: 1)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
     private var runningText: String {
@@ -243,7 +256,7 @@ struct NoticeBanner: View {
         if let n = state.notice {
             HStack(spacing: 10) {
                 Text(n).uiFont(13)
-                Button { state.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button { state.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(PressStyle()).foregroundStyle(.secondary)
             }
             .uiPadding(.horizontal, 16)
             .uiPadding(.vertical, 10)
@@ -311,7 +324,7 @@ struct UpdateBanner: View {
                     Text("Nouvelle version de Plume").uiFont(13.5, weight: .semibold)
                     Spacer()
                     Button { hidden = true } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .buttonStyle(PressStyle()).foregroundStyle(.secondary)
                 }
                 if updater.canReplace {
                     Text(controller.isActive ? "Version \(r.build) prête. Elle s'installera quand tu quitteras Plume, ou après la transcription."

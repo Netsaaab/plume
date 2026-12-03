@@ -35,6 +35,7 @@ final class AppState: ObservableObject {
 
     @Published var page: Page = .home
     @Published private(set) var history: [Page] = []
+    @Published var forwardStack: [Page] = []
     @Published private(set) var queue: [URL] = []
     /// Cours qui vient d'être transcrit (carte de fin sur l'accueil, ou fenêtre ailleurs).
     @Published var finishedID: UUID?
@@ -100,23 +101,37 @@ final class AppState: ObservableObject {
     // MARK: - Navigation
 
     var backLabel: String { history.last?.label ?? "Transcrire" }
+    var forwardLabel: String { forwardStack.last?.label ?? "" }
 
     func go(_ p: Page) {
         guard p != page else { return }
         history.append(page)
         if history.count > 5 { history.removeFirst(history.count - 5) }   // 5 retours en arrière au plus
+        forwardStack = []
         page = p
     }
 
     /// Retour à la page précédente ; arrivé à l'accueil, l'historique repart de zéro.
     func back() {
-        page = history.popLast() ?? .home
+        guard let prev = history.popLast() else { return }
+        forwardStack.append(page)
+        page = prev
         if page == .home { history = [] }
+    }
+
+    /// Page suivante (après un retour).
+    func forward() {
+        guard let next = forwardStack.popLast() else { return }
+        history.append(page)
+        if history.count > 5 { history.removeFirst(history.count - 5) }
+        page = next
     }
 
     /// Accueil : l'historique repart de zéro (le bouton Retour n'a plus rien à remonter).
     func home() {
+        guard page != .home else { return }
         history = []
+        forwardStack = []
         page = .home
     }
 
@@ -377,7 +392,19 @@ final class AppState: ObservableObject {
         rewriteTarget = RewriteTarget(sessionIDs: list, label: label)
     }
 
-    func startRewrite(_ ids: [UUID], style: AIStyle, custom: String, provider: AIProvider) {
+    /// Cours précédent du même dossier, déjà mis en page, et son plan (les titres de sa mise en page).
+    func previousLayout(for id: UUID) -> (title: String, plan: String)? {
+        guard let s = library.session(id), let folder = s.subjectID else { return nil }
+        let prev = library.laidOutCourses(in: folder).filter { $0.id != id && $0.when < s.when }.last
+        guard let p = prev, let r = p.rewrites.last else { return nil }
+        let heads = r.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("#") || $0.range(of: #"^(?:[IVX]+|[A-Z]|\d+)[.)] "#, options: .regularExpression) != nil }
+            .prefix(40)
+        guard !heads.isEmpty else { return nil }
+        return (p.title, heads.joined(separator: "\n"))
+    }
+
+    func startRewrite(_ ids: [UUID], style: AIStyle, custom: String, provider: AIProvider, continuePlan: Bool = false) {
         rewritingIDs.formUnion(ids)
         Task {
             var done = 0
@@ -386,8 +413,10 @@ final class AppState: ObservableObject {
                 let prefix = ids.count > 1 ? "Mise en page \(n + 1)/\(ids.count)" : "Mise en page"
                 rewriteStatus = "\(prefix) · \(provider.short)…"
                 do {
+                    let previous = continuePlan ? previousLayout(for: id)?.plan : nil
                     let text = try await Rewriter.run(text: s.segments.map(\.text).joined(separator: " "), title: s.title,
-                                                      style: style, custom: custom, provider: provider) { [weak self] step in
+                                                      style: style, custom: custom, provider: provider,
+                                                      previousPlan: previous) { [weak self] step in
                         Task { @MainActor in self?.rewriteStatus = "\(prefix) · \(provider.short) · \(step)" }
                     }
                     if var cur = library.session(id) {
@@ -411,40 +440,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Fiches de révision ou quiz, préparés par une IA.
-    func startStudy(_ ids: [UUID], kind: StudyKind, provider: AIProvider) {
-        rewritingIDs.formUnion(ids)
-        Task {
-            var done = 0
-            for (n, id) in ids.enumerated() {
-                guard let s = library.session(id), !s.segments.isEmpty else { continue }
-                let prefix = ids.count > 1 ? "\(kind.title) \(n + 1)/\(ids.count)" : kind.title
-                rewriteStatus = "\(prefix) · \(provider.short)…"
-                do {
-                    let deck = try await StudyMaker.make(kind, text: s.segments.map(\.text).joined(separator: " "), title: s.title,
-                                                        provider: provider) { [weak self] step in
-                        Task { @MainActor in self?.rewriteStatus = "\(prefix) · \(provider.short) · \(step)" }
-                    }
-                    if var cur = library.session(id) {
-                        cur.study.append(deck)
-                        library.save(cur)
-                        done += 1
-                    }
-                } catch {
-                    notice = "\(kind.title) impossible : \(error.localizedDescription)"
-                    rewritingIDs.subtract(ids)
-                    rewriteStatus = nil
-                    return
-                }
-                rewritingIDs.remove(id)
-            }
-            rewriteStatus = nil
-            if done > 0 {
-                notice = kind == .cards ? "Fiches prêtes : onglet « Réviser » du cours." : "Quiz prêt : onglet « Réviser » du cours."
-            }
-        }
-    }
-
     /// Réponse rapportée depuis le compte gratuit d'une IA en ligne. Renvoie un message d'erreur, ou nil si c'est enregistré.
     func saveWebResult(_ id: UUID, choice: String, custom: String, site: FreeChat, text: String) -> String? {
         guard var s = library.session(id) else { return "Cours introuvable." }
@@ -452,24 +447,12 @@ final class AppState: ObservableObject {
         if t.count < 40 {
             return "Le presse-papiers ne contient pas la réponse. Dans \(site.name), clique sur « Copier » sous la réponse, puis réessaie."
         }
-        if t.hasPrefix(String(AIClient.system.prefix(40))) || t.hasPrefix(String(StudyMaker.system.prefix(40))) {
+        if t.hasPrefix(String(AIClient.system.prefix(40))) {
             return "C'est encore le cours copié par Plume. Colle-le dans \(site.name), attends la réponse, copie-la, puis réessaie."
         }
-        if let kind = StudyKind(rawValue: choice) {
-            let p = StudyMaker.parse(kind, t)
-            var deck = StudySet(kind: kind, provider: site.name)
-            deck.cards = p.0
-            deck.quiz = p.1
-            guard deck.count > 0 else {
-                return "Je ne trouve pas de \(kind == .cards ? "fiches" : "questions") dans cette réponse. Copie toute la réponse de \(site.name) avec son bouton « Copier », puis réessaie."
-            }
-            s.study.append(deck)
-            notice = "\(deck.count) \(kind == .cards ? "fiches ajoutées" : "questions ajoutées") : onglet « Réviser » du cours."
-        } else {
-            let style = AIStyle(rawValue: choice) ?? .structured
-            s.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: site.name, model: "", text: t))
-            notice = "Mise en page ajoutée : onglet « Mise en page » du cours."
-        }
+        let style = AIStyle(rawValue: choice) ?? .structured
+        s.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: site.name, model: "", text: t))
+        notice = "Mise en page ajoutée : onglet « Mise en page » du cours."
         library.save(s)
         return nil
     }

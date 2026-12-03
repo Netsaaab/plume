@@ -92,7 +92,7 @@ struct HomeView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
             for p in providers {
                 _ = p.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
@@ -271,7 +271,7 @@ struct HomeView: View {
                 .uiFont(13)
                 .foregroundStyle(.secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
         }
     }
 
@@ -284,7 +284,7 @@ struct HomeView: View {
                 HStack {
                     Text("Récents").uiFont(15, weight: .semibold)
                     Spacer()
-                    Button("Tout voir") { state.go(.courses) }.buttonStyle(.plain).foregroundStyle(.secondary).uiFont(13)
+                    Button("Tout voir") { state.go(.courses) }.buttonStyle(PressStyle()).foregroundStyle(.secondary).uiFont(13)
                 }
                 .uiPadding(.horizontal, 12)
                 .uiPadding(.bottom, 4)
@@ -297,21 +297,30 @@ struct HomeView: View {
 /// Sélecteur de source : fichier, micro, application, lien.
 struct SourcePicker: View {
     @Binding var selection: String
+    @Namespace private var space
     private let items = [("mic", "mic", "Transcription en direct (micro)"), ("file", "folder", "Fichier"),
                          ("app", "macwindow", "Application (Zoom, Teams…)"), ("link", "link", "Lien")]
     var body: some View {
         HStack(spacing: 4) {
             ForEach(items, id: \.0) { item in
+                let on = selection == item.0
                 Button { selection = item.0 } label: {
                     Image(systemName: item.1)
                         .uiFont(17)
+                        .symbolEffect(.bounce, value: on)
                         .uiFrame(width: 64, height: 42)
-                        .foregroundStyle(selection == item.0 ? Color.primary : Color.secondary)
-                        .background(selection == item.0 ? Color.page : Color.clear, in: Capsule())
-                        .shadow(color: selection == item.0 ? .black.opacity(0.14) : .clear, radius: 2, y: 1)
+                        .foregroundStyle(on ? Color.primary : Color.secondary)
+                        .background {
+                            if on {
+                                Capsule().fill(Color.page)
+                                    .shadow(color: .black.opacity(0.14), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "source", in: space)
+                            }
+                        }
+                        .hoverFill(Capsule(), on ? 0 : 0.07)
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .help(item.2)
                 .accessibilityLabel(item.2)
             }
@@ -319,6 +328,7 @@ struct SourcePicker: View {
         .uiPadding(4)
         .background(Color.soft, in: Capsule())
         .overlay(Capsule().stroke(Color.line))
+        .animation(.spring(response: 0.32, dampingFraction: 0.8), value: selection)
     }
 }
 
@@ -356,8 +366,23 @@ struct RecentRow: View {
 
 struct RowButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(configuration.isPressed ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+        RowBody(label: configuration.label, pressed: configuration.isPressed)
+    }
+}
+
+/// Ligne de liste : s'éclaire au survol, glisse un peu vers la droite, s'enfonce au clic.
+private struct RowBody<L: View>: View {
+    let label: L
+    let pressed: Bool
+    @State private var hover = false
+    var body: some View {
+        label
+            .offset(x: hover ? 3 : 0)
+            .background(pressed ? Color.soft : (hover ? Color.primary.opacity(0.045) : Color.clear), in: RoundedRectangle(cornerRadius: 10))
+            .scaleEffect(pressed ? 0.99 : 1)
+            .onHover { hover = $0 }
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: hover)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: pressed)
     }
 }
 
@@ -474,11 +499,11 @@ struct SuggestionCard: View {
                     .buttonStyle(OutlineButton())
                     Button {
                         state.askRewrite([session.id], label: title.isEmpty ? session.title : title)
-                    } label: { Label { Text("Outils IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) } }
+                    } label: { Label { Text("Mise en page IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) } }
                     .buttonStyle(OutlineButton())
                     Spacer()
                     Button("Plus tard") { state.finishedID = nil }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).uiFont(13)
+                        .buttonStyle(PressStyle()).foregroundStyle(.secondary).uiFont(13)
                 }
                 Label(suggestion.byModel ? "Analysé par l'IA d'Apple, sur ton Mac : rien n'est envoyé sur internet."
                       : (suggestion.note ?? "Analyse sans IA, sur ton Mac (emploi du temps, vocabulaire du cours)."),
@@ -601,7 +626,7 @@ struct SubjectMenu: View {
                     .buttonStyle(OutlineButton(compact: true))
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 Button { creating = false } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .buttonStyle(PressStyle()).foregroundStyle(.secondary)
             }
         } else {
           HStack(spacing: 6) {
@@ -726,7 +751,7 @@ struct FinishedCard: View {
                             }
                             DeleteIcon { confirmDelete = true }
                             Button { state.finishedID = nil } label: { Image(systemName: "xmark") }
-                                .buttonStyle(.plain).foregroundStyle(.secondary).help("Fermer")
+                                .buttonStyle(PressStyle()).foregroundStyle(.secondary).help("Fermer")
                         }
                         if let w = controller.warning, controller.session?.id == id {
                             Text(w).uiFont(12.5).foregroundStyle(.orange)
@@ -757,7 +782,7 @@ struct DeleteIcon: View {
                 .uiFrame(width: 30, height: 30)
                 .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .help("Supprimer cette transcription")
     }
 }

@@ -17,7 +17,7 @@ enum SelfTest {
         if args.contains("--selftest-vault") { vaultTest(); exit(0) }
         if args.contains("--selftest-detect") { detectTest(); exit(0) }
         if args.contains("--selftest-boost") { boostTest(); exit(0) }
-        if args.contains("--selftest-study") { studyTest(); exit(0) }
+        if args.contains("--selftest-study") { planTest(); exit(0) }
         if args.contains("--selftest-library") { MainActor.assumeIsolated { libraryTest() }; exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
@@ -313,32 +313,8 @@ extension SelfTest {
     }
 
     /// Lecture des réponses des IA : fiches, quiz, notes, plan, nettoyage des parties.
-    static func studyTest() {
+    static func planTest() {
         var fails: [String] = []
-        let cardsJSON = """
-        Voici tes fiches :
-        ```json
-        [{"recto": "Qu'est-ce qu'une SA ?", "verso": "Une société anonyme."}, {"question": "Délai ?", "reponse": "Trois ans."},
-         {"recto": "Qu'est-ce qu'une SA ?", "verso": "doublon"}]
-        ```
-        """
-        let c = StudyMaker.parse(.cards, cardsJSON).0
-        if c.count != 3 { fails.append("fiches lues : \(c.count)") }
-        let quizJSON = """
-        [{"question": "Qui autorise ?", "bonne": "Le conseil", "mauvaises": ["L'assemblée", "Le juge", "Le conseil"], "explication": "Art. L. 225-38"},
-         {"question": "Combien ?", "choix": ["un", "deux", "trois"], "reponse": "C", "explication": ""},
-         {"question": "Index ?", "options": ["a", "b"], "answer": 1}]
-        """
-        let q = StudyMaker.parse(.quiz, quizJSON).1
-        if q.count != 3 { fails.append("questions lues : \(q.count)") }
-        if let f = q.first {
-            if f.choices.count != 3 || f.choices[f.answer] != "Le conseil" { fails.append("question 1 : \(f.choices) \(f.answer)") }
-        }
-        if q.count > 1, q[1].choices[q[1].answer] != "trois" { fails.append("question 2 : \(q[1].choices) \(q[1].answer)") }
-        if q.count > 2, q[2].choices[q[2].answer] != "b" { fails.append("question 3") }
-        let wrapped = StudyMaker.parse(.cards, "{\"fiches\": [{\"recto\": \"A\", \"verso\": \"B\"}]}").0
-        if wrapped.count != 1 { fails.append("objet englobant") }
-
         let n = Digest.parseNote("THÈME : Les conventions libres\n- point un\n* point deux\n\nautre point")
         if n.topic != "Les conventions libres" || n.text.components(separatedBy: "\n").count != 3 { fails.append("note : \(n)") }
         let (t, firsts) = Digest.parseOutline("TITRE : Les conventions réglementées\n1 | Notion\n4 | Procédure\n**9** | Sanctions", fallbackTitle: "x")
@@ -366,7 +342,7 @@ extension SelfTest {
         let b = Digest.batches(["aaaa", "bbbb", "cccc"], limit: 9)
         if b != ["aaaa\nbbbb", "cccc"] { fails.append("paquets : \(b)") }
 
-        print(fails.isEmpty ? "RÉVISION OK" : "RÉVISION ÉCHEC\n" + fails.joined(separator: "\n"))
+        print(fails.isEmpty ? "PLAN OK" : "PLAN ÉCHEC\n" + fails.joined(separator: "\n"))
     }
 
     /// Rangement des fichiers : migration de l'ancien format, dossiers matière › type › cours,
@@ -395,6 +371,8 @@ extension SelfTest {
         s.kind = "CM"
         s.audioFile = s.id.uuidString + ".m4a"
         s.segments = [Segment(start: 0, end: 30, text: "Le mandat est un contrat."), Segment(start: 320, end: 340, text: "Révocation ad nutum.")]
+        s.rewrites = [Rewrite(style: .structured, prompt: nil, provider: "Test", model: "",
+                              text: "# Le mandat\n## I. La révocation\n- Elle est **libre** (*ad nutum*).\n1. Premier point")]
         try? fm.createDirectory(at: root.appendingPathComponent("sessions"), withIntermediateDirectories: true)
         try? fm.createDirectory(at: root.appendingPathComponent("audio"), withIntermediateDirectories: true)
         try? enc.encode(s).write(to: root.appendingPathComponent("sessions/\(s.id.uuidString).json"))
@@ -402,7 +380,10 @@ extension SelfTest {
         try? enc.encode([matiere, cm]).write(to: root.appendingPathComponent("matieres.json"))
 
         let lib = LibraryStore()
-        wait()
+        wait(2.5)
+        if !exists("Contrats spéciaux/CM/Contrats spéciaux — CM.docx") { fails.append("document du dossier absent : \(list("Contrats spéciaux/CM"))") }
+        let rich = RichText.attributed("# Titre\n## I. Partie\n- Point **gras** et *italique*\nTexte.")
+        if !rich.string.contains("•\tPoint gras et italique") || rich.string.contains("**") { fails.append("mise en forme : \(rich.string.debugDescription)") }
         let course = "Contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat"
         for f in ["cours.json", "enregistrement.m4a", "transcription.txt"] where !exists("\(course)/\(f)") {
             fails.append("migration : \(f) absent (\(list("Contrats spéciaux/CM")))")
@@ -419,7 +400,9 @@ extension SelfTest {
         // 2. renommer la matière : le dossier suit
         matiere.name = "Droit des contrats spéciaux"
         lib.saveSubject(matiere)
-        wait()
+        wait(2.5)
+        if !exists("Droit des contrats spéciaux/CM/Droit des contrats spéciaux — CM.docx") { fails.append("document après renommage : \(list("Droit des contrats spéciaux/CM"))") }
+        if exists("Contrats spéciaux") { fails.append("ancien dossier de matière resté : \(list("Contrats spéciaux"))") }
         if !exists("Droit des contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat/enregistrement.m4a") {
             fails.append("renommage de la matière : \(list(""))")
         }

@@ -61,6 +61,8 @@ struct PrimaryButton: ButtonStyle {
             .hoverDim()
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 
@@ -77,6 +79,8 @@ struct OutlineButton: ButtonStyle {
             .overlay(RoundedRectangle(cornerRadius: compact ? 8 : 9).stroke(Color.line))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 
@@ -92,6 +96,8 @@ struct NavButton: ButtonStyle {
             .background(active ? Color.soft : (configuration.isPressed ? Color.softer : Color.clear), in: RoundedRectangle(cornerRadius: 9))
             .hoverFill(RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 
@@ -109,6 +115,8 @@ struct ChipButton: ButtonStyle {
             .overlay(Capsule().stroke(selected ? Color.clear : Color.line))
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 
@@ -141,25 +149,43 @@ extension EnvironmentValues {
 struct PillPicker<T: Hashable>: View {
     let options: [(T, String)]
     @Binding var selection: T
+    @Namespace private var space
     var body: some View {
         HStack(spacing: 3) {
             ForEach(options, id: \.0) { opt in
                 let value = opt.0
+                let on = selection == value
                 Button { selection = value } label: {
                     Text(opt.1)
-                        .uiFont(12.5)
+                        .uiFont(12.5, weight: on ? .medium : .regular)
                         .uiPadding(.horizontal, 12)
                         .uiHeight(26)
-                        .background(selection == value ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
-                        .shadow(color: selection == value ? .black.opacity(0.12) : .clear, radius: 1, y: 1)
-                        .foregroundStyle(selection == value ? Color.primary : Color.secondary)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 7).fill(Color.page)
+                                    .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                                    .matchedGeometryEffect(id: "choix", in: space)
+                            }
+                        }
+                        .hoverFill(RoundedRectangle(cornerRadius: 7), on ? 0 : 0.07)
+                        .foregroundStyle(on ? Color.primary : Color.secondary)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
         .uiPadding(3)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 10))
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selection)
+    }
+}
+
+/// Bouton sans décor qui s'enfonce légèrement au clic.
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
 
@@ -212,7 +238,7 @@ struct SearchField: View {
             TextField(prompt, text: $text).textFieldStyle(.plain).uiFont(13).fixedSize(horizontal: false, vertical: true)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
             }
         }
         .uiPadding(.horizontal, 10)
@@ -408,7 +434,7 @@ struct PlusButton: View {
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .help(help)
     }
 }

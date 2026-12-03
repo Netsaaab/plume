@@ -259,7 +259,7 @@ struct EventBlock: View {
                     Label(reminded ? "Rappel \(Fmt.hourText(event.start.addingTimeInterval(-300)))" : "À venir · me rappeler",
                           systemImage: reminded ? "bell.fill" : "clock")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .uiFont(11)
                 .foregroundStyle(.secondary)
             }
@@ -361,7 +361,7 @@ struct LinkCoursePicker: View {
                                         in: RoundedRectangle(cornerRadius: 7))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                     if candidates.isEmpty {
                         Text(query.isEmpty ? "Aucun cours dans Plume pour l'instant." : "Aucun cours ne correspond.")
@@ -372,7 +372,7 @@ struct LinkCoursePicker: View {
             .frame(maxHeight: 260)
             Divider()
             Button { onDone(); onImport() } label: { Label("Importer un fichier audio ou vidéo…", systemImage: "folder") }
-                .buttonStyle(.plain).uiFont(12.5).foregroundStyle(.secondary)
+                .buttonStyle(PressStyle()).uiFont(12.5).foregroundStyle(.secondary)
         }
         .uiPadding(16)
         .uiFrame(width: 340)

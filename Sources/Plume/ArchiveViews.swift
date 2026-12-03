@@ -123,7 +123,7 @@ struct ArchiveView: View {
             .contentShape(Rectangle())
             .hoverFill(RoundedRectangle(cornerRadius: 8), 0.05)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .uiPadding(.leading, indent)
     }
 }

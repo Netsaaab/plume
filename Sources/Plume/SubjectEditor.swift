@@ -57,7 +57,7 @@ struct SubjectEditor: View {
                                 .overlay(Circle().stroke(Color.page, lineWidth: 2).padding(-1))
                                 .overlay(Circle().stroke(subject.colorHex == hex ? Color(hex: hex) : Color.clear, lineWidth: 2).padding(-4))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                     ColorPicker("", selection: $customColor, supportsOpacity: false)
                         .labelsHidden()
@@ -77,7 +77,7 @@ struct SubjectEditor: View {
                                 .background(Color.page, in: RoundedRectangle(cornerRadius: 10))
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(subject.icon == name ? Color.primary : Color.line, lineWidth: subject.icon == name ? 2 : 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                 }
             }
@@ -89,7 +89,7 @@ struct SubjectEditor: View {
                         HStack(spacing: 5) {
                             Text(k)
                             Button { subject.keywords.removeAll { $0 == k } } label: { Image(systemName: "xmark").uiFont(9, weight: .bold) }
-                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                                .buttonStyle(PressStyle()).foregroundStyle(.secondary)
                         }
                         .uiFont(12.5)
                         .uiPadding(.horizontal, 10)
@@ -113,7 +113,7 @@ struct SubjectEditor: View {
             HStack {
                 if !isNew {
                     Button("Supprimer…", role: .destructive) { confirmDelete = true }
-                        .buttonStyle(.plain).foregroundStyle(.red).uiFont(13)
+                        .buttonStyle(PressStyle()).foregroundStyle(.red).uiFont(13)
                 }
                 Spacer()
                 Button("Annuler") {

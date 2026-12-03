@@ -278,13 +278,13 @@ struct FolderSection: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 Spacer()
                 if !all.isEmpty {
                     Button { state.askRewrite(all.map(\.id), label: "\(all.count) cours de « \(folder.name) »") } label: {
                         Image(systemName: "sparkles")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .foregroundStyle(.secondary)
                     .help("Mise en page IA de tous les cours de « \(folder.name) »")
                 }
@@ -396,7 +396,7 @@ struct CourseCardItem: View {
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .draggable("s:" + session.id.uuidString)
         .courseMenu(session)
     }

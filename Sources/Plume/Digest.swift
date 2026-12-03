@@ -125,7 +125,7 @@ enum Digest {
 
     // MARK: 2. Plan
 
-    static func outline(_ notes: [Note], title: String, provider: AIProvider,
+    static func outline(_ notes: [Note], title: String, provider: AIProvider, previousPlan: String? = nil,
                         progress: @escaping @Sendable (String) -> Void) async -> Outline {
         let n = notes.count
         guard n > 2 else { return Outline(title: title, sections: [Section(title: notes.first?.topic.nonEmpty ?? title, range: 0..<n)]) }
@@ -134,7 +134,7 @@ enum Digest {
             "\(i + 1). " + (note.topic.isEmpty ? String(note.text.prefix(90)).replacingOccurrences(of: "\n", with: " ") : note.topic)
         }.joined(separator: "\n")
         let wanted = n <= 6 ? "2 à 4" : n <= 14 ? "3 à 6" : "4 à 8"
-        let prompt = """
+        let prompt = Rewriter.continuation(previousPlan) + """
         Voici, dans l'ordre, les thèmes des \(n) passages successifs d'un cours :
         \(list)
 
@@ -287,35 +287,4 @@ struct PlanPart {
     var premierPassage: Int
 }
 
-@Generable(description: "Fiches de révision")
-struct CardsOut {
-    @Guide(description: "Fiches question-réponse sur les notions importantes")
-    var fiches: [CardOut]
-}
-
-@Generable(description: "Une fiche de révision")
-struct CardOut {
-    @Guide(description: "Question ou notion au recto, courte et précise")
-    var recto: String
-    @Guide(description: "Réponse au verso : définition, règle ou explication, en une à trois phrases")
-    var verso: String
-}
-
-@Generable(description: "Questions de quiz à choix multiples")
-struct QuizOut {
-    @Guide(description: "Questions sur les notions importantes du cours")
-    var questions: [QuizOutItem]
-}
-
-@Generable(description: "Une question de quiz")
-struct QuizOutItem {
-    @Guide(description: "La question")
-    var question: String
-    @Guide(description: "La bonne réponse")
-    var bonneReponse: String
-    @Guide(description: "Trois mauvaises réponses plausibles, différentes de la bonne")
-    var mauvaisesReponses: [String]
-    @Guide(description: "Courte explication de la bonne réponse, une phrase")
-    var explication: String
-}
 #endif

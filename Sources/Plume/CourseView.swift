@@ -103,8 +103,6 @@ struct CourseView: View {
             Group {
                 if tab == 1 {
                     RewritePanel(session: s)
-                } else if tab == 2 {
-                    StudyPanel(session: s)
                 } else {
                     transcript(s, color: color)
                         .overlay(alignment: .bottom) {
@@ -117,12 +115,10 @@ struct CourseView: View {
         }
         .animation(.easeInOut(duration: 0.18), value: tab)
         .onChange(of: s.rewrites.count) { old, new in if new > old { tab = 1 } }
-        .onChange(of: s.study.count) { old, new in if new > old { tab = 2 } }
         .onChange(of: state.rewritingIDs.contains(s.id)) { _, on in if on && tab == 0 { tab = 1 } }
         .task(id: s.id) {
             title = s.title
             if Demo.page == "rewrite" { tab = 1 }
-            if Demo.page == "cards" || Demo.page == "quiz" { tab = 2 }
             if !state.findText.isEmpty {
                 find = state.findText
                 searching = true
@@ -179,8 +175,7 @@ struct CourseView: View {
             }
             HStack(spacing: 8) {
                 SegTabs(options: [(0, "Texte"),
-                                  (1, "Mise en page" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)")),
-                                  (2, "Réviser" + (s.study.isEmpty ? "" : " · \(s.study.reduce(0) { $0 + $1.count })"))],
+                                  (1, "Mise en page" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)"))],
                         selection: $tab)
                 Spacer(minLength: 8)
                 if searching || !find.isEmpty {
@@ -257,12 +252,12 @@ struct CourseView: View {
                     .uiFrame(width: 34, height: 34)
                     .background(Color.primary, in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .keyboardShortcut(.space, modifiers: [.option])
             Button { player.seek(player.current - 15, play: player.playing) } label: { Image(systemName: "gobackward.15") }
-                .buttonStyle(.plain).help("Reculer de 15 s")
+                .buttonStyle(PressStyle()).help("Reculer de 15 s")
             Button { player.seek(player.current + 15, play: player.playing) } label: { Image(systemName: "goforward.15") }
-                .buttonStyle(.plain).help("Avancer de 15 s")
+                .buttonStyle(PressStyle()).help("Avancer de 15 s")
             Text(Fmt.time(player.current)).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
             Slider(value: Binding(get: { player.current }, set: { player.seek($0, play: player.playing) }),
                    in: 0...max(1, player.duration))
@@ -487,10 +482,11 @@ enum CourseExport {
     }
 }
 
-/// Onglets de la page d'un cours (Texte · Mise en page · Réviser).
+/// Onglets de la page d'un cours (Texte · Mise en page).
 struct SegTabs: View {
     let options: [(Int, String)]
     @Binding var selection: Int
+    @Namespace private var space
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { o in
@@ -500,16 +496,22 @@ struct SegTabs: View {
                         .foregroundStyle(selection == o.0 ? Color.primary : Color.secondary)
                         .uiPadding(.horizontal, 13)
                         .uiHeight(28)
-                        .background(selection == o.0 ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                        .background {
+                            if selection == o.0 {
+                                RoundedRectangle(cornerRadius: 7).fill(Color.page)
+                                    .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
+                                    .matchedGeometryEffect(id: "onglet", in: space)
+                            }
+                        }
                         .hoverFill(RoundedRectangle(cornerRadius: 7), selection == o.0 ? 0 : 0.06)
-                        .shadow(color: .black.opacity(selection == o.0 ? 0.08 : 0), radius: 1, y: 1)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
         .uiPadding(3)
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+        .animation(.spring(response: 0.3, dampingFraction: 0.82), value: selection)
     }
 }
 
@@ -527,7 +529,7 @@ struct IconTool: View {
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .help(help)
     }
 }

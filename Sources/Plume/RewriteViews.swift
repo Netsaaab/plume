@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Fenêtre de l'IA : mise en page (condensé → détaillé, ou libre) ou révision (fiches, quiz), et IA à utiliser.
+/// Fenêtre de l'IA : mise en page (condensé → détaillé, ou libre), et IA à utiliser.
 struct RewriteSheet: View {
     let target: RewriteTarget
     @EnvironmentObject var state: AppState
@@ -14,6 +14,13 @@ struct RewriteSheet: View {
     @State private var webStep = false
     @State private var webMessage: String?
     @State private var configuring: AIProvider?
+    @AppStorage("ai.continuePlan") private var continuePlan = true
+
+    /// Cours précédent du même dossier, déjà mis en page (pour un seul cours).
+    private var previous: (title: String, plan: String)? {
+        guard target.sessionIDs.count == 1, let id = target.sessionIDs.first else { return nil }
+        return state.previousLayout(for: id)
+    }
     @State private var lastConfigured: AIProvider?
 
     private func engineLabel(_ p: AIProvider) -> String {
@@ -21,7 +28,6 @@ struct RewriteSheet: View {
     }
 
     private var style: AIStyle? { AIStyle(rawValue: choice) }
-    private var studyKind: StudyKind? { StudyKind(rawValue: choice) }
     private var site: FreeChat { FreeChat(rawValue: siteRaw) ?? .gemini }
     /// « web » : compte gratuit dans le navigateur ; sinon une IA prête.
     private var engine: String {
@@ -46,7 +52,7 @@ struct RewriteSheet: View {
             Image(systemName: "sparkles").uiFont(18)
                 .uiFrame(width: 40, height: 40).background(Color.soft, in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Outils IA").uiFont(19, weight: .bold)
+                Text("Mise en page IA").uiFont(19, weight: .bold)
                 Text(target.label).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -67,10 +73,12 @@ struct RewriteSheet: View {
             .uiPadding(11)
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .background(choice == id ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 12))
+            .hoverFill(RoundedRectangle(cornerRadius: 12), choice == id ? 0 : 0.05)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(choice == id ? Color.primary : Color.line, lineWidth: choice == id ? 1.5 : 1))
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: choice)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
     private var chooser: some View {
@@ -92,9 +100,15 @@ struct RewriteSheet: View {
                         }
                     }
             }
-            Text("Réviser").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(StudyKind.allCases) { k in tile(k.rawValue, icon: k.icon, title: k.title, subtitle: k.subtitle) }
+            if let p = previous {
+                Toggle(isOn: $continuePlan) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reprendre à la suite du cours précédent").uiFont(13, weight: .medium)
+                        Text("L'IA continue le plan de « \(p.title) » (numérotation, parties) si le cours en est la suite.")
+                            .uiFont(11.5).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+                .toggleStyle(.checkbox)
             }
             Text("IA").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
             HStack(spacing: 10) {
@@ -139,7 +153,7 @@ struct RewriteSheet: View {
             HStack {
                 Spacer()
                 Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
-                Button(engine == "web" ? "Préparer dans \(site.name)" : (studyKind == nil ? "Mettre en page" : "Préparer")) { go() }
+                Button(engine == "web" ? "Préparer dans \(site.name)" : "Mettre en page") { go() }
                     .buttonStyle(PrimaryButton())
                     .keyboardShortcut(.defaultAction)
                     .disabled((engine == "web" && !webAllowed) || (style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty))
@@ -187,8 +201,8 @@ struct RewriteSheet: View {
     private func webPrompt() -> String? {
         guard let id = target.sessionIDs.first, let s = library.session(id) else { return nil }
         let text = s.segments.map(\.text).joined(separator: " ")
-        if let k = studyKind { return StudyMaker.webPrompt(k, text: text, title: s.title) }
-        return FreeChat.rewritePrompt(style: style ?? .structured, custom: custom, text: text, title: s.title)
+        return FreeChat.rewritePrompt(style: style ?? .structured, custom: custom, text: text, title: s.title,
+                                      previousPlan: continuePlan ? previous?.plan : nil)
     }
 
     private func copyAndOpen() {
@@ -207,11 +221,7 @@ struct RewriteSheet: View {
         }
         guard let p = provider else { return }
         UserDefaults.standard.set(p.rawValue, forKey: "ai.provider")
-        if let k = studyKind {
-            state.startStudy(target.sessionIDs, kind: k, provider: p)
-        } else {
-            state.startRewrite(target.sessionIDs, style: style ?? .structured, custom: custom, provider: p)
-        }
+        state.startRewrite(target.sessionIDs, style: style ?? .structured, custom: custom, provider: p, continuePlan: continuePlan)
         state.rewriteTarget = nil
     }
 
@@ -225,7 +235,7 @@ struct RewriteSheet: View {
 
     private var webSteps: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\(studyKind?.title ?? (style ?? .structured).title) avec \(site.name)").uiFont(15, weight: .semibold)
+            Text("\((style ?? .structured).title) avec \(site.name)").uiFont(15, weight: .semibold)
             step(1, "La consigne et le cours sont copiés. Dans \(site.name), qui vient de s'ouvrir, colle-les dans la conversation (⌘V) et envoie.")
             step(2, "Quand la réponse est terminée, clique sur le bouton « Copier » sous la réponse.")
             step(3, "Reviens ici et clique sur « Coller la réponse ».")
@@ -262,10 +272,10 @@ struct RewriteButton: View {
     @EnvironmentObject var state: AppState
     var body: some View {
         Button { state.askRewrite(ids, label: label) } label: {
-            Label { Text("Outils IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) }
+            Label { Text("Mise en page IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) }
         }
         .buttonStyle(OutlineButton(compact: compact))
-        .help("Avec une IA : remettre le cours en forme (condensé → détaillé), ou préparer des fiches de révision et un quiz")
+        .help("Remettre le cours en forme avec une IA, du plus condensé au plus détaillé")
     }
 }
 
@@ -304,13 +314,27 @@ struct RewritePanel: View {
                 }
                 Spacer()
                 if let c = current {
-                    Button(copied ? "Copié ✓" : "Copier") {
-                        CourseExport.copyText(c.text)
-                        copied = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+                    Button {
+                        RichText.copy(c.text)
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { copied = true }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation { copied = false } }
+                    } label: {
+                        Label(copied ? "Copié" : "Copier", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(OutlineButton(compact: true))
+                    .help("Copier le cours mis en forme (titres, listes, gras), à coller dans Word, Pages, Google Docs ou Notes")
+                    if let doc = library.documentURL(for: session.subjectID), library.keepsDocuments, !library.encrypted {
+                        Button {
+                            NSWorkspace.shared.open(doc)
+                        } label: {
+                            Label("Document du dossier", systemImage: "doc.richtext")
+                        }
+                        .buttonStyle(OutlineButton(compact: true))
+                        .help("« \(doc.lastPathComponent) » : tous les cours de ce dossier mis en page, chacun à la suite du précédent")
+                    }
                     Menu("Exporter") {
+                        Button("Word (.docx)…") { export(c, ext: "docx") }
                         Button("Markdown (.md)…") { export(c, ext: "md") }
                         Button("Texte (.txt)…") { export(c, ext: "txt") }
                     }
@@ -361,7 +385,13 @@ struct RewritePanel: View {
         panel.nameFieldStringValue = "\(session.title) – \(r.style.title)".replacingOccurrences(of: "/", with: "-") + "." + ext
         panel.allowedContentTypes = [UTType(filenameExtension: ext) ?? .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? r.text.write(to: url, atomically: true, encoding: .utf8)
+        if ext == "docx" {
+            var doc = r.text
+            if !doc.hasPrefix("#") { doc = "# \(session.title)\n\n" + doc }
+            try? RichText.docx(RichText.attributed(doc))?.write(to: url)
+        } else {
+            try? r.text.write(to: url, atomically: true, encoding: .utf8)
+        }
     }
 }
 
@@ -455,7 +485,7 @@ struct AISettingsCard: View {
     var body: some View {
         Card {
             Text("Intelligence artificielle").uiFont(15, weight: .semibold)
-            Text("Pour remettre tes cours en forme et préparer fiches et quiz. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac ; avec une IA en ligne, le texte du cours est envoyé à ce service.")
+            Text("Pour remettre tes cours en forme. Avec l'IA d'Apple ou une IA locale, tout reste sur ce Mac ; avec une IA en ligne, le texte du cours est envoyé à ce service.")
                 .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             let _ = refresh
             group("Sur ce Mac, gratuites et privées", [.apple, .local])
@@ -463,7 +493,7 @@ struct AISettingsCard: View {
             group("En ligne, avec une clé payante (API)", [.openai, .anthropic, .custom])
             VStack(alignment: .leading, spacing: 4) {
                 Text("Avec ton compte, gratuit ou avec abonnement").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
-                Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans la fenêtre Outils IA : Plume prépare la consigne et le cours, tu les colles dans le site, puis tu rapportes la réponse.")
+                Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans la fenêtre Mise en page IA : Plume prépare la consigne et le cours, tu les colles dans le site, puis tu rapportes la réponse.")
                     .uiFont(12).fixedSize(horizontal: false, vertical: true)
             }
             .uiPadding(.top, 6)
@@ -567,7 +597,7 @@ struct AIProviderSheet: View {
                         provider.enabled = false
                         dismiss()
                     }
-                    .buttonStyle(.plain).foregroundStyle(.red)
+                    .buttonStyle(PressStyle()).foregroundStyle(.red)
                 }
                 Spacer()
                 Button("Tester") { test() }.buttonStyle(OutlineButton()).disabled(busy)

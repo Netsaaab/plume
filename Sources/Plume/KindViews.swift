@@ -52,7 +52,7 @@ struct KindForm: View {
                         Button(all ? "Tout décocher" : "Tout cocher") {
                             chosenSubjects = all ? [] : Set(library.roots.map(\.id))
                         }
-                        .buttonStyle(.plain).uiFont(12).foregroundStyle(.secondary)
+                        .buttonStyle(PressStyle()).uiFont(12).foregroundStyle(.secondary)
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 7) {
@@ -176,7 +176,7 @@ struct SubjectChip: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             Button { confirm = true } label: {
                 Image(systemName: "trash")
                     .uiFont(11, weight: .semibold)
@@ -184,7 +184,7 @@ struct SubjectChip: View {
                     .uiFrame(width: 16, height: 16)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .opacity(hover ? 1 : 0)
             .allowsHitTesting(hover)
             .help("Supprimer la matière")

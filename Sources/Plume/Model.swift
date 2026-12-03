@@ -20,6 +20,7 @@ enum Pref {
     static let semester = "semesterFilter"
     static let sort = "coursesSort"
     static let kinds = "kinds"
+    static let courseDocument = "courseDocument"   // un document Word par dossier, qui enchaîne les cours
     static let autoUpdate = "autoUpdate"     // mises à jour automatiques (oui par défaut)
     static let uiScale = "uiScale"            // auto, 1, 1.15, 1.3
     static let micBoost = "micBoost"           // off, auto, strong
@@ -173,7 +174,6 @@ struct Session: Codable, Identifiable, Hashable {
     var lastPosition: Double = 0
     /// Mises en page par une IA (fiche condensée, cours structuré…)
     var rewrites: [Rewrite] = []
-    var study: [StudySet] = []          // fiches de révision et quiz
     var archive: String?                // année archivée, nil = année en cours
 
     init(title: String, source: SourceKind, sourceName: String = "", speed: Double = 1,
@@ -188,7 +188,7 @@ struct Session: Codable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, folder, created, source, sourceName, speed, locale, duration, segments, audioFile, status
-        case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites, study, archive
+        case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites, archive
     }
 
     init(from d: Decoder) throws {
@@ -215,7 +215,6 @@ struct Session: Codable, Identifiable, Hashable {
         themes = try c.decodeIfPresent([String].self, forKey: .themes) ?? []
         lastPosition = try c.decodeIfPresent(Double.self, forKey: .lastPosition) ?? 0
         rewrites = (try? c.decodeIfPresent([Rewrite].self, forKey: .rewrites)) ?? []
-        study = (try? c.decodeIfPresent([StudySet].self, forKey: .study)) ?? []
         archive = try? c.decodeIfPresent(String.self, forKey: .archive)
     }
 

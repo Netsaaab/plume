@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(Pref.textSize) private var textSize = 1
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @State private var archiving = false
+    @AppStorage(Pref.courseDocument) private var courseDocument = true
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
@@ -120,7 +121,7 @@ struct SettingsView: View {
                         .contentShape(Rectangle())
                         .hoverFill(Rectangle(), 0.04)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                 }
             }
             .background(Color.page, in: RoundedRectangle(cornerRadius: 16))
@@ -162,7 +163,7 @@ struct SettingsView: View {
         Button { section = nil } label: {
             Label("Réglages", systemImage: "chevron.left").uiFont(13, weight: .medium)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .foregroundStyle(.secondary)
         HStack(spacing: 12) {
             Image(systemName: sec.icon)
@@ -184,6 +185,13 @@ struct SettingsView: View {
         case .organize:
             subjects
             KindsCard()
+            Card {
+                SettingRow(title: "Un document Word par dossier",
+                           detail: "Dans chaque matière (et chaque type), un document qui enchaîne les cours mis en page, chacun à la suite du précédent. Il se met à jour tout seul.") {
+                    Toggle("", isOn: $courseDocument).toggleStyle(.switch).labelsHidden()
+                        .onChange(of: courseDocument) { _, _ in library.scheduleDocuments() }
+                }
+            }
         case .calendar: calendars
         case .ai: AISettingsCard()
         case .storage:
@@ -449,7 +457,7 @@ struct ThemeOption: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .frame(maxWidth: .infinity)
     }
 }
@@ -479,7 +487,7 @@ struct StorageOption: View {
             .background(selected ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -588,7 +596,7 @@ struct KindsCard: View {
                             Button { kinds.removeAll { $0 == k }; Kinds.set(kinds) } label: {
                                 Image(systemName: "xmark").uiFont(9, weight: .bold)
                             }
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                            .buttonStyle(PressStyle()).foregroundStyle(.secondary)
                         }
                     }
                     .uiFont(12.5)
@@ -679,7 +687,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .transcription: return "Langue, micro, différé, nom automatique"
         case .organize: return "Matières, types de séances"
         case .calendar: return "Calendriers du Mac, liens d'agenda"
-        case .ai: return "Mise en page, fiches, quiz"
+        case .ai: return "Mise en page des cours"
         case .storage: return "Emplacement, chiffrement, Touch ID, archives"
         }
     }

@@ -55,7 +55,7 @@ jobs:
         run: |
           "build/Plume.app/Contents/MacOS/Plume" --selftest-boost 2>&1 | tee build/selftest-boost.txt
 
-      - name: Auto-test fiches, quiz et plan
+      - name: Auto-test plan de la mise en page
         continue-on-error: true
         timeout-minutes: 2
         run: |
@@ -140,8 +140,6 @@ jobs:
           shoot ai dark 11
           shoot settings dark 18
           shoot kinds light 14
-          shoot cards light 15
-          shoot quiz dark 16
           # grande fenêtre : l'interface grandit avec elle
           defaults write fr.plume.app theme light
           open -n --env COURS_DEMO=course "$APP"

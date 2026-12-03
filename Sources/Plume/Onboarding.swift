@@ -61,7 +61,7 @@ struct OnboardingView: View {
             HStack {
                 Button("Commencer") { step = 1 }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
                 Spacer()
-                Button("Passer la présentation", action: done).buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("Passer la présentation", action: done).buttonStyle(PressStyle()).foregroundStyle(.secondary)
             }
             .uiPadding(.top, 6)
         }
@@ -74,7 +74,7 @@ struct OnboardingView: View {
                 .uiFont(14).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let kind = feedKind {
                 Button { feedKind = nil } label: { Label("Autres choix", systemImage: "chevron.left") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .buttonStyle(PressStyle()).foregroundStyle(.secondary)
                 FeedForm(kind: kind, onDone: { toSubjects() })
             } else {
                 VStack(spacing: 8) {
@@ -98,7 +98,7 @@ struct OnboardingView: View {
             HStack {
                 Button("Retour") { step = 0 }.buttonStyle(OutlineButton())
                 Spacer()
-                Button("Plus tard") { step = 3 }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("Plus tard") { step = 3 }.buttonStyle(PressStyle()).foregroundStyle(.secondary)
             }
         }
     }
@@ -125,7 +125,7 @@ struct OnboardingView: View {
                     .buttonStyle(PrimaryButton())
                     .keyboardShortcut(.defaultAction)
                     Spacer()
-                    Button("Passer") { step = 3 }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    Button("Passer") { step = 3 }.buttonStyle(PressStyle()).foregroundStyle(.secondary)
                 }
             }
         }
@@ -205,7 +205,7 @@ struct SubjectImportList: View {
                     } label: {
                         Circle().fill(Color(hex: d.colorHex)).uiFrame(width: 16, height: 16)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .help("Changer la couleur")
                     TextField("Nom de la matière", text: $d.name)
                         .textFieldStyle(.plain)

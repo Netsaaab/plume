@@ -431,16 +431,31 @@ enum Rewriter {
         }
     }
 
+    /// Consigne pour reprendre la suite du plan du cours précédent.
+    static func continuation(_ previousPlan: String?) -> String {
+        guard let p = previousPlan?.nonEmpty else { return "" }
+        return """
+        Ce cours fait suite à un cours précédent, dont voici le plan :
+        \(p)
+        Si ce cours reprend là où le précédent s'est arrêté, continue ce plan (même numérotation, partie ou sous-partie suivante) \
+        au lieu de recommencer à I ; sinon, fais un plan propre à ce cours.
+
+
+        """
+    }
+
     static func run(text: String, title: String, style: AIStyle, custom: String, provider: AIProvider,
+                    previousPlan: String? = nil,
                     progress: @escaping @Sendable (String) -> Void) async throws -> String {
         let instruction = style.instruction(custom: custom)
+        let follow = continuation(previousPlan)
         if text.count <= provider.chunkSize {
             progress("rédaction")
-            return try await AIClient.complete(provider, user: "\(instruction)\n\nTranscription :\n\(text)")
+            return try await AIClient.complete(provider, user: "\(instruction)\n\n\(follow)Transcription :\n\(text)")
         }
         let detail: Digest.Detail = style == .condensed ? .low : style == .detailed ? .high : .medium
         let notes = try await Digest.notes(text: text, title: title, provider: provider, detail: detail, progress: progress)
-        let plan = await Digest.outline(notes, title: title, provider: provider, progress: progress)
+        let plan = await Digest.outline(notes, title: title, provider: provider, previousPlan: previousPlan, progress: progress)
         var out = "# \(plan.title)\n"
         if plan.sections.count > 1 {
             out += "\n" + plan.sections.enumerated().map { "\($0.offset + 1). \($0.element.title)" }.joined(separator: "\n") + "\n"
@@ -454,7 +469,7 @@ enum Rewriter {
                 let prompt = """
                 \(sectionInstruction(style, custom: custom))
 
-                Plan du cours : \(plan.sections.map(\.title).joined(separator: " · ")).
+                \(follow)Plan du cours : \(plan.sections.map(\.title).joined(separator: " · ")).
                 Tu rédiges la partie \(i + 1) : « \(sec.title) »\(groups.count > 1 ? " (morceau \(j + 1) sur \(groups.count), à la suite du précédent)" : "").
                 N'écris pas le titre de la partie. Utilise des sous-titres ### si c'est utile.
 
@@ -514,13 +529,13 @@ enum FreeChat: String, CaseIterable, Identifiable {
         }
     }
 
-    static func rewritePrompt(style: AIStyle, custom: String, text: String, title: String) -> String {
+    static func rewritePrompt(style: AIStyle, custom: String, text: String, title: String, previousPlan: String? = nil) -> String {
         """
         \(AIClient.system)
 
         \(style.instruction(custom: custom))
 
-        Transcription :
+        \(Rewriter.continuation(previousPlan))Transcription :
         \(text)
         """
     }
