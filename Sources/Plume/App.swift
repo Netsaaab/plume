@@ -144,8 +144,7 @@ final class AppState: ObservableObject {
     /// Écoute en direct : si un cours de l'emploi du temps a lieu maintenant, on le relie tout de suite.
     func liveOptions(title: String) -> CaptureOptions {
         var o = options(title: title)
-        if UserDefaults.standard.bool(forKey: Pref.useCalendar),
-           let e = schedule.event(covering: Date().addingTimeInterval(-60), duration: 120) {
+        if let e = schedule.event(covering: Date().addingTimeInterval(-60), duration: 120) {
             o.eventID = e.id
             o.title = "\(e.title) · \(Fmt.dayShort.string(from: Date()))"
         }
@@ -255,12 +254,10 @@ final class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.startNext() }
     }
 
-    /// Propose (ou applique) un nom et une matière. `force` : à la demande, même si le réglage est désactivé.
+    /// Renomme le cours et propose où le ranger (jamais rangé sans ta confirmation).
     func analyze(_ s0: Session, force: Bool = false) {
-        // toujours : renommer le cours et proposer où le ranger
-        let mode = "propose"
         guard var s = library.session(s0.id) else { return }
-        if s.wordCount < 20 || (mode == "off" && !force) {
+        if s.wordCount < 20 {
             if s.subjectID == nil {
                 s.needsFiling = true
                 library.save(s)
@@ -268,10 +265,9 @@ final class AppState: ObservableObject {
             return
         }
         var event: CourseEvent?
-        if UserDefaults.standard.bool(forKey: Pref.useCalendar) {
-            if let eid = s.eventID { event = schedule.event(id: eid, around: s.when) }
-            if event == nil, let r = s.recordedAt { event = schedule.event(covering: r, duration: s.duration) }
-        }
+        // l'emploi du temps oriente la proposition (matière, type) ; le rangement attend toujours ta confirmation
+        if let eid = s.eventID { event = schedule.event(id: eid, around: s.when) }
+        if event == nil, let r = s.recordedAt { event = schedule.event(covering: r, duration: s.duration) }
         s.analyzing = true
         library.save(s)
         // l'analyse raisonne par matière : chaque cours compte pour la matière qui contient son dossier
@@ -286,21 +282,12 @@ final class AppState: ObservableObject {
             let sug = await Analyzer.suggest(for: snapshot, subjects: subjects, others: others, event: event)
             guard var cur = library.session(snapshot.id) else { return }
             cur.analyzing = false
-            if mode == "auto" && !force {
-                library.save(cur)
-                file(cur.id, title: sug.title, subjectID: sug.subjectID.map { library.defaultFolder(root: $0, kind: sug.kind) },
-                     newSubjectName: sug.newSubjectName, kind: sug.kind, suggestion: sug)
-                if let f = library.session(cur.id) {
-                    notice = "« \(f.title) » rangé dans \(library.path(of: f.subjectID) ?? "Mes cours")."
-                }
-            } else {
-                // le nom est changé tout de suite ; le rangement attend ta confirmation
-                if !sug.title.isEmpty { cur.title = sug.title }
-                if cur.kind == nil { cur.kind = sug.kind }
-                cur.suggestion = sug
-                cur.needsFiling = true
-                library.save(cur)
-            }
+            // le nom est changé tout de suite ; le rangement attend ta confirmation
+            if !sug.title.isEmpty { cur.title = sug.title }
+            if cur.kind == nil { cur.kind = sug.kind }
+            cur.suggestion = sug
+            cur.needsFiling = true
+            library.save(cur)
         }
     }
 

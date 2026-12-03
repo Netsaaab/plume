@@ -13,7 +13,6 @@ struct SettingsView: View {
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
-    @AppStorage(Pref.useCalendar) private var useCalendar = true
     @AppStorage(Pref.lock) private var lock = false
     @AppStorage(Pref.encrypt) private var encrypt = true
     @AppStorage(Pref.storagePath) private var storagePath = ""
@@ -182,10 +181,6 @@ struct SettingsView: View {
                     Text("Lecture ×4").tag(4.0)
                 }
                 .labelsHidden().fixedSize()
-            }
-            SettingRow(title: "Utiliser l'emploi du temps pour ranger",
-                       info: "Un cours enregistré pendant un créneau de ton emploi du temps est rangé directement dans la matière de ce créneau, avec son type (CM, TD…), sans avoir à deviner d'après le texte.") {
-                Toggle("", isOn: $useCalendar).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
         }
     }
