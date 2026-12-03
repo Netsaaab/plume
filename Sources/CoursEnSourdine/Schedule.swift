@@ -316,7 +316,7 @@ enum Reminders {
         guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return false }
         let content = UNMutableNotificationContent()
         content.title = "Cours dans 5 minutes"
-        content.body = "\(e.title) commence à \(Fmt.hourText(e.start)). Ouvre Cours en sourdine pour le transcrire."
+        content.body = "\(e.title) commence à \(Fmt.hourText(e.start)). Ouvre Plume pour le transcrire."
         content.sound = .default
         let fire = max(Date().addingTimeInterval(5), e.start.addingTimeInterval(-300))
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fire)

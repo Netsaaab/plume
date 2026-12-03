@@ -473,7 +473,7 @@ final class AppState: ObservableObject {
         let ctx = LAContext()
         var err: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return false }
-        return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "activer le verrouillage de Cours en sourdine")) ?? false
+        return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "activer le verrouillage de Plume")) ?? false
     }
 
     static func applyTheme(_ value: String) {
@@ -489,7 +489,7 @@ struct CoursApp: App {
     @StateObject private var state = AppState()
 
     var body: some Scene {
-        WindowGroup("Cours en sourdine") {
+        WindowGroup("Plume") {
             RootView()
                 .environmentObject(state)
                 .environmentObject(state.library)

@@ -201,7 +201,7 @@ struct CalendarView: View {
                     Button("Google, Outlook, iCloud ou ENT…") { state.go(.settings) }.buttonStyle(OutlineButton())
                 }
                 if schedule.macDenied {
-                    Text("L'accès aux calendriers a été refusé. Autorise « Cours en sourdine » dans Réglages Système › Confidentialité et sécurité › Calendriers.")
+                    Text("L'accès aux calendriers a été refusé. Autorise « Plume » dans Réglages Système › Confidentialité et sécurité › Calendriers.")
                         .font(.system(size: 12.5)).foregroundStyle(.orange)
                 }
             }

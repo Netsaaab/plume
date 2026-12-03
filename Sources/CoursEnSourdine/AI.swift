@@ -204,7 +204,7 @@ enum AIKeys {
         guard let key, !key.isEmpty else { return }
         var add = base
         add[kSecValueData as String] = Data(key.utf8)
-        add[kSecAttrLabel as String] = "Cours en sourdine — clé \(p.short)"
+        add[kSecAttrLabel as String] = "Plume — clé \(p.short)"
         SecItemAdd(add as CFDictionary, nil)
     }
 }

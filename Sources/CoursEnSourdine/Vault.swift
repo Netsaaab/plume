@@ -56,7 +56,7 @@ enum Vault {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                 kSecAttrService as String: service,
                                 kSecAttrAccount as String: account,
-                                kSecAttrLabel as String: "Cours en sourdine — clé de chiffrement",
+                                kSecAttrLabel as String: "Plume — clé de chiffrement",
                                 kSecValueData as String: data]
         SecItemAdd(q as CFDictionary, nil)
     }

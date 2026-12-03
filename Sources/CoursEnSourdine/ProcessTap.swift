@@ -206,7 +206,7 @@ final class ProcessTapCapture: @unchecked Sendable {
             desc = CATapDescription(stereoMixdownOfProcesses: procs)
         }
         desc.uuid = UUID()
-        desc.name = "Cours en sourdine"
+        desc.name = "Plume"
         desc.muteBehavior = mute ? .muted : .unmuted
 
         var tap = AudioObjectID(kAudioObjectUnknown)
@@ -229,7 +229,7 @@ final class ProcessTapCapture: @unchecked Sendable {
             throw CaptureError.coreAudio("sortie audio", -1)
         }
         let description: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Cours en sourdine",
+            kAudioAggregateDeviceNameKey: "Plume",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outUID,
             kAudioAggregateDeviceIsPrivateKey: true,

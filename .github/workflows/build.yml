@@ -37,44 +37,44 @@ jobs:
       - name: Auto-test emploi du temps (iCal, récurrences)
         continue-on-error: true
         run: |
-          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-ics 2>&1 | tee build/selftest-ics.txt
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-ics 2>&1 | tee build/selftest-ics.txt
 
       - name: Auto-test analyse (nom et rangement proposés)
         continue-on-error: true
         run: |
-          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-suggest 2>&1 | tee build/selftest-suggest.txt
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-suggest 2>&1 | tee build/selftest-suggest.txt
 
       - name: Auto-test matières tirées de l'emploi du temps
         continue-on-error: true
         run: |
-          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-detect 2>&1 | tee build/selftest-detect.txt
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-detect 2>&1 | tee build/selftest-detect.txt
 
       - name: Auto-test chiffrement
         continue-on-error: true
         timeout-minutes: 2
         run: |
-          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-vault 2>&1 | tee build/selftest-vault.txt
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-vault 2>&1 | tee build/selftest-vault.txt
 
       - name: Auto-test (fichier)
         continue-on-error: true
         run: |
-          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest build/test-fr.aiff "$TEST_LANG" 2>&1 | tee build/selftest-file.txt
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest build/test-fr.aiff "$TEST_LANG" 2>&1 | tee build/selftest-file.txt
 
       - name: Auto-test (flux accéléré ×4)
         continue-on-error: true
         run: |
-          "build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-stream build/test-fr.aiff "$TEST_LANG" 4 2>&1 | tee build/selftest-stream.txt
 
       - name: Auto-test téléchargement (HLS en TS)
         continue-on-error: true
         run: |
-          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
           "$APP" --selftest-fetch-only "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" 2>&1 | tail -6
 
       - name: Auto-test téléchargement (HLS en fMP4, piste audio séparée)
         continue-on-error: true
         run: |
-          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
           "$APP" --selftest-fetch-only "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_adv_example_hevc/master.m3u8" 2>&1 | tail -6
 
       - name: Auto-test fichier distant
@@ -83,13 +83,13 @@ jobs:
           afconvert -f m4af -d aac build/test-fr.aiff build/distant.m4a
           (cd build && python3 -m http.server 8765 >/dev/null 2>&1 &)
           sleep 2
-          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
           "$APP" --selftest-fetch "http://localhost:8765/distant.m4a" "$TEST_LANG" 2>&1 | tail -6
 
       - name: Auto-test complet (film de 12 min avec dialogues, HLS → texte)
         continue-on-error: true
         run: |
-          APP="build/Cours en sourdine.app/Contents/MacOS/CoursEnSourdine"
+          APP="build/Plume.app/Contents/MacOS/CoursEnSourdine"
           "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -vE "^\[" | tail -8
           echo "--- extrait du texte ---"
           "$APP" --selftest-fetch "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" en-US 2>&1 | grep -E "^\[" | head -8 || true
@@ -97,12 +97,12 @@ jobs:
       - name: Lancer l'app et faire des captures d'écran (mode démonstration)
         continue-on-error: true
         run: |
-          APP="build/Cours en sourdine.app"
+          APP="build/Plume.app"
           shoot() { # $1 = page, $2 = thème, $3 = numéro
             defaults write fr.coursensourdine.app theme "$2"
             open -n --env COURS_DEMO="$1" "$APP"
             sleep 9
-            osascript -e 'tell application "Cours en sourdine" to activate' || true
+            osascript -e 'tell application "Plume" to activate' || true
             sleep 2
             screencapture -x "build/capture-$3.png" || true
             pgrep -fl CoursEnSourdine >/dev/null && echo "page $1 ($2) : app en marche" || echo "page $1 ($2) : APP ARRÊTÉE"
@@ -124,7 +124,7 @@ jobs:
           defaults write fr.coursensourdine.app theme dark
           open -n --env COURS_DEMO=busy "$APP"
           sleep 9
-          osascript -e 'tell application "Cours en sourdine" to activate' || true
+          osascript -e 'tell application "Plume" to activate' || true
           osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to set size of window 1 to {950, 680}' || true
           sleep 2
           screencapture -x build/capture-12.png || true
@@ -139,7 +139,7 @@ jobs:
             defaults write fr.coursensourdine.app theme light
             open -n --env COURS_DEMO="$1" "$APP"
             sleep 9
-            osascript -e 'tell application "Cours en sourdine" to activate' || true
+            osascript -e 'tell application "Plume" to activate' || true
             sleep 1
             POS=$(osascript - "$2" <<'OSA'
           on run argv
@@ -203,9 +203,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Cours-en-sourdine
+          name: Plume
           path: |
-            build/Cours-en-sourdine.zip
+            build/Plume.zip
             build/selftest-*.txt
             build/capture-*.png
 
@@ -214,7 +214,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" build/Cours-en-sourdine.zip \
-            --title "Cours en sourdine (version ${{ github.run_number }})" \
-            --notes "Télécharge Cours-en-sourdine.zip, double-clique pour le décompresser, puis glisse l'app dans Applications." \
+          gh release create "build-${{ github.run_number }}" build/Plume.zip \
+            --title "Plume (version ${{ github.run_number }})" \
+            --notes "Télécharge Plume.zip, double-clique pour le décompresser, puis glisse l'app dans Applications." \
             --latest

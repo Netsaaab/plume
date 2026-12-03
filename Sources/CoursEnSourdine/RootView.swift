@@ -85,6 +85,11 @@ struct TopBar: View {
             Rectangle()
                 .fill(Color.titleBand)
                 .frame(height: 32)
+                .overlay {
+                    Text("plume")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(.secondary)
+                }
             bar
         }
     }
@@ -230,7 +235,7 @@ struct LockView: View {
             Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
             VStack(spacing: 14) {
                 Image(systemName: "lock.fill").font(.system(size: 30)).foregroundStyle(.secondary)
-                Text("Cours en sourdine est verrouillée").font(.system(size: 18, weight: .semibold))
+                Text("Plume est verrouillée").font(.system(size: 18, weight: .semibold))
                 Button("Déverrouiller") { state.unlock() }
                     .buttonStyle(PrimaryButton())
                     .keyboardShortcut(.defaultAction)

@@ -444,7 +444,7 @@ final class SessionController: ObservableObject {
             guard let self, self.phase == .running else { return }
             let heard = self.audioQueue.sync { self.heardSomething }
             if !heard, self.session?.source != .file {
-                self.warning = "Aucun son reçu pour l'instant. Vérifie que le cours joue, et que « Cours en sourdine » est autorisée dans Réglages Système › Confidentialité et sécurité › Enregistrement de l'écran et de l'audio système (ou Micro)."
+                self.warning = "Aucun son reçu pour l'instant. Vérifie que le cours joue, et que « Plume » est autorisée dans Réglages Système › Confidentialité et sécurité › Enregistrement de l'écran et de l'audio système (ou Micro)."
             }
         }
     }

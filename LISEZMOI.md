@@ -1,12 +1,14 @@
-# Cours en sourdine pour Mac
+# Plume pour Mac
+
+*(anciennement « Cours en sourdine »)*
 
 Retranscrit tes cours, quelle que soit la plateforme : Zoom, Teams, navigateur (EPI, Moodle…), micro ou fichier audio/vidéo. Le son du cours ne passe pas par tes haut-parleurs. La reconnaissance vocale et l'analyse tournent sur ton Mac (macOS 26), sans rien envoyer sur Internet.
 
 ## Installer
 
-1. Va dans **Releases** (colonne de droite du dépôt), télécharge `Cours-en-sourdine.zip` de la dernière version.
-2. Double-clique sur le zip, puis glisse **Cours en sourdine** dans **Applications** (remplace l'ancienne version).
-3. Au premier lancement, macOS indique qu'il ne peut pas vérifier l'app (elle n'est pas signée par Apple). Clique sur **Terminé**, puis ouvre **Réglages Système › Confidentialité et sécurité**, descends jusqu'au message sur « Cours en sourdine » et clique sur **Ouvrir quand même**.
+1. Va dans **Releases** (colonne de droite du dépôt), télécharge `Plume.zip` de la dernière version.
+2. Double-clique sur le zip, puis glisse **Plume** dans **Applications**. Si tu avais « Cours en sourdine », mets-la à la corbeille : Plume retrouve tes cours et tes réglages.
+3. Au premier lancement, macOS indique qu'il ne peut pas vérifier l'app (elle n'est pas signée par Apple). Clique sur **Terminé**, puis ouvre **Réglages Système › Confidentialité et sécurité**, descends jusqu'au message sur « Plume » et clique sur **Ouvrir quand même**.
 4. Autorise ce que l'app demande : l'audio des autres applications, le micro, les calendriers… selon ce que tu utilises.
 
 ## Transcrire (accueil)

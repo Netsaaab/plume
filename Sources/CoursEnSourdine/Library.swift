@@ -30,7 +30,7 @@ final class LibraryStore: ObservableObject {
             return URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cours-en-sourdine-demo", isDirectory: true)
         }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Cours en sourdine", isDirectory: true)
+            .appendingPathComponent("Cours en sourdine", isDirectory: true) // nom historique : gardé pour retrouver les cours
     }
 
     static func iCloudDrive() -> URL? {

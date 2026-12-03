@@ -45,11 +45,10 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Image(systemName: "waveform")
-                .font(.system(size: 26, weight: .semibold))
-                .frame(width: 60, height: 60)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 16))
-            Text("Bienvenue dans Cours en sourdine").font(.system(size: 30, weight: .bold))
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 72, height: 72)
+            Text("Bienvenue dans Plume").font(.system(size: 30, weight: .bold))
             VStack(alignment: .leading, spacing: 16) {
                 point("mic.and.signal.meter", "Transcris tes cours sans le son",
                       "Fichier, micro, Zoom, Teams ou lien : le texte s'écrit pendant que tu fais autre chose.")
@@ -85,7 +84,7 @@ struct OnboardingView: View {
                             await schedule.requestMacAccess()
                             busy = false
                             if schedule.macAccess { toSubjects() }
-                            else { macMessage = "macOS a refusé l'accès. Autorise « Cours en sourdine » dans Réglages Système › Confidentialité et sécurité › Calendriers, ou choisis une autre option." }
+                            else { macMessage = "macOS a refusé l'accès. Autorise « Plume » dans Réglages Système › Confidentialité et sécurité › Calendriers, ou choisis une autre option." }
                         }
                     }
                     option("g.circle", "Google Agenda", "Avec l'adresse iCal privée de ton agenda") { feedKind = .google }
