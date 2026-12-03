@@ -42,7 +42,6 @@ struct SettingsView: View {
                             rightColumn
                         }
                     }
-                    UpdatesCard()
                     DeleteAllCard()
                     HStack {
                         Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.").uiFont(12).foregroundStyle(.secondary)
@@ -154,6 +153,7 @@ struct SettingsView: View {
                 }
                 .labelsHidden().uiFrame(width: 180)
             }
+            UpdatesRow()
         }
     }
 
@@ -545,6 +545,41 @@ struct UpdatesCard: View {
     }
 }
 
+/// Réglages › Général : les mises à jour en une ligne.
+struct UpdatesRow: View {
+    @EnvironmentObject var updater: Updater
+    @AppStorage(Pref.autoUpdate) private var auto = true
+
+    var body: some View {
+        SettingRow(title: "Mises à jour", detail: line,
+                   info: "Plume vérifie sur GitHub s'il y a une nouvelle version, la télécharge et l'installe quand tu la quittes. Seul GitHub est contacté ; rien d'autre n'est envoyé. Décoche « Auto » pour ne le faire qu'à la demande.") {
+            switch updater.phase {
+            case .ready:
+                Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(OutlineButton(compact: true))
+            case .checking, .downloading:
+                ProgressView().controlSize(.small)
+            default:
+                Button { Task { await updater.check(manual: true) } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(OutlineButton(compact: true))
+                    .help("Rechercher une mise à jour")
+            }
+            Toggle("Auto", isOn: $auto).toggleStyle(.checkbox).uiFont(12.5)
+        }
+    }
+
+    private var line: String {
+        let v = "Version \(updater.currentBuild)"
+        switch updater.phase {
+        case .checking: return v + " · recherche…"
+        case .downloading: return v + " · téléchargement de la version \(updater.release?.build ?? 0)…"
+        case .ready: return v + " · version \(updater.release?.build ?? 0) prête"
+        case .upToDate: return v + " · à jour"
+        case .failed(let m): return v + " · " + m
+        case .idle: return v
+        }
+    }
+}
+
 /// Thèmes des réglages (page « Plus de réglages »).
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
     case general, transcription, organize, calendar, ai, storage
@@ -566,7 +601,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .organize: return "Matières, types de séances"
         case .calendar: return "Calendriers du Mac, liens d'agenda"
         case .ai: return "Mise en page des cours"
-        case .storage: return "Emplacement, chiffrement, Touch ID, archives"
+        case .storage: return "Emplacement, chiffrement"
         }
     }
     var icon: String {

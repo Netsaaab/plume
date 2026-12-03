@@ -140,7 +140,7 @@ struct OnboardingView: View {
                 point("sparkles", "Un nom et une matière à la fin",
                       "Quand la transcription se termine (ou que tu l'arrêtes), un clic suffit pour ranger le cours.")
                 point("slider.horizontal.3", "À ton goût",
-                      "Thème clair ou sombre, verrou Touch ID, matières, stockage : tout est dans les réglages.")
+                      "Thème clair ou sombre, matières, stockage : tout est dans les réglages.")
             }
             if !Analyzer.modelAvailable {
                 Label("Pour des noms de cours plus précis, active Apple Intelligence dans Réglages Système : l'analyse se fera par l'IA d'Apple, sur ton Mac.",
