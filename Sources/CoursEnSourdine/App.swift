@@ -98,7 +98,7 @@ final class AppState: ObservableObject {
     func go(_ p: Page) {
         guard p != page else { return }
         history.append(page)
-        if history.count > 30 { history.removeFirst() }
+        if history.count > 5 { history.removeFirst(history.count - 5) }   // 5 retours en arrière au plus
         page = p
     }
 

@@ -16,6 +16,7 @@ enum SelfTest {
         if args.contains("--selftest-suggest") { suggestTest(); exit(0) }
         if args.contains("--selftest-vault") { vaultTest(); exit(0) }
         if args.contains("--selftest-detect") { detectTest(); exit(0) }
+        if args.contains("--selftest-boost") { boostTest(); exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
         let fetchOnly = args.contains("--selftest-fetch-only")
@@ -281,5 +282,31 @@ extension SelfTest {
         let keys = Set(found.map { Words.norm($0.name) })
         let ok = keys == ["droit des societes", "droit civil", "histoire du droit", "droit fiscal", "droit administratif"]
         print(ok ? "DÉTECTION OK" : "DÉTECTION ÉCHEC")
+    }
+
+    /// Amplification du micro : une voix faible est montée, une voix forte laissée telle quelle, jamais de saturation.
+    static func boostTest() {
+        func run(_ amp: Float, _ mode: String) -> (Float, Float) {
+            let b = MicBoost(mode: mode)
+            let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1)!
+            var outRMS: Float = 0, peak: Float = 0
+            for k in 0..<80 {
+                let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096)!
+                buf.frameLength = 4096
+                let p = buf.floatChannelData![0]
+                for i in 0..<4096 { p[i] = amp * sinf(Float(k * 4096 + i) * 2 * .pi * 220 / 48000) }
+                _ = b.process(buf)
+                if k == 79 {
+                    var s: Float = 0
+                    for i in 0..<4096 { s += p[i] * p[i]; peak = max(peak, abs(p[i])) }
+                    outRMS = (s / 4096).squareRoot()
+                }
+            }
+            return (outRMS / (amp / 2.squareRoot()), peak)
+        }
+        let quiet = run(0.01, "auto"), loud = run(0.3, "auto"), off = run(0.01, "off"), strong = run(0.006, "strong"), hot = run(0.95, "strong")
+        print("faible auto ×\(quiet.0)  fort ×\(loud.0)  désactivé ×\(off.0)  très faible fort ×\(strong.0)  crête signal saturé \(hot.1)")
+        let ok = quiet.0 > 4 && quiet.0 < 5.2 && abs(loud.0 - 1) < 0.02 && abs(off.0 - 1) < 0.001 && strong.0 > 10 && hot.1 <= 1.0
+        print(ok ? "AMPLIFICATION OK" : "AMPLIFICATION ÉCHEC")
     }
 }

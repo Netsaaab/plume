@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(Pref.theme) private var theme = "system"
     @AppStorage(Pref.textSize) private var textSize = 1
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
+    @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
     @AppStorage(Pref.naming) private var naming = "propose"
     @AppStorage(Pref.useCalendar) private var useCalendar = true
@@ -104,6 +105,9 @@ struct SettingsView: View {
                     }
                 }
                 .labelsHidden().frame(width: 180)
+            }
+            SettingRow(title: "Amplifier le micro", detail: "Monte le son quand la voix arrive faiblement (fond d'amphi), le laisse tel quel sinon") {
+                PillPicker(options: MicBoost.choices, selection: $micBoost)
             }
             SettingRow(title: "Cours en différé", detail: "Dans le navigateur intégré") {
                 Picker("", selection: $browserSpeed) {

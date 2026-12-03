@@ -24,6 +24,7 @@ final class SessionController: ObservableObject {
     @Published var progress: Double?
     @Published var detail = ""
     @Published var warning: String?
+    @Published var micGain: Double = 1     // amplification actuelle du micro
     @Published var effectiveSpeed: Double = 1
     /// Appelé quand une transcription se termine (pour l'analyse et le rangement).
     var onFinished: ((Session) -> Void)?
@@ -79,6 +80,7 @@ final class SessionController: ObservableObject {
         begin(source: .mic, name: "Micro", options: options, speed: 1) { [weak self] in
             let mic = MicCapture()
             mic.onBuffer = { [weak self] b in self?.ingest(b) }
+            mic.onGain = { [weak self] g in Task { @MainActor in self?.micGain = g } }
             try mic.start()
             self?.mic = mic
         }
@@ -325,6 +327,7 @@ final class SessionController: ObservableObject {
         lastMark = nil
         tap = nil
         mic = nil
+        micGain = 1
         audioQueue.sync {
             self.normalizer = Normalizer()
             self.recorder = nil

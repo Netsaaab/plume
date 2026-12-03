@@ -180,7 +180,7 @@ struct CalendarView: View {
             for a in assigned { out.append(Placed(event: a.0, column: a.1, columns: max(1, colsEnd.count))) }
             group = []
         }
-        for e in events.sorted(by: { $0.start < $1.start }) {
+        for e in ScheduleStore.unique(events).sorted(by: { $0.start < $1.start }) {
             if e.start >= groupEnd, !group.isEmpty { flush() }
             group.append(e)
             groupEnd = max(groupEnd, e.end)

@@ -19,6 +19,7 @@ enum Pref {
     static let semester = "semesterFilter"
     static let sort = "coursesSort"
     static let kinds = "kinds"
+    static let micBoost = "micBoost"           // off, auto, strong
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [

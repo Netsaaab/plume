@@ -272,7 +272,19 @@ final class ScheduleStore: ObservableObject {
                 }
             }
         }
-        return out.sorted { $0.start < $1.start }
+        return Self.unique(out).sorted { $0.start < $1.start }
+    }
+
+    /// Un même cours peut arriver deux fois (même calendrier relié par le Mac et par un lien,
+    /// événement répété dans le fichier de l'ENT…) : on n'en garde qu'un.
+    static func unique(_ list: [CourseEvent]) -> [CourseEvent] {
+        var seenID = Set<String>(), seenSlot = Set<String>(), out: [CourseEvent] = []
+        for e in list {
+            let slot = "\(Words.norm(e.title))|\(Int(e.start.timeIntervalSince1970))|\(Int(e.end.timeIntervalSince1970))"
+            guard !seenID.contains(e.id), !seenSlot.contains(slot) else { continue }
+            seenID.insert(e.id); seenSlot.insert(slot); out.append(e)
+        }
+        return out
     }
 
     /// Créneau qui recouvre le mieux un enregistrement.

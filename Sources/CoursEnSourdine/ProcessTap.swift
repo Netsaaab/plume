@@ -285,13 +285,17 @@ final class ProcessTapCapture: @unchecked Sendable {
 
 final class MicCapture {
     private let engine = AVAudioEngine()
+    private let booster = MicBoost(mode: UserDefaults.standard.string(forKey: Pref.micBoost) ?? "auto")
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    var onGain: ((Double) -> Void)?
 
     func start() throws {
         let input = engine.inputNode
         let fmt = input.outputFormat(forBus: 0)
         input.installTap(onBus: 0, bufferSize: 4096, format: fmt) { [weak self] buf, _ in
-            if let c = copyPCMBuffer(buf) { self?.onBuffer?(c) }
+            guard let self, let c = copyPCMBuffer(buf) else { return }
+            if let g = self.booster.process(c) { self.onGain?(g) }
+            self.onBuffer?(c)
         }
         try engine.start()
     }
@@ -299,5 +303,65 @@ final class MicCapture {
     func stop() {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+    }
+}
+
+
+/// Amplification automatique du micro : mesure le niveau de la voix sur les dernières secondes,
+/// et monte le son seulement s'il est faible (jamais de baisse). Un limiteur doux évite la saturation.
+final class MicBoost {
+    static let choices: [(String, String)] = [("off", "Non"), ("auto", "Auto"), ("strong", "Fort")]
+    private let maxGain: Float
+    private let target: Float = 0.12        // niveau visé pour la voix (≈ -18 dBFS)
+    private var levels: [Float] = []        // niveau de chaque bloc (≈ 85 ms) sur ~4 s
+    private var gain: Float = 1
+    private var lastReported: Float = 1
+
+    init(mode: String) {
+        switch mode {
+        case "off": maxGain = 1
+        case "strong": maxGain = 12
+        default: maxGain = 5
+        }
+    }
+
+    /// Modifie le tampon sur place ; renvoie le nouveau gain quand il a sensiblement changé.
+    func process(_ buf: AVAudioPCMBuffer) -> Double? {
+        guard maxGain > 1, let data = buf.floatChannelData else { return nil }
+        let n = Int(buf.frameLength), chans = Int(buf.format.channelCount)
+        guard n > 0 else { return nil }
+        var sum: Float = 0
+        for c in 0..<chans { let p = data[c]; for i in 0..<n { sum += p[i] * p[i] } }
+        let rms = (sum / Float(n * chans)).squareRoot()
+        levels.append(rms)
+        if levels.count > 48 { levels.removeFirst(levels.count - 48) }
+        // la voix = les passages les plus forts de la fenêtre (90e centile), pas le bruit de fond
+        let sorted = levels.sorted()
+        let voice = sorted[min(sorted.count - 1, Int(Float(sorted.count) * 0.9))]
+        var wanted = gain
+        if voice > 0.0015 {                 // en dessous : silence, on garde le réglage actuel
+            wanted = min(maxGain, max(1, target / voice))
+        }
+        // descend vite (voix qui se rapproche), monte doucement (pas de bruit pompé)
+        let next = wanted < gain ? max(wanted, gain * 0.6) : min(wanted, gain * 1.08)
+        let start = gain
+        gain = next
+        if start > 1.001 || next > 1.001 {
+            for c in 0..<chans {
+                let p = data[c]
+                for i in 0..<n {
+                    let g = start + (next - start) * Float(i) / Float(n)
+                    var y = p[i] * g
+                    let a = abs(y)
+                    if a > 0.8 { y = (y < 0 ? -1 : 1) * (0.8 + 0.2 * tanhf((a - 0.8) / 0.2)) }
+                    p[i] = y
+                }
+            }
+        }
+        if abs(next - lastReported) > 0.15 * max(1, lastReported) || (next <= 1.01 && lastReported > 1.01) {
+            lastReported = next
+            return Double(next)
+        }
+        return nil
     }
 }

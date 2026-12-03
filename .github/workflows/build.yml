@@ -49,6 +49,12 @@ jobs:
         run: |
           "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-detect 2>&1 | tee build/selftest-detect.txt
 
+      - name: Auto-test amplification du micro
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          "build/Plume.app/Contents/MacOS/CoursEnSourdine" --selftest-boost 2>&1 | tee build/selftest-boost.txt
+
       - name: Auto-test chiffrement
         continue-on-error: true
         timeout-minutes: 2

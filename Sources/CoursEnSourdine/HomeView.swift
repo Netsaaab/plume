@@ -7,9 +7,10 @@ struct HomeView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var schedule: ScheduleStore
 
-    @AppStorage(Pref.homeSource) private var source = "file"
+    @AppStorage(Pref.homeSource) private var source = "mic"
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.mute) private var mute = true
+    @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @State private var importing = false
     @State private var targeted = false
     @State private var link = ""
@@ -54,10 +55,10 @@ struct HomeView: View {
 
     @ViewBuilder private var zone: some View {
         switch source {
-        case "mic": micZone
         case "app": appZone
         case "link": linkZone
-        default: fileZone
+        case "file": fileZone
+        default: micZone
         }
     }
 
@@ -109,10 +110,15 @@ struct HomeView: View {
                 roundIcon("mic")
                 Text("Écouter la salle avec le micro").font(.system(size: 20, weight: .bold))
                 Text("Pour un cours en présentiel. Le texte s'écrit en direct.").font(.system(size: 14)).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text("Amplifier le micro").font(.system(size: 13)).foregroundStyle(.secondary)
+                    PillPicker(options: MicBoost.choices, selection: $micBoost)
+                }
+                .padding(.top, 4)
                 Button("Démarrer l'écoute") { controller.startMic(options: state.liveOptions(title: "Cours en présentiel")) }
                     .buttonStyle(PrimaryButton())
                     .disabled(controller.isActive)
-                    .padding(.top, 8)
+                    .padding(.top, 4)
             }
         }
     }
@@ -291,7 +297,7 @@ struct HomeView: View {
 /// Sélecteur de source : fichier, micro, application, lien.
 struct SourcePicker: View {
     @Binding var selection: String
-    private let items = [("file", "folder", "Fichier"), ("mic", "mic", "Micro"),
+    private let items = [("mic", "mic", "Transcription en direct (micro)"), ("file", "folder", "Fichier"),
                          ("app", "macwindow", "Application (Zoom, Teams…)"), ("link", "link", "Lien")]
     var body: some View {
         HStack(spacing: 4) {

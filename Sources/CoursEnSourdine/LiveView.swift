@@ -53,6 +53,11 @@ struct LiveView: View {
                 }
             }
             if let p = controller.progress { ProgressView(value: p) }
+            if controller.session?.source == .mic, controller.phase == .running, controller.micGain > 1.05 {
+                Label("Son du micro faible : amplifié ×\(String(format: "%.1f", controller.micGain).replacingOccurrences(of: ".", with: ","))",
+                      systemImage: "mic.badge.plus")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             if let w = controller.warning {
                 Label(w, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
             }
