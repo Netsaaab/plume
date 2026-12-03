@@ -13,9 +13,7 @@ struct SettingsView: View {
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.micBoost) private var micBoost = "auto"
     @AppStorage(Pref.browserSpeed) private var browserSpeed = 0.0
-    @AppStorage(Pref.naming) private var naming = "propose"
     @AppStorage(Pref.useCalendar) private var useCalendar = true
-    @AppStorage(Pref.record) private var record = true
     @AppStorage(Pref.lock) private var lock = false
     @AppStorage(Pref.encrypt) private var encrypt = true
     @AppStorage(Pref.storagePath) private var storagePath = ""
@@ -185,21 +183,9 @@ struct SettingsView: View {
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: "Nommer et ranger les cours après analyse", detail: Analyzer.modelStatus,
-                       info: "À la fin d'une transcription, Plume lit le cours (sur ce Mac) pour lui proposer un titre et la matière où le ranger.") {
-                Picker("", selection: $naming) {
-                    Text("Renommer et me proposer le rangement").tag("propose")
-                    Text("Tout faire automatiquement").tag("auto")
-                    Text("Désactivé").tag("off")
-                }
-                .labelsHidden().fixedSize()
-            }
             SettingRow(title: "Utiliser l'emploi du temps pour ranger",
                        info: "Un cours enregistré pendant un créneau de ton emploi du temps est rangé directement dans la matière de ce créneau, avec son type (CM, TD…), sans avoir à deviner d'après le texte.") {
                 Toggle("", isOn: $useCalendar).toggleStyle(.switch).labelsHidden().controlSize(.small)
-            }
-            SettingRow(title: "Garder l'audio pour le réécouter", info: "L'enregistrement reste avec la transcription, pour réécouter un passage. Désactivé, seul le texte est gardé (moins de place).") {
-                Toggle("", isOn: $record).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
         }
     }

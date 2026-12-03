@@ -156,7 +156,7 @@ final class AppState: ObservableObject {
         let d = UserDefaults.standard
         return CaptureOptions(title: title, subjectID: subjectID, eventID: eventID, recordedAt: recordedAt,
                               localeID: d.string(forKey: Pref.locale) ?? "fr-FR",
-                              record: d.bool(forKey: Pref.record), mute: d.bool(forKey: Pref.mute))
+                              record: true, mute: d.bool(forKey: Pref.mute))
     }
 
     /// Fichiers ou dossiers déposés : transcrits l'un après l'autre.
@@ -257,7 +257,8 @@ final class AppState: ObservableObject {
 
     /// Propose (ou applique) un nom et une matière. `force` : à la demande, même si le réglage est désactivé.
     func analyze(_ s0: Session, force: Bool = false) {
-        let mode = UserDefaults.standard.string(forKey: Pref.naming) ?? "propose"
+        // toujours : renommer le cours et proposer où le ranger
+        let mode = "propose"
         guard var s = library.session(s0.id) else { return }
         if s.wordCount < 20 || (mode == "off" && !force) {
             if s.subjectID == nil {
