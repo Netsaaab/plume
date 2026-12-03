@@ -411,7 +411,8 @@ struct QuickSettings: View {
                         Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
                     }
                 }
-                .labelsHidden().fixedSize()
+                .labelsHidden()
+                .frame(width: 140)
             }
             line("Cours") {
                 Button {
@@ -453,15 +454,17 @@ struct QuickSettings: View {
                     Text("⌘,").foregroundStyle(.tertiary)
                 }
                 .font(.system(size: 13, weight: .semibold))
-                .padding(.vertical, 6).padding(.horizontal, 6)
+                .padding(.vertical, 4).padding(.horizontal, 6)
                 .hoverFill(RoundedRectangle(cornerRadius: 7), 0.06)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
         }
         .font(.system(size: 13))
-        .padding(14)
-        .frame(width: 310)
+        .padding(.horizontal, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 10)   // + 4 de la dernière ligne : 14, comme en haut
+        .frame(width: 300)
         .task { locales = await Transcriber.supportedLocales() }
     }
 
