@@ -234,7 +234,7 @@ struct RewriteButton: View {
     @EnvironmentObject var state: AppState
     var body: some View {
         Button { state.askRewrite(ids, label: label) } label: {
-            Label("Outils IA", systemImage: "sparkles")
+            Label { Text("Outils IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) }
         }
         .buttonStyle(OutlineButton(compact: compact))
         .help("Avec une IA : remettre le cours en forme (condensé → détaillé), ou préparer des fiches de révision et un quiz")
@@ -292,14 +292,14 @@ struct RewritePanel: View {
                     DeleteIcon { confirmDelete = true }
                 }
             }
-            .uiMaxWidth(820)
+            .uiMaxWidth(720)
             .padding(.horizontal, 24)
             .padding(.vertical, 10)
             Divider()
             ScrollView {
                 if let c = current {
                     MarkdownView(text: c.text, size: TextSize.body(textSize))
-                        .uiMaxWidth(820, alignment: .leading)
+                        .uiMaxWidth(720, alignment: .leading)
                         .padding(.horizontal, 24)
                         .padding(.vertical, 18)
                         .frame(maxWidth: .infinity)

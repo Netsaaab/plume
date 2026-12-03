@@ -3,6 +3,7 @@ import Foundation
 /// Clés des réglages (UserDefaults / @AppStorage).
 enum Pref {
     static let theme = "theme"                 // system, light, dark
+    static let showStamps = "showStamps"     // heure de chaque passage dans la lecture
     static let textSize = "textSize"           // 0 petite, 1 moyenne, 2 grande
     static let locale = "locale"               // langue des cours
     static let browserSpeed = "browserSpeed"   // 0 = le plus rapide (téléchargement)

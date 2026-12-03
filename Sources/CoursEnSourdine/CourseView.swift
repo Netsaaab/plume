@@ -71,6 +71,8 @@ struct CourseView: View {
     @State private var propChoice = "none"
     @State private var propKind = ""
     @State private var tab = 0
+    @State private var searching = false
+    @AppStorage(Pref.showStamps) private var showStamps = false
 
     private var session: Session? {
         if let s = controller.session, s.id == id, s.status == .running { return s }
@@ -92,37 +94,28 @@ struct CourseView: View {
     private func content(_ s: Session) -> some View {
         let subj = library.root(of: s.subjectID)
         let color = subj?.color ?? Color(hex: "#57534e")
-        let ink = subj?.onColor ?? .white
         return VStack(spacing: 0) {
-            band(s, subj: subj, color: color, ink: ink)
-            actions(s)
-                .uiMaxWidth(820)
+            header(s, color: color)
+                .uiMaxWidth(720)
                 .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-            if s.needsFiling, let sug = s.suggestion {
-                proposal(s, sug)
-                    .uiMaxWidth(820)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 8)
+                .padding(.top, 22)
+                .frame(maxWidth: .infinity)
+            Group {
+                if tab == 1 {
+                    RewritePanel(session: s)
+                } else if tab == 2 {
+                    StudyPanel(session: s)
+                } else {
+                    transcript(s, color: color)
+                        .overlay(alignment: .bottom) {
+                            if player.available { floatingPlayer.padding(.bottom, 16) }
+                        }
+                }
             }
-            HStack {
-                PillPicker(options: [(0, "Transcription"),
-                                     (1, "Mise en page\(s.rewrites.isEmpty ? "" : " (\(s.rewrites.count))")"),
-                                     (2, "Réviser\(s.study.isEmpty ? "" : " (\(s.study.count))")")], selection: $tab)
-                Spacer()
-            }
-            .uiMaxWidth(820)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 8)
-            Divider()
-            if tab == 1 {
-                RewritePanel(session: s)
-            } else if tab == 2 {
-                StudyPanel(session: s)
-            } else {
-                transcript(s, color: color)
-            }
+            .transition(.opacity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .animation(.easeInOut(duration: 0.18), value: tab)
         .onChange(of: s.rewrites.count) { old, new in if new > old { tab = 1 } }
         .onChange(of: s.study.count) { old, new in if new > old { tab = 2 } }
         .onChange(of: state.rewritingIDs.contains(s.id)) { _, on in if on && tab == 0 { tab = 1 } }
@@ -132,6 +125,7 @@ struct CourseView: View {
             if Demo.page == "cards" || Demo.page == "quiz" { tab = 2 }
             if !state.findText.isEmpty {
                 find = state.findText
+                searching = true
                 state.findText = ""
             }
             savedPosition = s.lastPosition
@@ -161,69 +155,61 @@ struct CourseView: View {
         }
     }
 
-    // MARK: - Bandeau (titre + lecteur)
+    // MARK: - En-tête : matière, titre, un seul rang d'outils
 
-    private func band(_ s: Session, subj: Subject?, color: Color, ink: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("\(library.path(of: s.subjectID) ?? "À ranger")\(s.kind.flatMap { k in library.subject(s.subjectID).map { Kinds.matches(folder: $0.name, kind: k) } == true ? nil : " · \(k)" } ?? "") · \(Fmt.dayLong.string(from: s.when)) · \(Fmt.long(s.duration))")
-                .uiFont(12.5, weight: .semibold)
-                .foregroundStyle(ink.opacity(0.8))
+    private func header(_ s: Session, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 2.5).fill(color).frame(width: 9, height: 9)
+                Text(crumb(s)).lineLimit(1)
+                if loadingAudio {
+                    ProgressView().controlSize(.mini)
+                    Text("audio…")
+                }
+            }
+            .uiFont(12.5)
+            .foregroundStyle(.secondary)
             TextField("Titre", text: $title)
                 .textFieldStyle(.plain)
-                .uiFont(28, weight: .bold)
-                .foregroundStyle(ink)
+                .uiFont(27, weight: .bold)
+                .padding(.top, 6)
                 .onSubmit { commitTitle(s) }
-            if player.available {
-                HStack(spacing: 12) {
-                    Button { player.toggle() } label: {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill")
-                            .uiFont(15)
-                            .foregroundStyle(color)
-                            .frame(width: 42, height: 42)
-                            .background(ink, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    Text(Fmt.time(player.current)).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(ink)
-                    Slider(value: Binding(get: { player.current }, set: { player.seek($0, play: player.playing) }),
-                           in: 0...max(1, player.duration))
-                        .tint(ink)
-                    Text(Fmt.time(player.duration)).font(.system(size: 12.5).monospacedDigit()).foregroundStyle(ink.opacity(0.8))
-                    Menu {
-                        ForEach([Float(1), 1.25, 1.5, 1.75, 2], id: \.self) { r in
-                            Button(String(format: "%g×", r).replacingOccurrences(of: ".", with: ",")) { player.setRate(r) }
-                        }
-                    } label: {
-                        Text(String(format: "%g×", player.rate).replacingOccurrences(of: ".", with: ","))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .foregroundStyle(ink)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .overlay(Capsule().stroke(ink.opacity(0.5)))
-                }
-                .padding(.top, 4)
-            } else if loadingAudio {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Récupération de l'audio…").uiFont(12.5).foregroundStyle(ink.opacity(0.85))
-                }
-            } else {
-                Text("Pas d'audio enregistré pour ce cours.").uiFont(12.5).foregroundStyle(ink.opacity(0.8))
+            if s.needsFiling, let sug = s.suggestion {
+                proposal(s, sug).padding(.top, 12)
             }
+            HStack(spacing: 8) {
+                SegTabs(options: [(0, "Texte"),
+                                  (1, "Mise en page" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)")),
+                                  (2, "Réviser" + (s.study.isEmpty ? "" : " · \(s.study.reduce(0) { $0 + $1.count })"))],
+                        selection: $tab)
+                Spacer(minLength: 8)
+                if searching || !find.isEmpty {
+                    SearchField(prompt: "Chercher dans ce cours", text: $find)
+                        .frame(width: 200)
+                        .onExitCommand { find = ""; searching = false }
+                } else {
+                    IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
+                }
+                Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().frame(width: 0)
+                RewriteButton(ids: [s.id], label: s.title)
+                moreMenu(s)
+            }
+            .padding(.top, 16)
+            .padding(.bottom, 12)
+            Rectangle().fill(Color.line).frame(height: 1)
         }
-        .uiMaxWidth(820, alignment: .leading)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 20)
-        .frame(maxWidth: .infinity)
-        .background(color)
     }
 
-    // MARK: - Actions
+    private func crumb(_ s: Session) -> String {
+        let path = library.path(of: s.subjectID) ?? "À ranger"
+        let kind = s.kind.flatMap { k in library.subject(s.subjectID).map { Kinds.matches(folder: $0.name, kind: k) } == true ? nil : k }
+        return ([path] + (kind.map { [$0] } ?? []) + [Fmt.dayShort.string(from: s.when), Fmt.long(s.duration)]).joined(separator: " · ")
+    }
 
-    private func actions(_ s: Session) -> some View {
-        HStack(spacing: 8) {
-            Button(copied ? "Copié ✓" : "Copier le texte") { copy(s) }.buttonStyle(OutlineButton(compact: true))
+    /// Tout le reste : copier, exporter, ranger, type, affichage, supprimer.
+    private func moreMenu(_ s: Session) -> some View {
+        Menu {
+            Button(copied ? "Copié ✓" : "Copier le texte") { copy(s) }
             Menu("Exporter") {
                 Button("Texte (.txt)…") { export(s, srt: false) }
                 Button("Sous-titres (.srt)…") { export(s, srt: true) }
@@ -231,35 +217,76 @@ struct CourseView: View {
                     Button("Afficher l'audio dans le Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.audioURL(a)]) }
                 }
             }
-            .menuStyle(.borderlessButton).fixedSize()
-            .padding(.horizontal, 10).frame(height: 28)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
             Menu("Ranger dans") {
                 FolderMenuItems { state.move(s.id, to: $0) }
                 Divider()
                 Button("Nouvelle matière…") { state.newSubject(for: s.id) }
                 Button("À ranger") { state.move(s.id, to: nil) }
             }
-            .menuStyle(.borderlessButton).fixedSize()
-            .padding(.horizontal, 10).frame(height: 28)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-            Menu(s.kind ?? "Type") {
-                ForEach(Kinds.all, id: \.self) { k in Button(k) { state.setKind(s.id, k) } }
+            Menu("Type : \(s.kind ?? "aucun")") {
+                ForEach(Kinds.all, id: \.self) { k in Button((s.kind == k ? "✓ " : "") + k) { state.setKind(s.id, k) } }
             }
-            .menuStyle(.borderlessButton).fixedSize()
-            .padding(.horizontal, 10).frame(height: 28)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-            RewriteButton(ids: [s.id], label: s.title)
-            if player.available {
-                Toggle("Suivre la lecture", isOn: $follow).toggleStyle(.checkbox).uiFont(12.5)
-            }
-            Spacer()
-            SearchField(prompt: "Chercher dans ce cours", text: $find).frame(width: 190)
-            Button { confirmDelete = true } label: { Image(systemName: "trash") }
-                .buttonStyle(OutlineButton(compact: true))
-                .foregroundStyle(.red)
-                .help("Supprimer")
+            Divider()
+            Toggle("Afficher l'heure des passages", isOn: $showStamps)
+            if player.available { Toggle("Suivre la lecture", isOn: $follow) }
+            Divider()
+            Button("Supprimer le cours…", role: .destructive) { confirmDelete = true }
+        } label: {
+            Image(systemName: "ellipsis")
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 32, height: 32)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+        .help("Copier, exporter, ranger, type, supprimer…")
+    }
+
+    // MARK: - Lecteur flottant
+
+    private var floatingPlayer: some View {
+        HStack(spacing: 12) {
+            Button { player.toggle() } label: {
+                Image(systemName: player.playing ? "pause.fill" : "play.fill")
+                    .uiFont(13)
+                    .foregroundStyle(Color.page)
+                    .frame(width: 34, height: 34)
+                    .background(Color.primary, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.space, modifiers: [.option])
+            Button { player.seek(player.current - 15, play: player.playing) } label: { Image(systemName: "gobackward.15") }
+                .buttonStyle(.plain).help("Reculer de 15 s")
+            Button { player.seek(player.current + 15, play: player.playing) } label: { Image(systemName: "goforward.15") }
+                .buttonStyle(.plain).help("Avancer de 15 s")
+            Text(Fmt.time(player.current)).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+            Slider(value: Binding(get: { player.current }, set: { player.seek($0, play: player.playing) }),
+                   in: 0...max(1, player.duration))
+                .controlSize(.small)
+            Text(Fmt.time(player.duration)).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+            Menu {
+                ForEach([Float(1), 1.25, 1.5, 1.75, 2], id: \.self) { r in
+                    Button(String(format: "%g×", r).replacingOccurrences(of: ".", with: ",")) { player.setRate(r) }
+                }
+            } label: {
+                Text(String(format: "%g×", player.rate).replacingOccurrences(of: ".", with: ","))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .uiFont(13)
+        .padding(.leading, 8)
+        .padding(.trailing, 14)
+        .padding(.vertical, 7)
+        .uiMaxWidth(580)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.line))
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
+        .padding(.horizontal, 24)
     }
 
     private func proposal(_ s: Session, _ sug: Suggestion) -> some View {
@@ -310,20 +337,31 @@ struct CourseView: View {
                             .uiFont(12.5).foregroundStyle(.secondary).padding(.bottom, 6)
                     }
                     ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
-                        HStack(alignment: .firstTextBaseline, spacing: 16) {
-                            Text(Fmt.stamp(seg))
-                                .font(.system(size: 12).monospacedDigit())
-                                .foregroundStyle(i == cur ? color : .secondary)
-                                .fontWeight(i == cur ? .semibold : .regular)
-                                .frame(width: 66, alignment: .leading)
+                        if q.isEmpty, startsBlock(s, i) {
+                            Text(blockLabel(seg.start))
+                                .uiFont(11, weight: .bold)
+                                .tracking(1)
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, i == 0 ? 2 : 14)
+                                .padding(.bottom, 2)
+                                .padding(.horizontal, 10)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                            if showStamps {
+                                Text(Fmt.stamp(seg))
+                                    .font(.system(size: 11.5).monospacedDigit())
+                                    .foregroundStyle(i == cur ? color : .secondary)
+                                    .frame(width: 58, alignment: .leading)
+                            }
                             Text(highlighted(seg.text, q))
-                                .uiFont(TextSize.body(textSize))
-                                .lineSpacing(4)
+                                .uiFont(TextSize.body(textSize) + 0.5)
+                                .lineSpacing(6)
+                                .foregroundStyle(Color.primary.opacity(0.9))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.vertical, 7)
-                        .padding(.horizontal, 12)
-                        .background(i == cur ? color.opacity(0.1) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10)
+                        .background(i == cur ? color.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                         .onTapGesture { if player.available { player.seek(seg.start) } }
                         .contextMenu {
@@ -348,9 +386,10 @@ struct CourseView: View {
                         Text("Aucun texte.").foregroundStyle(.secondary)
                     }
                 }
-                .uiMaxWidth(820)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
+                .uiMaxWidth(740)
+                .padding(.horizontal, 14)
+                .padding(.top, 16)
+                .padding(.bottom, player.available ? 90 : 28)
                 .frame(maxWidth: .infinity)
                 .textSelection(.enabled)
             }
@@ -363,6 +402,18 @@ struct CourseView: View {
                 if let first { withAnimation { proxy.scrollTo(first, anchor: .center) } }
             }
         }
+    }
+
+    /// Un repère toutes les 5 minutes, à la place de l'heure de chaque passage.
+    private func startsBlock(_ s: Session, _ i: Int) -> Bool {
+        guard i > 0 else { return true }
+        return Int(s.segments[i].start / 300) != Int(s.segments[i - 1].start / 300)
+    }
+
+    private func blockLabel(_ t: Double) -> String {
+        let m = Int(t / 300) * 5
+        if m == 0 { return "DÉBUT" }
+        return m < 60 ? "\(m) MIN" : String(format: "%d H %02d", m / 60, m % 60)
     }
 
     private func highlighted(_ text: String, _ q: String) -> AttributedString {
@@ -429,5 +480,48 @@ enum CourseExport {
             content = "\(s.title)\n\(folderPath.map { $0 + " — " } ?? "")\(Fmt.day.string(from: s.when))\n\n\(s.plainText)\n"
         }
         try? content.write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
+/// Onglets de la page d'un cours (Texte · Mise en page · Réviser).
+struct SegTabs: View {
+    let options: [(Int, String)]
+    @Binding var selection: Int
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.0) { o in
+                Button { selection = o.0 } label: {
+                    Text(o.1)
+                        .uiFont(13, weight: selection == o.0 ? .semibold : .medium)
+                        .foregroundStyle(selection == o.0 ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 13)
+                        .uiHeight(28)
+                        .background(selection == o.0 ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                        .shadow(color: .black.opacity(selection == o.0 ? 0.08 : 0), radius: 1, y: 1)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+/// Petit bouton carré avec une icône.
+struct IconTool: View {
+    let symbol: String
+    var help: String = ""
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .uiFont(13)
+                .frame(width: 32, height: 32)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 }

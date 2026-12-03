@@ -1,90 +1,118 @@
 import SwiftUI
 
-/// Onglet « Réviser » d'un cours : fiches de révision et quiz.
+/// Onglet « Réviser » d'un cours : les fiches à gauche, le quiz à droite (l'un sous l'autre si la fenêtre est étroite).
 struct StudyPanel: View {
     let session: Session
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
-    @State private var selected: UUID?
-    @State private var confirmDelete = false
+    @State private var cardsID: UUID?
+    @State private var quizID: UUID?
+    @State private var toDelete: StudySet?
 
-    private var current: StudySet? {
-        session.study.first { $0.id == selected } ?? session.study.last
+    private func sets(_ k: StudyKind) -> [StudySet] { session.study.filter { $0.kind == k } }
+    private func current(_ k: StudyKind) -> StudySet? {
+        let list = sets(k)
+        let sel = k == .cards ? cardsID : quizID
+        return list.first { $0.id == sel } ?? list.last
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if session.study.count > 1 {
-                    Menu {
-                        ForEach(session.study.reversed()) { s in Button(s.label) { selected = s.id } }
-                    } label: { Text(current?.label ?? "Série") }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    .padding(.horizontal, 10).frame(height: 28)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-                } else if let c = current {
-                    Text(c.label).uiFont(12.5).foregroundStyle(.secondary)
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
                 if state.rewritingIDs.contains(session.id), let st = state.rewriteStatus {
-                    ProgressView().controlSize(.small)
-                    Text(st).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                Button { state.askRewrite([session.id], label: session.title) } label: {
-                    Label("Nouvelle série", systemImage: "plus")
-                }
-                .buttonStyle(OutlineButton(compact: true))
-                if current != nil { DeleteIcon { confirmDelete = true } }
-            }
-            .uiMaxWidth(820)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 10)
-            Divider()
-            ScrollView {
-                Group {
-                    if let c = current {
-                        if c.kind == .cards {
-                            CardsRunner(deck: c) { save($0) }.id(c.id)
-                        } else {
-                            QuizRunner(deck: c) { save($0) }.id(c.id)
-                        }
-                    } else {
-                        VStack(spacing: 10) {
-                            Image(systemName: "rectangle.on.rectangle.angled").uiFont(26).foregroundStyle(.secondary)
-                            Text(state.rewritingIDs.contains(session.id) ? "Préparation en cours…" : "Pas encore de fiches ni de quiz pour ce cours.")
-                                .uiFont(15, weight: .semibold)
-                            Text("Une IA prépare des fiches question-réponse ou un quiz à partir du cours.")
-                                .foregroundStyle(.secondary)
-                            Button("Préparer des fiches ou un quiz…") { state.askRewrite([session.id], label: session.title) }
-                                .buttonStyle(PrimaryButton())
-                                .padding(.top, 6)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 60)
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(st).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                .uiMaxWidth(760)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 22)
-                .frame(maxWidth: .infinity)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 28) {
+                        column(.cards).frame(minWidth: 380)
+                        column(.quiz).frame(minWidth: 380)
+                    }
+                    VStack(alignment: .leading, spacing: 34) {
+                        column(.cards)
+                        column(.quiz)
+                    }
+                }
             }
+            .uiMaxWidth(1040)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
         }
-        .onAppear { if Demo.page == "cards" { selected = session.study.first?.id } }
-        .confirmationDialog("Supprimer cette série ?", isPresented: $confirmDelete) {
+        .onAppear { if Demo.page == "cards" { quizID = nil } }
+        .confirmationDialog("Supprimer cette série ?", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } })) {
             Button("Supprimer", role: .destructive) {
-                guard let c = current, var s = library.session(session.id) else { return }
-                s.study.removeAll { $0.id == c.id }
+                guard let d = toDelete, var s = library.session(session.id) else { return }
+                s.study.removeAll { $0.id == d.id }
                 library.save(s)
-                selected = nil
+                toDelete = nil
             }
         } message: {
             Text("La transcription du cours n'est pas touchée.")
         }
     }
 
-    private func save(_ set: StudySet) {
-        guard var s = library.session(session.id), let i = s.study.firstIndex(where: { $0.id == set.id }) else { return }
-        s.study[i] = set
+    private func ask(_ k: StudyKind) {
+        UserDefaults.standard.set(k.rawValue, forKey: "ai.lastChoice")
+        state.askRewrite([session.id], label: session.title)
+    }
+
+    @ViewBuilder private func column(_ k: StudyKind) -> some View {
+        let list = sets(k)
+        let cur = current(k)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Text(k == .cards ? "Fiches" : "Quiz").uiFont(15, weight: .bold)
+                if list.count > 1 {
+                    Menu {
+                        ForEach(list.reversed()) { s in
+                            Button(s.label) { if k == .cards { cardsID = s.id } else { quizID = s.id } }
+                        }
+                    } label: { Text(cur.map { "\($0.provider) · \(Fmt.dayShort.string(from: $0.created))" } ?? "Série") }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .uiFont(12.5)
+                } else if let c = cur {
+                    Text("· \(c.provider)").uiFont(12.5).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let c = cur {
+                    Button { ask(k) } label: {
+                        Label { Text("Nouvelle série") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) }
+                    }
+                    .buttonStyle(OutlineButton(compact: true))
+                    DeleteIcon { toDelete = c }
+                }
+            }
+            if let c = cur {
+                if k == .cards {
+                    CardsRunner(deck: c) { save($0) }.id(c.id)
+                } else {
+                    QuizRunner(deck: c) { save($0) }.id(c.id)
+                }
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: k.icon).uiFont(24).foregroundStyle(.secondary)
+                    Text(k == .cards ? "Pas encore de fiches pour ce cours." : "Pas encore de quiz pour ce cours.")
+                        .uiFont(14, weight: .semibold)
+                    Text(k.subtitle).uiFont(12.5).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button { ask(k) } label: {
+                        Label { Text(k == .cards ? "Préparer des fiches" : "Préparer un quiz") } icon: { Image(systemName: "sparkles") }
+                    }
+                    .buttonStyle(PrimaryButton())
+                    .padding(.top, 4)
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: 260)
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(Color.line))
+            }
+        }
+    }
+
+    private func save(_ deck: StudySet) {
+        guard var s = library.session(session.id), let i = s.study.firstIndex(where: { $0.id == deck.id }) else { return }
+        s.study[i] = deck
         library.save(s)
     }
 }
@@ -107,9 +135,11 @@ struct CardsRunner: View {
         VStack(spacing: 18) {
             HStack {
                 Text("\(known) sue\(known > 1 ? "s" : "") sur \(deck.cards.count)").uiFont(13).foregroundStyle(.secondary)
-                ProgressView(value: Double(known), total: Double(max(1, deck.cards.count))).frame(width: 160)
-                Spacer()
-                Toggle("Seulement celles à revoir", isOn: $onlyMissed)
+                ProgressView(value: Double(known), total: Double(max(1, deck.cards.count)))
+                    .tint(.green)
+                    .frame(maxWidth: 160)
+                Spacer(minLength: 8)
+                Toggle("À revoir seulement", isOn: $onlyMissed)
                     .toggleStyle(.checkbox).uiFont(12.5)
                     .onChange(of: onlyMissed) { _, _ in index = 0; flipped = false }
             }
@@ -131,20 +161,31 @@ struct CardsRunner: View {
                 let card = deck.cards[i]
                 Button { withAnimation(.easeInOut(duration: 0.25)) { flipped.toggle() } } label: {
                     VStack(spacing: 14) {
-                        Text(flipped ? "RÉPONSE" : "QUESTION")
+                        Text((flipped ? "RÉPONSE" : "QUESTION") + " · \(min(index, list.count - 1) + 1) / \(list.count)")
                             .uiFont(11, weight: .bold).tracking(1.2).foregroundStyle(.secondary)
                         Text(flipped ? card.back : card.front)
                             .uiFont(flipped ? 17 : 21, weight: flipped ? .regular : .semibold)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                         if !flipped {
-                            Text("Clique pour voir la réponse").uiFont(12).foregroundStyle(.tertiary)
+                            Text("Clic ou espace pour retourner la fiche").uiFont(12).foregroundStyle(.tertiary)
                         }
                     }
                     .padding(28)
-                    .frame(maxWidth: .infinity, minHeight: 260)
+                    .frame(maxWidth: .infinity, minHeight: 250)
                     .background(flipped ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 18))
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.line))
+                    .background(alignment: .bottomTrailing) {
+                        // la pile de fiches derrière
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 18).fill(Color.soft).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.line))
+                                .offset(x: 10, y: 10)
+                            RoundedRectangle(cornerRadius: 18).fill(Color.softer).overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.line))
+                                .offset(x: 5, y: 5)
+                        }
+                    }
+                    .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
+                    .padding(.trailing, 10).padding(.bottom, 10)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
