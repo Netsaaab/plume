@@ -93,7 +93,7 @@ struct TopBar: View {
     @State private var barWidth: CGFloat = 1200
 
     /// Place libre de chaque côté des onglets centrés.
-    private var sideRoom: CGFloat { barWidth / 2 - 200 }
+    private var sideRoom: CGFloat { barWidth / 2 - 225 }
 
     private var bar: some View {
         ZStack {
@@ -145,7 +145,7 @@ struct TopBar: View {
         let count = (state.rewriteStatus != nil ? 1 : 0) + (showTranscription ? 1 : 0)
         // place à droite des onglets, moins les réglages
         let room = sideRoom - 50
-        let wide = count > 0 && room / CGFloat(count) >= 170
+        let wide = count > 0 && room / CGFloat(count) >= 230
         if let r = state.rewriteStatus {
             if wide {
                 HStack(spacing: 6) {
