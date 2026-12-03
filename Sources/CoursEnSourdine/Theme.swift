@@ -269,31 +269,25 @@ struct KindPicker: View {
     var body: some View {
         let _ = revision
         let list = Kinds.all.contains(kind) || kind.isEmpty ? Kinds.all : Kinds.all + [kind]
+        // une liste, comme pour les matières, et un « + » pour en créer un
         HStack(spacing: 6) {
-            if list.count <= 4 {
-                PillPicker(options: list.map { ($0, $0) }, selection: $kind)
-                Button { creating = true } label: {
-                    Image(systemName: "plus").uiFont(11, weight: .semibold)
-                        .frame(width: 26, height: 26)
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
-                        .contentShape(Rectangle())
+            Menu {
+                ForEach(list, id: \.self) { k in Button((k == kind ? "✓ " : "") + k) { kind = k } }
+                Divider()
+                Button("Nouveau type…") { creating = true }
+                if !kind.isEmpty { Button("Sans type") { kind = "" } }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "tag").foregroundStyle(.secondary)
+                    Text(kind.isEmpty ? "Sans type" : kind)
                 }
-                .buttonStyle(.plain)
-                .help("Nouveau type de séance")
-            } else {
-                Menu {
-                    ForEach(list, id: \.self) { k in Button(k) { kind = k } }
-                    Divider()
-                    Button("Nouveau type…") { creating = true }
-                } label: {
-                    Text(kind.isEmpty ? "Type" : kind)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .padding(.horizontal, 12)
-                .uiHeight(32)
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .uiHeight(32)
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+            PlusButton(help: "Nouveau type de séance") { creating = true }
         }
         .popover(isPresented: $creating, arrowEdge: .bottom) {
             KindForm { new in
@@ -362,5 +356,22 @@ extension View {
     func uiHeight(_ height: CGFloat) -> some View { modifier(ScaledHeight(height: height)) }
     func uiMaxWidth(_ width: CGFloat, alignment: Alignment = .center) -> some View {
         modifier(ScaledMaxWidth(width: width, alignment: alignment))
+    }
+}
+
+
+/// Petit « + » carré à côté d'une liste (nouvelle matière, nouveau type).
+struct PlusButton: View {
+    var help: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus").uiFont(12, weight: .semibold)
+                .frame(width: 32, height: 32)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 }

@@ -551,6 +551,7 @@ struct SubjectMenu: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary)
             }
         } else {
+          HStack(spacing: 6) {
             Menu {
                 FolderMenuItems { choice = "id:\($0.uuidString)" }
                 if let p = proposedNew, !library.roots.contains(where: { SubjectDetector.key($0.name) == SubjectDetector.key(p) }) {
@@ -574,6 +575,11 @@ struct SubjectMenu: View {
             .padding(.horizontal, 12)
             .frame(height: 32)
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+            PlusButton(help: "Nouvelle matière") {
+                newName = ""
+                creating = true
+            }
+          }
         }
     }
 

@@ -20,6 +20,7 @@ enum Pref {
     static let semester = "semesterFilter"
     static let sort = "coursesSort"
     static let kinds = "kinds"
+    static let autoUpdate = "autoUpdate"     // mises à jour automatiques (oui par défaut)
     static let uiScale = "uiScale"            // auto, 1, 1.15, 1.3
     static let micBoost = "micBoost"           // off, auto, strong
 

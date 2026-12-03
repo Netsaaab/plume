@@ -26,6 +26,7 @@ final class AppState: ObservableObject {
     let library: LibraryStore
     let controller: SessionController
     let browser: BrowserModel
+    let updater = Updater()
     let schedule: ScheduleStore
 
     @Published var page: Page = .home
@@ -60,6 +61,7 @@ final class AppState: ObservableObject {
         library = lib
         controller = SessionController(library: lib)
         browser = BrowserModel()
+        updater.start()
         schedule = ScheduleStore()
         locked = UserDefaults.standard.bool(forKey: Pref.lock)
         controller.onFinished = { [weak self] s in self?.finished(s) }
@@ -552,6 +554,7 @@ struct CoursApp: App {
                 .environmentObject(state.library)
                 .environmentObject(state.controller)
                 .environmentObject(state.browser)
+                .environmentObject(state.updater)
                 .environmentObject(state.schedule)
                 .frame(minWidth: 940, minHeight: 640)
         }

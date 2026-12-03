@@ -24,6 +24,7 @@ struct RootView: View {
         .background(Color.page)
         .ignoresSafeArea(.container, edges: .top)
         .overlay(alignment: .bottom) { NoticeBanner() }
+        .overlay(alignment: .bottomTrailing) { UpdateBanner() }
         .overlay { if state.locked { LockView() } }
         .sheet(isPresented: Binding(get: { state.finishSheet && state.finishedID != nil },
                                     set: { if !$0 { state.finishSheet = false; state.finishedID = nil } })) {
@@ -274,5 +275,52 @@ struct TaskIcon: View {
         }
         .frame(width: 28, height: 28)
         .onAppear { spin = true }
+    }
+}
+
+/// Une nouvelle version est prête : on la propose, sans interrompre une transcription.
+struct UpdateBanner: View {
+    @EnvironmentObject var updater: Updater
+    @EnvironmentObject var controller: SessionController
+    @State private var hidden = false
+
+    var body: some View {
+        if updater.phase == .ready, let r = updater.release, !hidden {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
+                    Text("Nouvelle version de Plume").uiFont(13.5, weight: .semibold)
+                    Spacer()
+                    Button { hidden = true } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+                if updater.canReplace {
+                    Text(controller.isActive ? "Version \(r.build) prête. Elle s'installera quand tu quitteras Plume, ou après la transcription."
+                                             : "Version \(r.build) prête. Elle s'installera quand tu quitteras Plume, ou maintenant :")
+                        .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Notes de version") { NSWorkspace.shared.open(r.page) }.buttonStyle(.link).uiFont(12.5)
+                        Spacer()
+                        Button("Redémarrer") { updater.install(relaunch: true) }
+                            .buttonStyle(PrimaryButton())
+                            .disabled(controller.isActive)
+                    }
+                } else {
+                    Text("Pour que les mises à jour s'installent toutes seules, range Plume dans le dossier Applications.")
+                        .uiFont(12.5).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Spacer()
+                        Button("Télécharger") { NSWorkspace.shared.open(r.page) }.buttonStyle(OutlineButton(compact: true))
+                    }
+                }
+            }
+            .padding(14)
+            .frame(width: 320)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+            .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+            .padding(18)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 }
