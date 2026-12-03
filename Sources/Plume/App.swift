@@ -29,6 +29,8 @@ final class AppState: ObservableObject {
     let controller: SessionController
     let browser: BrowserModel
     let updater = Updater()
+    /// Thème des réglages à ouvrir (depuis un autre écran).
+    @Published var settingsSection: SettingsSection?
     let schedule: ScheduleStore
 
     @Published var page: Page = .home

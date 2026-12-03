@@ -263,7 +263,7 @@ struct HomeView: View {
                 NextEventCard(event: e)
             }
         } else {
-            Button { state.go(.settings) } label: {
+            Button { state.settingsSection = .calendar; state.go(.settings) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "calendar.badge.plus")
                     Text("Relie ton emploi du temps pour ranger tes cours automatiquement")

@@ -68,7 +68,7 @@ struct CalendarView: View {
             }
             .uiFont(12.5)
             .foregroundStyle(.secondary)
-            Button("Calendriers…") { state.go(.settings) }.buttonStyle(OutlineButton(compact: true))
+            Button("Calendriers…") { state.settingsSection = .calendar; state.go(.settings) }.buttonStyle(OutlineButton(compact: true))
         }
     }
 
@@ -199,7 +199,7 @@ struct CalendarView: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Button("Utiliser les calendriers du Mac") { schedule.useMac = true }.buttonStyle(PrimaryButton())
-                    Button("Google, Outlook, iCloud ou ENT…") { state.go(.settings) }.buttonStyle(OutlineButton())
+                    Button("Google, Outlook, iCloud ou ENT…") { state.settingsSection = .calendar; state.go(.settings) }.buttonStyle(OutlineButton())
                 }
                 if schedule.macDenied {
                     Text("L'accès aux calendriers a été refusé. Autorise « Plume » dans Réglages Système › Confidentialité et sécurité › Calendriers.")

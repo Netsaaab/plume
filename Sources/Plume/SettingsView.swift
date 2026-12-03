@@ -32,46 +32,164 @@ struct SettingsView: View {
         var id: String { "\(location.rawValue)|\(path ?? "")|\(encrypt)" }
     }
 
+    @State private var section: SettingsSection?
+    @AppStorage("ai.provider") private var preferredAI = ""
+
     var body: some View {
-        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Réglages").uiFont(26, weight: .bold)
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(spacing: 14) {
-                        appearance
-                        transcription
-                        AISettingsCard().id("ia")
-                        privacy
-                        UpdatesCard()
-                    }
-                    VStack(spacing: 14) {
-                        subjects
-                        KindsCard()
-                        calendars
-                        storage
-                    }
-                }
-                HStack {
-                    Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.")
-                        .uiFont(12).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Revoir la présentation") { UserDefaults.standard.set(false, forKey: "onboarded2") }
-                        .buttonStyle(OutlineButton(compact: true))
+                if let section {
+                    sectionPage(section)
+                } else {
+                    mainPage
                 }
             }
-            .uiMaxWidth(1000)
+            .uiMaxWidth(720)
             .frame(maxWidth: .infinity)
             .uiPadding(.horizontal, 24)
             .uiPadding(.top, 6)
             .uiPadding(.bottom, 30)
+            .id(section)
         }
-        .onAppear { if Demo.page == "ai" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("ia", anchor: .top) } } }
+        .onAppear {
+            if let s = state.settingsSection { section = s; state.settingsSection = nil }
+            if Demo.page == "ai" { section = .ai }
         }
+        .onChange(of: state.settingsSection) { _, s in if let s { section = s; state.settingsSection = nil } }
         .task { locales = await Transcriber.supportedLocales() }
         .sheet(item: $feedKind) { k in FeedSheet(kind: k).environmentObject(schedule).environmentObject(state) }
         .onChange(of: schedule.macAccess) { _, ok in if ok && schedule.useMac { state.offerSubjectImport() } }
         .sheet(item: $pending) { p in CodeSheet(pending: p).environmentObject(library) }
+    }
+
+    // MARK: - L'essentiel d'abord
+
+    private var mainPage: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Réglages").uiFont(26, weight: .bold)
+                Text("Les réglages de tous les jours. Le reste est rangé par thème dans « Plus de réglages ».")
+                    .uiFont(12.5).foregroundStyle(.secondary)
+            }
+            Card {
+                SettingRow(title: "Apparence") {
+                    PillPicker(options: [("light", "Clair"), ("dark", "Sombre"), ("system", "Auto")], selection: $theme)
+                }
+                localeRow
+                SettingRow(title: "Amplifier le micro", detail: "Pour un cours en amphi") {
+                    PillPicker(options: MicBoost.choices, selection: $micBoost)
+                }
+                SettingRow(title: "IA par défaut", detail: AIProvider.ready.isEmpty ? "Aucune IA prête pour l'instant" : nil) {
+                    if AIProvider.ready.isEmpty {
+                        Button("Configurer") { section = .ai }.buttonStyle(OutlineButton(compact: true))
+                    } else {
+                        Picker("", selection: Binding(get: { AIProvider.preferred?.rawValue ?? "" }, set: { preferredAI = $0 })) {
+                            ForEach(AIProvider.ready) { p in Text(p.short).tag(p.rawValue) }
+                        }
+                        .labelsHidden().fixedSize()
+                    }
+                }
+                SettingRow(title: "Emploi du temps", detail: calendarSummary) {
+                    Button("Gérer") { section = .calendar }.buttonStyle(OutlineButton(compact: true))
+                }
+                SettingRow(title: "Où sont mes cours", detail: storageSummary) {
+                    Button("Changer") { section = .storage }.buttonStyle(OutlineButton(compact: true))
+                }
+            }
+            Text("PLUS DE RÉGLAGES").uiFont(11.5, weight: .semibold).tracking(0.6).foregroundStyle(.secondary)
+                .uiPadding(.top, 6).uiPadding(.leading, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(SettingsSection.allCases.enumerated()), id: \.element) { i, sec in
+                    if i > 0 { Rectangle().fill(Color.line).frame(height: 1).uiPadding(.leading, 50) }
+                    Button { section = sec } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: sec.icon)
+                                .uiFont(12.5, weight: .semibold)
+                                .foregroundStyle(.white)
+                                .uiFrame(width: 26, height: 26)
+                                .background(sec.color, in: RoundedRectangle(cornerRadius: 7))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(sec.title).uiFont(13.5, weight: .medium)
+                                Text(sec.subtitle).uiFont(11.5).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").uiFont(12, weight: .semibold).foregroundStyle(.tertiary)
+                        }
+                        .uiPadding(.horizontal, 14)
+                        .uiPadding(.vertical, 10)
+                        .contentShape(Rectangle())
+                        .hoverFill(Rectangle(), 0.04)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 16))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.line))
+            Text("Tout est optionnel : par défaut, rien ne quitte ce Mac.")
+                .uiFont(12).foregroundStyle(.secondary).uiPadding(.leading, 4)
+        }
+    }
+
+    private var calendarSummary: String {
+        var parts: [String] = []
+        if schedule.useMac && schedule.macAccess { parts.append("calendriers du Mac") }
+        if !schedule.feeds.isEmpty { parts.append("\(schedule.feeds.count) lien\(schedule.feeds.count > 1 ? "s" : "") d'agenda") }
+        return parts.isEmpty ? "Pas encore relié" : "Relié : " + parts.joined(separator: " et ")
+    }
+
+    private var storageSummary: String {
+        switch library.location {
+        case .local: return "Sur ce Mac"
+        case .icloud: return "iCloud Drive" + (library.encrypted ? ", chiffrés" : "")
+        case .custom: return (storagePath.isEmpty ? "Autre dossier" : (storagePath as NSString).lastPathComponent) + (library.encrypted ? ", chiffrés" : "")
+        }
+    }
+
+    private var localeRow: some View {
+        SettingRow(title: "Langue des cours") {
+            Picker("", selection: $localeID) {
+                if locales.isEmpty { Text("Français").tag("fr-FR") }
+                ForEach(locales, id: \.self) { l in
+                    Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
+                }
+            }
+            .labelsHidden().uiFrame(width: 180)
+        }
+    }
+
+    @ViewBuilder private func sectionPage(_ sec: SettingsSection) -> some View {
+        Button { section = nil } label: {
+            Label("Réglages", systemImage: "chevron.left").uiFont(13, weight: .medium)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Image(systemName: sec.icon)
+                .uiFont(15, weight: .semibold).foregroundStyle(.white)
+                .uiFrame(width: 34, height: 34)
+                .background(sec.color, in: RoundedRectangle(cornerRadius: 9))
+            Text(sec.title).uiFont(24, weight: .bold)
+        }
+        switch sec {
+        case .general:
+            appearance
+            UpdatesCard()
+            HStack {
+                Text("Revoir la présentation du premier lancement").uiFont(12.5).foregroundStyle(.secondary)
+                Spacer()
+                Button("Revoir") { UserDefaults.standard.set(false, forKey: "onboarded2") }.buttonStyle(OutlineButton(compact: true))
+            }
+        case .transcription: transcription
+        case .organize:
+            subjects
+            KindsCard()
+        case .calendar: calendars
+        case .ai: AISettingsCard()
+        case .storage:
+            storage
+            privacy
+        }
     }
 
     // MARK: - Apparence
@@ -537,6 +655,52 @@ struct UpdatesCard: View {
         case .upToDate: Text("· à jour").uiFont(12.5).foregroundStyle(.secondary)
         case .failed(let m): Text("· \(m)").uiFont(12.5).foregroundStyle(.red).lineLimit(2)
         case .idle: EmptyView()
+        }
+    }
+}
+
+/// Thèmes des réglages (page « Plus de réglages »).
+enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
+    case general, transcription, organize, calendar, ai, storage
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: return "Général"
+        case .transcription: return "Transcription"
+        case .organize: return "Rangement"
+        case .calendar: return "Emploi du temps"
+        case .ai: return "Intelligence artificielle"
+        case .storage: return "Stockage et confidentialité"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .general: return "Apparence, taille, mises à jour"
+        case .transcription: return "Langue, micro, différé, nom automatique"
+        case .organize: return "Matières, types de séances"
+        case .calendar: return "Calendriers du Mac, liens d'agenda"
+        case .ai: return "Mise en page, fiches, quiz"
+        case .storage: return "Emplacement, chiffrement, Touch ID, archives"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .general: return "gearshape"
+        case .transcription: return "mic"
+        case .organize: return "folder"
+        case .calendar: return "calendar"
+        case .ai: return "sparkles"
+        case .storage: return "lock"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .general: return Color(hex: "#6b7280")
+        case .transcription: return Color(hex: "#ef4444")
+        case .organize: return Color(hex: "#f59e0b")
+        case .calendar: return Color(hex: "#3b82f6")
+        case .ai: return Color(hex: "#8b5cf6")
+        case .storage: return Color(hex: "#10b981")
         }
     }
 }
