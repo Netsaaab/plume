@@ -57,17 +57,23 @@ final class Updater: ObservableObject {
         if phase == .ready, !manual { return }
         phase = .checking
         do {
-            var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
+            // les dernières versions publiées : on prend le plus grand numéro (« latest » de GitHub
+            // peut désigner une version plus ancienne quand deux sont publiées à la même seconde)
+            var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases?per_page=10")!)
             req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             req.setValue("Plume/\(currentBuild)", forHTTPHeaderField: "User-Agent")
             req.timeoutInterval = 30
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                  let list = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
                 throw UpdateError.message("GitHub ne répond pas pour l'instant.")
             }
             lastCheck = Date()
-            guard let r = Self.parse(json), r.build > currentBuild else {
+            let newest = list
+                .filter { ($0["draft"] as? Bool) != true && ($0["prerelease"] as? Bool) != true }
+                .compactMap(Self.parse)
+                .max { $0.build < $1.build }
+            guard let r = newest, r.build > currentBuild else {
                 release = nil
                 phase = .upToDate
                 return

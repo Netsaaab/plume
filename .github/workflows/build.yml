@@ -7,6 +7,12 @@ on:
 permissions:
   contents: write
 
+# Une seule fabrication à la fois par branche : un nouvel envoi remplace celle en cours,
+# pour que deux versions ne soient jamais publiées en même temps.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-26
