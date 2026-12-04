@@ -16,17 +16,19 @@ struct HomeView: View {
     @State private var apps: [AudioApp] = []
     @State private var appChoice: Int32 = -1
     @State private var locales: [Locale] = []
+    /// Source ouverte sous les petites cartes (« app » ou « link »).
+    @State private var panel: String?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                SourcePicker(selection: $source)
-                    .uiPadding(.top, 6)
-                zone
+                Text("Que veux-tu transcrire ?")
+                    .uiFont(24, weight: .bold)
+                    .uiPadding(.top, 14)
+                sources
                     .uiMaxWidth(680)
-                    .uiHeight(230)
-                    .uiPadding(.top, 22)
-                chips.uiPadding(.top, 10)
+                    .uiPadding(.top, 18)
+                chips.uiPadding(.top, 12)
                 VStack(spacing: 18) {
                     if library.needsCode { CodeCard() }
                     activity
@@ -40,6 +42,16 @@ struct HomeView: View {
             .uiPadding(.horizontal, 24)
             .uiPadding(.bottom, 32)
         }
+        // un fichier glissé n'importe où sur l'accueil
+        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+            for p in providers {
+                _ = p.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                    guard let data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+                    Task { @MainActor in state.enqueue([url]) }
+                }
+            }
+            return true
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audiovisualContent, .audio, .movie, .folder],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { state.enqueue(urls) }
@@ -50,124 +62,113 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Zone principale
+    // MARK: - Sources : le micro en grand, puis fichier, visio et lien
 
-    @ViewBuilder private var zone: some View {
-        switch source {
-        case "app": appZone
-        case "link": linkZone
-        case "file": fileZone
-        default: micZone
-        }
-    }
-
-    private func zoneBox<C: View>(highlight: Bool = false, @ViewBuilder _ content: () -> C) -> some View {
-        content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(highlight ? Color.accentColor.opacity(0.08) : Color.softer, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                    .foregroundStyle(highlight ? Color.accentColor : Color.primary.opacity(0.22))
-            )
-    }
-
-    private func roundIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .uiFont(18, weight: .medium)
-            .uiFrame(width: 54, height: 54)
-            .background(Color.page, in: Circle())
-            .uiPadding(.bottom, 6)
-    }
-
-    private var fileZone: some View {
-        Button { importing = true } label: {
-            zoneBox(highlight: targeted) {
-                VStack(spacing: 8) {
-                    roundIcon("arrow.up.doc")
-                    Text("Dépose un audio, une vidéo ou un dossier ici").uiFont(20, weight: .bold)
-                    Text("ou clique pour parcourir tes fichiers").uiFont(14).foregroundStyle(.secondary)
+    private var sources: some View {
+        VStack(spacing: 10) {
+            // le micro, l'usage principal
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Écouter la salle avec le micro").uiFont(17, weight: .bold)
+                    Text("Pour un cours en présentiel. Le texte s'écrit en direct.").uiFont(13).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 10)
+                Button("Démarrer") { controller.startMic(options: state.liveOptions(title: "Cours en présentiel")) }
+                    .buttonStyle(PrimaryButton())
+                    .disabled(controller.isActive)
             }
+            .uiPadding(20)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.primary.opacity(0.55), lineWidth: 1))
+
+            HStack(spacing: 10) {
+                small("file", "Un fichier", targeted ? "Lâche-le ici" : "Audio ou vidéo, ou glisse-le ici") { importing = true }
+                small("app", "Une visio", "Zoom, Teams, Meet…") { toggle("app") }
+                small("link", "Un lien", "Vidéo en ligne, différé") { toggle("link") }
+            }
+
+            if panel == "app" { appPanel.transition(.opacity.combined(with: .move(edge: .top))) }
+            if panel == "link" { linkPanel.transition(.opacity.combined(with: .move(edge: .top))) }
+        }
+        .animation(.easeInOut(duration: 0.2), value: panel)
+    }
+
+    private func toggle(_ p: String) {
+        panel = panel == p ? nil : p
+        if panel == "app" { refreshApps() }
+    }
+
+    private func small(_ id: String, _ title: String, _ sub: String, action: @escaping () -> Void) -> some View {
+        let on = panel == id || (id == "file" && targeted)
+        return Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).uiFont(14, weight: .semibold)
+                Text(sub).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .uiPadding(14)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color.primary.opacity(0.55) : Color.line, lineWidth: 1))
+            .hoverFill(RoundedRectangle(cornerRadius: 14), 0.03)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            for p in providers {
-                _ = p.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
-                    guard let data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                    Task { @MainActor in state.enqueue([url]) }
-                }
-            }
-            return true
-        }
     }
 
-    private var micZone: some View {
-        zoneBox {
-            VStack(spacing: 8) {
-                roundIcon("mic")
-                Text("Écouter la salle avec le micro").uiFont(20, weight: .bold)
-                Text("Pour un cours en présentiel. Le texte s'écrit en direct.").uiFont(14).foregroundStyle(.secondary)
-                Button("Démarrer l'écoute") { controller.startMic(options: state.liveOptions(title: "Cours en présentiel")) }
-                    .buttonStyle(PrimaryButton())
-                    .disabled(controller.isActive)
-                    .uiPadding(.top, 4)
-            }
-        }
+    private func panelBox<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) { content() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .uiPadding(16)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
     }
 
-    private var appZone: some View {
-        zoneBox {
-            VStack(spacing: 8) {
-                roundIcon("macwindow")
-                Text("Écouter une application, sans le son").uiFont(20, weight: .bold)
-                HStack(spacing: 8) {
-                    Picker("", selection: $appChoice) {
-                        Text("Tout le son du Mac").tag(Int32(-1))
-                        Divider()
-                        ForEach(apps) { a in
-                            Text(a.playing ? "\(a.name) · joue du son" : a.name).tag(a.pid)
-                        }
+    private var appPanel: some View {
+        panelBox {
+            Text("Écouter une application, sans le son").uiFont(14, weight: .semibold)
+            HStack(spacing: 8) {
+                Picker("", selection: $appChoice) {
+                    Text("Tout le son du Mac").tag(Int32(-1))
+                    Divider()
+                    ForEach(apps) { a in
+                        Text(a.playing ? "\(a.name) · joue du son" : a.name).tag(a.pid)
                     }
-                    .labelsHidden()
-                    .uiFrame(width: 260)
-                    Button { refreshApps() } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(OutlineButton(compact: true))
-                        .help("Actualiser la liste")
                 }
-                Toggle("Couper le son de cette application", isOn: $mute).toggleStyle(.checkbox).uiFont(13)
+                .labelsHidden()
+                .uiFrame(width: 260)
+                Button { refreshApps() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(OutlineButton(compact: true))
+                    .help("Actualiser la liste")
+                Spacer()
                 Button("Démarrer") { startApp() }
-                    .buttonStyle(PrimaryButton())
+                    .buttonStyle(PrimaryButton(compact: true))
                     .disabled(controller.isActive)
-                    .uiPadding(.top, 4)
             }
+            Toggle("Couper le son de cette application", isOn: $mute).toggleStyle(.checkbox).uiFont(12.5)
         }
     }
 
-    private var linkZone: some View {
-        zoneBox {
-            VStack(spacing: 14) {
-                Text("Colle le lien du cours").uiFont(20, weight: .bold)
-                HStack(spacing: 8) {
-                    TextField("https://… (EPI, Moodle, YouTube…)", text: $link)
-                        .textFieldStyle(.plain)
-                        .uiFont(14.5)
-                        .uiPadding(.horizontal, 14)
-                        .uiHeight(42)
-                        .background(Color.page, in: RoundedRectangle(cornerRadius: 11))
-                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.line))
-                        .onSubmit(go)
-                    Button("Transcrire", action: go)
-                        .buttonStyle(PrimaryButton())
-                        .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || controller.isActive)
-                }
-                .uiMaxWidth(560)
-                Text("Les cours en différé sont transcrits en quelques minutes. Si le site demande une connexion, il s'ouvre dans le navigateur intégré.")
-                    .uiFont(13).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    .uiMaxWidth(520)
+    private var linkPanel: some View {
+        panelBox {
+            HStack(spacing: 8) {
+                TextField("Colle le lien du cours : https://… (EPI, Moodle, YouTube…)", text: $link)
+                    .textFieldStyle(.plain)
+                    .uiFont(13.5)
+                    .uiPadding(.horizontal, 12)
+                    .uiHeight(34)
+                    .background(Color.softer, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+                    .onSubmit(go)
+                Button("Transcrire", action: go)
+                    .buttonStyle(PrimaryButton(compact: true))
+                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || controller.isActive)
             }
-            .uiPadding(.horizontal, 30)
+            HStack {
+                Text("Transcrit en quelques minutes. Si le site demande une connexion, il s'ouvre dans le navigateur intégré.")
+                    .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Ouvrir le navigateur intégré") { state.go(.browser) }.buttonStyle(OutlineButton(compact: true))
+            }
         }
     }
 
@@ -207,9 +208,6 @@ struct HomeView: View {
             .uiPadding(.horizontal, 10)
             .uiHeight(28)
             .overlay(Capsule().stroke(Color.line))
-            if source == "link" {
-                Button("Ouvrir le navigateur intégré") { state.go(.browser) }.buttonStyle(ChipButton())
-            }
             if !state.queue.isEmpty {
                 Text("\(state.queue.count) fichier\(state.queue.count > 1 ? "s" : "") en attente")
                     .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.leading, 6)
@@ -330,10 +328,8 @@ struct RecentRow: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     var body: some View {
-        let subj = library.root(of: session.subjectID)
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 14) {
-                SubjectDot(color: subj?.color ?? Color.secondary.opacity(0.5))
                 HStack(spacing: 0) {
                     Text(session.title).lineLimit(1)
                     Text(" · \(library.path(of: session.subjectID) ?? "à ranger")").foregroundStyle(.secondary).lineLimit(1)

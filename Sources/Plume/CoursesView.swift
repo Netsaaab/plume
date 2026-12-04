@@ -164,10 +164,9 @@ struct CoursesView: View {
                 Text("et \(toFile.count - 8) autres…").uiFont(12.5).foregroundStyle(.secondary)
             }
         }
-        .uiPadding(14)
+        .uiPadding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.softer, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])).foregroundStyle(Color.primary.opacity(0.2)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
     }
 }
 
@@ -265,14 +264,9 @@ struct FolderSection: View {
                     HStack(spacing: 10) {
                         Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                             .uiFont(10, weight: .bold).uiFrame(width: 12)
-                        if folder.isRoot {
-                            Image(systemName: folder.icon).uiFont(12).foregroundStyle(folder.onColor)
-                                .uiFrame(width: 22, height: 22).background(color, in: RoundedRectangle(cornerRadius: 6))
-                        } else {
-                            Image(systemName: folder.icon == "book.closed" ? "folder" : folder.icon)
-                                .uiFont(14).foregroundStyle(color).uiFrame(width: 22, height: 22)
-                        }
-                        Text(folder.name).uiFont(folder.isRoot ? 14.5 : 13.5, weight: .semibold)
+                        Text(folder.name)
+                            .uiFont(folder.isRoot ? 14.5 : 13, weight: folder.isRoot ? .semibold : .medium)
+                            .foregroundStyle(folder.isRoot ? Color.primary : Color.secondary)
                         Text("\(all.count) cours · \(Fmt.long(all.reduce(0) { $0 + $1.duration }))")
                             .uiFont(12.5).foregroundStyle(.secondary)
                     }
@@ -310,16 +304,28 @@ struct FolderSection: View {
             } isTargeted: { dropTarget = $0 }
 
             if !isCollapsed {
-                ForEach(kids) { k in
-                    AnyView(FolderSection(folder: k, depth: depth + 1, sort: sort, collapsed: collapsed,
-                                          onToggle: onToggle, onDelete: onDelete))
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(kids) { k in
+                        AnyView(FolderSection(folder: k, depth: depth + 1, sort: sort, collapsed: collapsed,
+                                              onToggle: onToggle, onDelete: onDelete))
+                    }
+                    if own.isEmpty && kids.isEmpty {
+                        Text("Vide. Glisse un cours ou un dossier ici.")
+                            .uiFont(12.5).foregroundStyle(.secondary)
+                            .padding(.leading, CGFloat(depth) * 22 + 30).uiPadding(.vertical, 4)
+                    } else {
+                        ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
+                    }
                 }
-                if own.isEmpty && kids.isEmpty {
-                    Text("Vide. Glisse un cours ou un dossier ici.")
-                        .uiFont(12.5).foregroundStyle(.secondary)
-                        .padding(.leading, CGFloat(depth) * 22 + 30).uiPadding(.vertical, 4)
-                } else {
-                    ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
+                // la couleur de la matière : un liseré fin le long de ses cours, sous son nom
+                .overlay(alignment: .leading) {
+                    if folder.isRoot {
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(color)
+                            .frame(width: 2)
+                            .uiPadding(.vertical, 2)
+                            .uiPadding(.leading, 11)
+                    }
                 }
             }
         }
@@ -347,12 +353,11 @@ struct CourseRow: View {
     var body: some View {
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "line.3.horizontal").uiFont(10).foregroundStyle(Color.secondary.opacity(0.5)).uiFrame(width: 14)
                 Text(session.kind ?? "CM")
-                    .uiFont(10.5, weight: .semibold)
+                    .uiFont(11.5)
                     .foregroundStyle(.secondary)
-                    .uiFrame(width: 30, height: 18)
-                    .background(Color.soft, in: RoundedRectangle(cornerRadius: 5))
+                    .uiFrame(width: 28, height: 18)
+                    .frame(alignment: .leading)
                 Text(session.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Text(Fmt.long(session.duration)).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
                 Text(Fmt.relativeDay(session.when)).foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
@@ -360,7 +365,7 @@ struct CourseRow: View {
             }
             .uiFont(13.5)
             .uiPadding(.vertical, 8)
-            .padding(.leading, 22 + indent)
+            .padding(.leading, 28 + indent)
             .uiPadding(.trailing, 8)
             .contentShape(Rectangle())
         }
@@ -576,14 +581,12 @@ struct SearchResults: View {
             Text(hits.isEmpty ? "Aucun cours ne contient « \(query) »." : "\(hits.count) cours")
                 .uiFont(12.5, weight: .semibold).foregroundStyle(.secondary)
             ForEach(hits) { hit in
-                let subj = library.root(of: hit.session.subjectID)
                 Button {
                     state.findText = query
                     state.go(.course(hit.session.id))
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
-                            SubjectDot(color: subj?.color ?? .secondary)
                             Text(hit.session.title).uiFont(14, weight: .semibold)
                             Text(library.path(of: hit.session.subjectID) ?? "à ranger").uiFont(12.5).foregroundStyle(.secondary)
                         }
