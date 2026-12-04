@@ -350,7 +350,7 @@ struct UpdateBanner: View {
                         Button("Notes de version") { NSWorkspace.shared.open(r.page) }.buttonStyle(.link).uiFont(12.5)
                         Spacer()
                         Button("Redémarrer") { updater.install(relaunch: true) }
-                            .buttonStyle(PrimaryButton())
+                            .buttonStyle(PrimaryButton(compact: true))
                             .disabled(controller.isActive)
                     }
                 } else {
@@ -429,7 +429,7 @@ struct QuickSettings: View {
             line("Mise à jour") {
                 switch updater.phase {
                 case .ready:
-                    Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton())
+                    Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton(compact: true))
                 case .checking, .downloading:
                     ProgressView().controlSize(.small)
                 default:

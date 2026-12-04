@@ -505,46 +505,6 @@ enum KindFormMode: String, Identifiable {
 }
 
 /// Réglages › Mises à jour.
-struct UpdatesCard: View {
-    @EnvironmentObject var updater: Updater
-    @AppStorage(Pref.autoUpdate) private var auto = true
-
-    var body: some View {
-        Card {
-            Text("Mises à jour").uiFont(15, weight: .semibold)
-            SettingRow(title: "Mettre à jour automatiquement",
-                       info: "Plume vérifie sur GitHub s'il y a une nouvelle version, la télécharge et l'installe quand tu la quittes. Seul GitHub est contacté ; rien d'autre n'est envoyé.") {
-                Toggle("", isOn: $auto).toggleStyle(.switch).labelsHidden()
-            }
-            HStack(spacing: 10) {
-                Text("Version \(updater.currentBuild)").uiFont(12.5).foregroundStyle(.secondary)
-                status
-                Spacer()
-                switch updater.phase {
-                case .ready:
-                    Button("Redémarrer pour installer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton())
-                case .checking, .downloading:
-                    ProgressView().controlSize(.small)
-                default:
-                    Button("Rechercher maintenant") { Task { await updater.check(manual: true) } }
-                        .buttonStyle(OutlineButton(compact: true))
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var status: some View {
-        switch updater.phase {
-        case .checking: Text("· recherche…").uiFont(12.5).foregroundStyle(.secondary)
-        case .downloading: Text("· téléchargement de la version \(updater.release?.build ?? 0)…").uiFont(12.5).foregroundStyle(.secondary)
-        case .ready: Text("· version \(updater.release?.build ?? 0) prête").uiFont(12.5).foregroundStyle(.green)
-        case .upToDate: Text("· à jour").uiFont(12.5).foregroundStyle(.secondary)
-        case .failed(let m): Text("· \(m)").uiFont(12.5).foregroundStyle(.red).lineLimit(2)
-        case .idle: EmptyView()
-        }
-    }
-}
-
 /// Réglages › Général : les mises à jour en une ligne.
 struct UpdatesRow: View {
     @EnvironmentObject var updater: Updater
@@ -555,7 +515,7 @@ struct UpdatesRow: View {
                    info: "Plume vérifie sur GitHub s'il y a une nouvelle version, la télécharge et l'installe quand tu la quittes. Seul GitHub est contacté ; rien d'autre n'est envoyé. Décoche « Auto » pour ne le faire qu'à la demande.") {
             switch updater.phase {
             case .ready:
-                Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(OutlineButton(compact: true))
+                Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton(compact: true))
             case .checking, .downloading:
                 ProgressView().controlSize(.small)
             default:

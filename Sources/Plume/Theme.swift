@@ -51,13 +51,15 @@ enum TextSize {
 /// Bouton principal : noir en clair, blanc en sombre.
 struct PrimaryButton: ButtonStyle {
     var tint: Color? = nil
+    /// Petite taille, à la hauteur des boutons secondaires compacts.
+    var compact = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .uiFont(13.5, weight: .semibold)
-            .uiPadding(.horizontal, 16)
-            .uiHeight(36)
+            .uiFont(compact ? 12.5 : 13.5, weight: .semibold)
+            .uiPadding(.horizontal, compact ? 10 : 16)
+            .uiHeight(compact ? 26 : 36)
             .foregroundStyle(tint == nil ? Color.page : Color.white)
-            .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: 10))
+            .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: compact ? 7 : 10))
             .hoverDim()
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(Rectangle())
