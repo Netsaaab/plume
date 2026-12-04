@@ -79,7 +79,7 @@ struct CoursesView: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                     .uiPadding(.horizontal, 12)
-                    .uiHeight(34)
+                    .uiHeight(30)
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 }
                 if !search.trimmingCharacters(in: .whitespaces).isEmpty {
