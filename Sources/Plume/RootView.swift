@@ -441,27 +441,25 @@ struct QuickSettings: View {
                     }
                 }
             }
-            Divider().padding(.vertical, 6)
             Button {
                 state.go(.settings)
                 close()
             } label: {
                 HStack {
-                    Label("Tous les réglages…", systemImage: "gearshape")
+                    Text("Tous les réglages…").fontWeight(.medium)
                     Spacer()
                     Text("⌘,").foregroundStyle(.tertiary)
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .padding(.vertical, 4).padding(.horizontal, 6)
-                .hoverFill(RoundedRectangle(cornerRadius: 7), 0.06)
+                .frame(minHeight: 34)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
+            .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
         .padding(.top, 14)
-        .padding(.bottom, 10)   // + 4 de la dernière ligne : 14, comme en haut
+        .padding(.bottom, 6)    // la dernière ligne a sa propre hauteur : même espace qu'en haut
         .frame(width: 300)
         .task { locales = await Transcriber.supportedLocales() }
     }

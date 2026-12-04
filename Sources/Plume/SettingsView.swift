@@ -166,7 +166,7 @@ struct SettingsView: View {
                 ForEach(library.roots) { s in SubjectChip(subject: s) }
                 Button("+ Ajouter") { state.newSubject() }.buttonStyle(ChipButton())
             }
-            Text("Clique sur une matière pour changer son nom, sa couleur, son icône et ses mots-clés. Passe dessus pour faire apparaître la poubelle.")
+            Text("Clique sur une matière pour changer son nom, sa couleur et ses mots-clés. Passe dessus pour faire apparaître la poubelle.")
                 .uiFont(12).foregroundStyle(.secondary)
             if schedule.isConfigured {
                 Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }

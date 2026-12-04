@@ -20,11 +20,9 @@ struct SubjectEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Image(systemName: subject.icon)
-                    .uiFont(18)
-                    .foregroundStyle(subject.onColor)
-                    .uiFrame(width: 44, height: 44)
-                    .background(subject.color, in: RoundedRectangle(cornerRadius: 12))
+                if subject.isRoot {
+                    Circle().fill(subject.color).uiFrame(width: 18, height: 18)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(subject.isRoot ? (isNew ? "Nouvelle matière" : "Modifier la matière") : (isNew ? "Nouveau dossier" : "Modifier le dossier"))
                         .uiFont(19, weight: .bold)
@@ -65,21 +63,6 @@ struct SubjectEditor: View {
                         .onChange(of: customColor) { _, c in subject.colorHex = c.hexString }
                 }
             }
-            }
-
-            field("Icône") {
-                HStack(spacing: 8) {
-                    ForEach(Subject.icons, id: \.self) { name in
-                        Button { subject.icon = name } label: {
-                            Image(systemName: name)
-                                .uiFont(16)
-                                .uiFrame(width: 40, height: 40)
-                                .background(Color.page, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(subject.icon == name ? Color.primary : Color.line, lineWidth: subject.icon == name ? 2 : 1))
-                        }
-                        .buttonStyle(PressStyle())
-                    }
-                }
             }
 
             if subject.isRoot {
