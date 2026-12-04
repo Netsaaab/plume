@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage(Pref.textSize) private var textSize = 1
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
     @State private var archiving = false
+    @State private var managing: ManageSheet?
     @AppStorage(Pref.locale) private var localeID = "fr-FR"
     @AppStorage(Pref.encrypt) private var encrypt = true
     @AppStorage(Pref.storagePath) private var storagePath = ""
@@ -81,7 +82,6 @@ struct SettingsView: View {
         VStack(spacing: 14) {
             general.id(SettingsSection.general)
             subjects.id(SettingsSection.organize)
-            archiveCard
             calendars.id(SettingsSection.calendar)
         }
     }
@@ -93,32 +93,6 @@ struct SettingsView: View {
         }
     }
 
-    /// Fin d'année : une carte fine, sur une ligne ; l'archivage demande une confirmation.
-    private var archiveCard: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Fin d'année").uiFont(13.5, weight: .semibold)
-                Text("Mets l'année de côté et repars de zéro. Rien n'est effacé.")
-                    .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 10)
-            if !library.archiveLabels.isEmpty {
-                Menu("Archives") {
-                    ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
-                }
-                .menuStyle(.borderlessButton).fixedSize()
-            }
-            Button("Archiver l'année…") { archiving = true }
-                .buttonStyle(OutlineButton(compact: true))
-                .fixedSize()
-        }
-        .uiPadding(.horizontal, 16)
-        .uiPadding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
-        .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
-    }
 
     // MARK: - Apparence
 
@@ -157,23 +131,40 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Matières
+    // MARK: - Matières, types et fin d'année (trois lignes ; le détail dans des fenêtres)
 
     private var subjects: some View {
         Card {
-            Text("Matières et types").uiFont(15, weight: .semibold)
-            FlowLayout(spacing: 6) {
-                ForEach(library.roots) { s in SubjectChip(subject: s) }
-                Button("+ Ajouter") { state.newSubject() }.buttonStyle(ChipButton())
+            Text("Matières et année").uiFont(15, weight: .semibold)
+            SettingRow(title: "Matières", info: "Tes matières : nom, couleur, et les mots qui servent à reconnaître leurs cours dans l'emploi du temps et dans le texte.") {
+                Text(library.roots.isEmpty ? "aucune" : (library.roots.count == 1 ? "1 matière" : "\(library.roots.count) matières"))
+                    .uiFont(12.5).foregroundStyle(.secondary)
+                Button("Gérer…") { managing = .subjects }.buttonStyle(OutlineButton(compact: true))
             }
-            Text("Clique sur une matière pour changer son nom, sa couleur et ses mots-clés. Passe dessus pour faire apparaître la poubelle.")
-                .uiFont(12).foregroundStyle(.secondary)
-            if schedule.isConfigured {
-                Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
-                    .buttonStyle(OutlineButton(compact: true))
+            SettingRow(title: "Types de séances", info: "CM, TD, TP… Les dossiers d'une matière qui portent le nom d'un type reçoivent automatiquement ses cours.") {
+                Text(Kinds.all.joined(separator: ", ")).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
+                Button("Gérer…") { managing = .kinds }.buttonStyle(OutlineButton(compact: true))
             }
-            Divider().uiPadding(.vertical, 2)
-            KindsCard(embedded: true)
+            SettingRow(title: "Fin d'année", detail: "Mets l'année de côté et repars de zéro. Rien n'est effacé.",
+                       info: "Tous les cours de l'année passent dans les archives, rangés comme aujourd'hui. Tu peux les rouvrir ou les remettre à tout moment.") {
+                if !library.archiveLabels.isEmpty {
+                    Menu("Archives") {
+                        ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                }
+                Button("Archiver l'année…") { archiving = true }.buttonStyle(OutlineButton(compact: true))
+            }
+        }
+        .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }
+        .sheet(item: $managing) { m in
+            Group {
+                switch m {
+                case .subjects: SubjectsSheet()
+                case .kinds: KindsSheet()
+                }
+            }
+            .environmentObject(library).environmentObject(state).environmentObject(schedule)
         }
     }
 
@@ -675,5 +666,111 @@ struct DeleteAllSheet: View {
         guard ready, !working else { return }
         working = true
         await Wipe.everything(library: library, controller: controller)
+    }
+}
+
+
+enum ManageSheet: String, Identifiable { case subjects, kinds; var id: String { rawValue } }
+
+/// Réglages › Matières › Gérer… : la liste des matières, une par ligne.
+struct SubjectsSheet: View {
+    @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var schedule: ScheduleStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing: Subject?
+    @State private var deleting: Subject?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Matières").uiFont(18, weight: .bold)
+                Spacer()
+                Button("+ Ajouter") { editing = newSubject() }.buttonStyle(OutlineButton(compact: true))
+            }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(library.roots) { s in line(s) }
+                    if library.roots.isEmpty {
+                        Text("Aucune matière pour l'instant.").uiFont(12.5).foregroundStyle(.secondary).uiPadding(.vertical, 10)
+                    }
+                }
+            }
+            .frame(maxHeight: 380)
+            HStack {
+                if schedule.isConfigured {
+                    Button("Créer depuis l'emploi du temps") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { state.offerSubjectImport(quiet: false) }
+                    }
+                        .buttonStyle(OutlineButton(compact: true))
+                }
+                Spacer()
+                Button("OK") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton(compact: true))
+            }
+        }
+        .uiPadding(22)
+        .uiFrame(width: 480)
+        .sheet(item: $editing) { s in SubjectEditor(subject: s).environmentObject(library).environmentObject(state) }
+        .confirmationDialog("Supprimer la matière « \(deleting?.name ?? "") » ?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button("Supprimer", role: .destructive) { if let d = deleting { library.deleteSubject(d) }; deleting = nil }
+            Button("Annuler", role: .cancel) { deleting = nil }
+        } message: {
+            Text("Ses cours restent dans Plume, dans « À ranger ».")
+        }
+    }
+
+    private func line(_ s: Subject) -> some View {
+        let n = library.sessions.filter { library.root(of: $0.subjectID)?.id == s.id }.count
+        return SubjectLine(subject: s, count: n, edit: { editing = s }, delete: { deleting = s })
+    }
+
+    private func newSubject() -> Subject {
+        let used = Set(library.roots.map(\.colorHex))
+        var s = Subject(name: "", colorHex: Subject.palette.first { !used.contains($0) } ?? Subject.palette[library.subjects.count % Subject.palette.count])
+        s.semester = library.roots.last?.semester ?? "S1"
+        return s
+    }
+}
+
+private struct SubjectLine: View {
+    let subject: Subject
+    let count: Int
+    let edit: () -> Void
+    let delete: () -> Void
+    @State private var hover = false
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(subject.name).uiFont(13.5).lineLimit(1)
+            Spacer()
+            if hover {
+                Button("Modifier") { edit() }.buttonStyle(OutlineButton(compact: true))
+                Button { delete() } label: { Image(systemName: "trash").uiFont(12) }
+                    .buttonStyle(PressStyle()).foregroundStyle(.red).help("Supprimer la matière")
+            } else {
+                Text(count == 1 ? "1 cours" : "\(count) cours").uiFont(12).foregroundStyle(.secondary)
+            }
+        }
+        .uiHeight(34)
+        .contentShape(Rectangle())
+        .onTapGesture { edit() }
+        .onHover { hover = $0 }
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+}
+
+/// Réglages › Types de séances › Gérer…
+struct KindsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            KindsCard(embedded: true)
+            HStack {
+                Spacer()
+                Button("OK") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(PrimaryButton(compact: true))
+            }
+        }
+        .uiPadding(22)
+        .uiFrame(width: 480)
     }
 }
