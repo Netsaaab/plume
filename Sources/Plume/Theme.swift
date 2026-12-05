@@ -268,7 +268,8 @@ struct SettingRow<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing
         }
-        .frame(minHeight: 32)
+        // même hauteur pour toutes les lignes, quel que soit le contrôle à droite
+        .frame(minHeight: 28)
     }
 }
 

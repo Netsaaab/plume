@@ -56,7 +56,7 @@ enum RichText {
     }
 
     /// Markdown (tel que l'écrivent les IA) → texte mis en forme.
-    static func attributed(_ markdown: String, demoteFirstTitle: Bool = false, base: CGFloat = 12) -> NSAttributedString {
+    static func attributed(_ markdown: String, demoteFirstTitle: Bool = false, base: CGFloat = 12, forScreen: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var firstTitleSeen = false
         for raw in markdown.components(separatedBy: "\n") {
@@ -91,20 +91,28 @@ enum RichText {
             out.append(attr)
             out.append(NSAttributedString(string: "\n"))
         }
-        // couleurs fixes pour un document (pas celles du thème sombre de l'écran)
-        out.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: out.length))
+        // couleurs fixes pour un document (pas celles du thème sombre de l'écran) ; à l'écran, celles du thème
+        if !forScreen {
+            out.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: out.length))
+        }
         return out
     }
 
     /// Copie le cours mis en forme : il se colle tel quel dans Word, Pages, Google Docs ou Notes.
     static func copy(_ markdown: String) {
-        let a = attributed(markdown)
+        put(attributed(markdown), plain: markdown)
+    }
+
+    /// Met un texte mis en forme dans le presse-papiers (RTF, texte noir) et sa version simple.
+    static func put(_ a: NSAttributedString, plain: String) {
+        let doc = NSMutableAttributedString(attributedString: a)
+        doc.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: doc.length))
         let pb = NSPasteboard.general
         pb.clearContents()
-        if let rtf = try? a.data(from: NSRange(location: 0, length: a.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
+        if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
             pb.setData(rtf, forType: .rtf)
         }
-        pb.setString(markdown, forType: .string)
+        pb.setString(plain, forType: .string)
     }
 
 }

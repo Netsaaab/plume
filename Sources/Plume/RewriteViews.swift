@@ -356,15 +356,11 @@ struct RewritePanel: View {
             .uiMaxWidth(720)
             .uiPadding(.horizontal, 24)
             .uiPadding(.vertical, 10)
+            if let c = current {
+                // un seul bloc de texte : on peut sélectionner plusieurs paragraphes et les copier
+                SelectableRichText(markdown: c.text, size: TextSize.body(textSize))
+            } else {
             ScrollView {
-                if let c = current {
-                    MarkdownView(text: c.text, size: TextSize.body(textSize))
-                        .uiMaxWidth(720, alignment: .leading)
-                        .uiPadding(.horizontal, 24)
-                        .uiPadding(.vertical, 18)
-                        .frame(maxWidth: .infinity)
-                        .textSelection(.enabled)
-                } else {
                     VStack(spacing: 10) {
                         Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
                         Text(state.rewritingIDs.contains(session.id) ? "Mise en page en cours…" : "Pas encore de mise en page pour ce cours.")
@@ -374,7 +370,7 @@ struct RewritePanel: View {
                     }
                     .frame(maxWidth: .infinity)
                     .uiPadding(.top, 60)
-                }
+            }
             }
         }
         .confirmationDialog("Supprimer cette mise en page ?", isPresented: $confirmDelete) {
@@ -717,5 +713,71 @@ struct PaidBadge: View {
             .uiPadding(.horizontal, 7).uiHeight(18)
             .foregroundStyle(Color.orange)
             .background(Color.orange.opacity(0.12), in: Capsule())
+    }
+}
+
+
+/// La mise en page de l'IA, en texte sélectionnable d'un seul tenant (titres, listes, gras) :
+/// on sélectionne ce qu'on veut, sur plusieurs paragraphes, et ⌘C le copie avec sa mise en forme.
+struct SelectableRichText: NSViewRepresentable {
+    let markdown: String
+    var size: CGFloat = 16
+    var maxWidth: CGFloat = 720
+
+    final class Coordinator { var last = ""; var lastSize: CGFloat = 0 }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        let tv = CopyingTextView()
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.drawsBackground = false
+        tv.isRichText = true
+        tv.textContainerInset = NSSize(width: 24, height: 18)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        tv.maxWidth = maxWidth
+        scroll.documentView = tv
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let tv = scroll.documentView as? CopyingTextView else { return }
+        if context.coordinator.last != markdown || context.coordinator.lastSize != size {
+            context.coordinator.last = markdown
+            context.coordinator.lastSize = size
+            tv.markdown = markdown
+            tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true))
+        }
+        tv.maxWidth = maxWidth
+        tv.needsLayout = true
+    }
+}
+
+/// Texte en lecture seule : centré avec une largeur de lecture, et copie en texte noir pour un document.
+final class CopyingTextView: NSTextView {
+    var markdown = ""
+    var maxWidth: CGFloat = 720
+
+    override func layout() {
+        super.layout()
+        // largeur de lecture : marges qui centrent le texte quand la fenêtre est large
+        let side = max(24, (bounds.width - maxWidth) / 2)
+        if abs(textContainerInset.width - side) > 0.5 {
+            textContainerInset = NSSize(width: side, height: 18)
+        }
+    }
+
+    override func copy(_ sender: Any?) {
+        let r = selectedRange()
+        guard r.length > 0, let storage = textStorage else { return }
+        let part = storage.attributedSubstring(from: r)
+        RichText.put(part, plain: part.string)
     }
 }

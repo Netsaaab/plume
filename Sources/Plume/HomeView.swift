@@ -26,7 +26,7 @@ struct HomeView: View {
                     .uiFont(24, weight: .bold)
                     .uiPadding(.top, 14)
                 sources
-                    .uiMaxWidth(680)
+                    .uiMaxWidth(560)
                     .uiPadding(.top, 18)
                 chips.uiPadding(.top, 12)
                 VStack(spacing: 18) {
@@ -135,11 +135,11 @@ struct HomeView: View {
                     }
                 }
                 .labelsHidden()
-                .uiFrame(width: 260)
+                .fixedSize()
                 Button { refreshApps() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(OutlineButton(compact: true))
                     .help("Actualiser la liste")
-                Spacer()
+                Spacer(minLength: 8)
                 Button("Démarrer") { startApp() }
                     .buttonStyle(PrimaryButton(compact: true))
                     .disabled(controller.isActive)

@@ -274,14 +274,6 @@ struct FolderSection: View {
                 }
                 .buttonStyle(PressStyle())
                 Spacer()
-                if !all.isEmpty {
-                    Button { state.askRewrite(all.map(\.id), label: "\(all.count) cours de « \(folder.name) »") } label: {
-                        Image(systemName: "sparkles")
-                    }
-                    .buttonStyle(PressStyle())
-                    .foregroundStyle(.secondary)
-                    .help("Mise en page IA de tous les cours de « \(folder.name) »")
-                }
                 Menu {
                     FolderContextMenu(folder: folder, onDelete: onDelete)
                 } label: {
@@ -349,6 +341,7 @@ struct CourseRow: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @State private var confirmDelete = false
+    @State private var hover = false
 
     var body: some View {
         Button { state.go(.course(session.id)) } label: {
@@ -359,6 +352,13 @@ struct CourseRow: View {
                     .uiFrame(width: 28, height: 18)
                     .frame(alignment: .leading)
                 Text(session.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Button { state.askRewrite([session.id], label: session.title) } label: {
+                    Image(systemName: "sparkles").uiFont(12)
+                }
+                .buttonStyle(PressStyle())
+                .foregroundStyle(.secondary)
+                .opacity(hover ? 1 : 0)
+                .help("Mise en page IA de ce cours")
                 Text(Fmt.long(session.duration)).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
                 Text(Fmt.relativeDay(session.when)).foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
                 CourseStatus(session: session).frame(width: 104, alignment: .trailing)
@@ -370,6 +370,7 @@ struct CourseRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButton())
+        .onHover { hover = $0 }
         .draggable("s:" + session.id.uuidString)
         .courseMenu(session)
     }
