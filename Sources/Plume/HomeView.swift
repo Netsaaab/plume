@@ -328,8 +328,14 @@ struct RecentRow: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     var body: some View {
+        let subj = library.root(of: session.subjectID)
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 14) {
+                // la couleur de la matière : le même petit trait que dans Mes cours
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(subj?.color ?? Color.secondary.opacity(0.3))
+                    .uiFrame(width: 3, height: 16)
+                    .padding(.trailing, -6)
                 HStack(spacing: 0) {
                     Text(session.title).lineLimit(1)
                     Text(" · \(library.path(of: session.subjectID) ?? "à ranger")").foregroundStyle(.secondary).lineLimit(1)

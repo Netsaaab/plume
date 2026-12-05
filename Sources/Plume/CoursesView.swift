@@ -264,6 +264,10 @@ struct FolderSection: View {
                     HStack(spacing: 10) {
                         Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                             .uiFont(10, weight: .bold).uiFrame(width: 12)
+                        if folder.isRoot {
+                            // la couleur de la matière : un petit trait devant son nom
+                            RoundedRectangle(cornerRadius: 1.5).fill(color).uiFrame(width: 3, height: 16)
+                        }
                         Text(folder.name)
                             .uiFont(folder.isRoot ? 14.5 : 13, weight: folder.isRoot ? .semibold : .medium)
                             .foregroundStyle(folder.isRoot ? Color.primary : Color.secondary)
@@ -307,16 +311,6 @@ struct FolderSection: View {
                             .padding(.leading, CGFloat(depth) * 22 + 30).uiPadding(.vertical, 4)
                     } else {
                         ForEach(own) { s in CourseRow(session: s, indent: CGFloat(depth) * 22) }
-                    }
-                }
-                // la couleur de la matière : un liseré fin le long de ses cours, sous son nom
-                .overlay(alignment: .leading) {
-                    if folder.isRoot {
-                        RoundedRectangle(cornerRadius: 1)
-                            .fill(color)
-                            .frame(width: 2)
-                            .uiPadding(.vertical, 2)
-                            .uiPadding(.leading, 11)
                     }
                 }
             }
