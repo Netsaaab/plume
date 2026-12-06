@@ -286,9 +286,9 @@ struct CourseView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .uiFrame(width: 30, height: 30)
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-        .hoverFill(RoundedRectangle(cornerRadius: 9))
+        .uiFrame(width: 28, height: 28)
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+        .hoverFill(RoundedRectangle(cornerRadius: 8))
         .help("Copier, exporter, ranger, type, supprimer…")
     }
 
@@ -609,10 +609,10 @@ struct SegTabs: View {
             ForEach(options, id: \.0) { o in
                 Button { selection = o.0 } label: {
                     Text(o.1)
-                        .uiFont(13, weight: selection == o.0 ? .semibold : .medium)
+                        .uiFont(12.5, weight: selection == o.0 ? .semibold : .medium)
                         .foregroundStyle(selection == o.0 ? Color.primary : Color.secondary)
-                        .uiPadding(.horizontal, 13)
-                        .uiHeight(24)
+                        .uiPadding(.horizontal, 12)
+                        .uiHeight(22)
                         .background {
                             if selection == o.0 {
                                 RoundedRectangle(cornerRadius: 7).fill(Color.page)
@@ -641,9 +641,9 @@ struct IconTool: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .uiFont(13)
-                .uiFrame(width: 30, height: 30)
-                .hoverFill(RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+                .uiFrame(width: 28, height: 28)
+                .hoverFill(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())

@@ -750,8 +750,10 @@ struct SelectableRichText: NSViewRepresentable {
             tv.markdown = markdown
             tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true))
         }
-        tv.maxWidth = maxWidth
-        tv.needsLayout = true
+        if tv.maxWidth != maxWidth {
+            tv.maxWidth = maxWidth
+            tv.needsLayout = true
+        }
     }
 }
 

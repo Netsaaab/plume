@@ -57,7 +57,7 @@ struct PrimaryButton: ButtonStyle {
         configuration.label
             .uiFont(compact ? 12.5 : 13.5, weight: .semibold)
             .uiPadding(.horizontal, compact ? 10 : 16)
-            .uiHeight(compact ? 26 : 36)
+            .uiHeight(compact ? 28 : 36)
             .foregroundStyle(tint == nil ? Color.page : Color.white)
             .background(tint ?? Color.primary, in: RoundedRectangle(cornerRadius: compact ? 7 : 10))
             .hoverDim()
@@ -244,8 +244,8 @@ struct SearchField: View {
             }
         }
         .uiPadding(.horizontal, 10)
-        .uiHeight(30)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+        .uiHeight(28)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

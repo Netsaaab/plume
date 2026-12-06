@@ -126,7 +126,10 @@ struct AICourseBar: View {
 
 /// La consigne libre, sous la barre du cours, sur toute la largeur.
 struct AICustomField: View {
-    @AppStorage("ai.customPrompt") private var custom = ""
+    @AppStorage("ai.customPrompt") private var stored = ""
+    /// Texte tapé : gardé ici, enregistré un instant après la dernière frappe (rien d'autre n'est recalculé en tapant).
+    @State private var custom = ""
+    @State private var pending: DispatchWorkItem?
     var body: some View {
         // hauteur fixe : le texte défile dedans (trackpad, molette), la page ne bouge pas
         TextEditor(text: $custom)
@@ -145,6 +148,14 @@ struct AICustomField: View {
                         .allowsHitTesting(false)
                 }
             }
+            .onAppear { custom = stored }
+            .onChange(of: custom) { _, v in
+                pending?.cancel()
+                let w = DispatchWorkItem { if stored != v { stored = v } }
+                pending = w
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
+            }
+            .onDisappear { if stored != custom { stored = custom } }
     }
 }
 

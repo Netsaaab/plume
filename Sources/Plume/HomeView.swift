@@ -774,7 +774,7 @@ struct DeleteIcon: View {
             Image(systemName: "trash")
                 .uiFont(13, weight: .medium)
                 .foregroundStyle(.red)
-                .uiFrame(width: 30, height: 30)
+                .uiFrame(width: 28, height: 28)
                 .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(PressStyle())
