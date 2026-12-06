@@ -340,11 +340,6 @@ struct CourseRow: View {
     var body: some View {
         Button { state.go(.course(session.id)) } label: {
             HStack(spacing: 12) {
-                Text(session.kind ?? "CM")
-                    .uiFont(11.5)
-                    .foregroundStyle(.secondary)
-                    .uiFrame(width: 28, height: 18)
-                    .frame(alignment: .leading)
                 Text(session.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Button { state.askRewrite([session.id], label: session.title) } label: {
                     Image(systemName: "sparkles").uiFont(12)
@@ -557,7 +552,8 @@ struct FolderContextMenu: View {
 struct SearchResults: View {
     struct Hit: Identifiable {
         let session: Session
-        let snippet: String?
+        /// Tous les passages du cours qui contiennent le mot.
+        let passages: [Segment]
         var id: UUID { session.id }
     }
 
@@ -568,12 +564,13 @@ struct SearchResults: View {
     var body: some View {
         let q = Words.norm(query)
         let hits: [Hit] = library.sessions.compactMap { s in
-            if let seg = s.segments.first(where: { Words.norm($0.text).contains(q) }) { return Hit(session: s, snippet: seg.text) }
-            if Words.norm(s.title).contains(q) { return Hit(session: s, snippet: nil) }
+            let found = s.segments.filter { Words.norm($0.text).contains(q) }
+            if !found.isEmpty || Words.norm(s.title).contains(q) { return Hit(session: s, passages: found) }
             return nil
         }
+        let total = hits.reduce(0) { $0 + $1.passages.count }
         VStack(alignment: .leading, spacing: 4) {
-            Text(hits.isEmpty ? "Aucun cours ne contient « \(query) »." : "\(hits.count) cours")
+            Text(hits.isEmpty ? "Aucun cours ne contient « \(query) »." : "\(total) passage\(total > 1 ? "s" : "") dans \(hits.count) cours")
                 .uiFont(12.5, weight: .semibold).foregroundStyle(.secondary)
             ForEach(hits) { hit in
                 Button {
@@ -584,9 +581,22 @@ struct SearchResults: View {
                         HStack(spacing: 8) {
                             Text(hit.session.title).uiFont(14, weight: .semibold)
                             Text(library.path(of: hit.session.subjectID) ?? "à ranger").uiFont(12.5).foregroundStyle(.secondary)
+                            Spacer()
+                            if hit.passages.count > 1 {
+                                Text("\(hit.passages.count) passages").uiFont(12).foregroundStyle(.secondary)
+                            }
                         }
-                        if let t = hit.snippet {
-                            Text(highlight(t, query)).uiFont(13).foregroundStyle(.secondary).lineLimit(2)
+                        // chaque passage trouvé, avec son heure (les 4 premiers ; tous dans le cours)
+                        ForEach(hit.passages.prefix(4)) { seg in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(Fmt.stamp(seg)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(.tertiary)
+                                    .frame(width: 48, alignment: .leading)
+                                Text(highlight(excerpt(seg.text, query), query)).uiFont(13).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        if hit.passages.count > 4 {
+                            Text("et \(hit.passages.count - 4) autre\(hit.passages.count - 4 > 1 ? "s" : "") dans le cours…")
+                                .uiFont(12).foregroundStyle(.tertiary)
                         }
                     }
                     .uiPadding(10)
@@ -597,6 +607,13 @@ struct SearchResults: View {
                 .courseMenu(hit.session)
             }
         }
+    }
+
+    private func excerpt(_ text: String, _ q: String) -> String {
+        guard let r = text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) else { return text }
+        let start = text.index(r.lowerBound, offsetBy: -40, limitedBy: text.startIndex) ?? text.startIndex
+        let end = text.index(r.upperBound, offsetBy: 120, limitedBy: text.endIndex) ?? text.endIndex
+        return (start > text.startIndex ? "…" : "") + text[start..<end] + (end < text.endIndex ? "…" : "")
     }
 
     private func highlight(_ text: String, _ q: String) -> AttributedString {

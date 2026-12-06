@@ -10,7 +10,7 @@ struct RewriteSheet: View {
     var onWeb: ((FreeChat, String) -> Void)? = nil
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
-    @AppStorage("ai.lastChoice") private var choice = AIStyle.structured.rawValue
+    @AppStorage("ai.lastChoice") private var choice = AIStyle.detailed.rawValue
     @AppStorage("ai.customPrompt") private var custom = ""
     @AppStorage("ai.engine") private var engineRaw = ""
     @AppStorage("ai.freeChat") private var siteRaw = FreeChat.gemini.rawValue
@@ -30,7 +30,10 @@ struct RewriteSheet: View {
         p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)"
     }
 
-    private var style: AIStyle? { AIStyle(rawValue: choice) }
+    private var style: AIStyle? {
+        let s = AIStyle(rawValue: choice)
+        return s == .structured ? .detailed : s
+    }
     private var site: FreeChat { FreeChat(rawValue: siteRaw) ?? .gemini }
     /// « web » : compte gratuit dans le navigateur ; sinon une IA prête.
     private var engine: String {
@@ -79,8 +82,8 @@ struct RewriteSheet: View {
                 Text(subtitle).uiFont(11.5).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
-            .uiPadding(11)
-            .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+            .uiPadding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(choice == id ? Color.soft : Color.page, in: RoundedRectangle(cornerRadius: 12))
             .hoverFill(RoundedRectangle(cornerRadius: 12), choice == id ? 0 : 0.05)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(choice == id ? Color.primary : Color.line, lineWidth: choice == id ? 1.5 : 1))
@@ -92,14 +95,15 @@ struct RewriteSheet: View {
 
     private var chooser: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Mise en page, du plus condensé au plus détaillé").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach(AIStyle.allCases) { s in tile(s.rawValue, icon: s.icon, title: s.title, subtitle: s.subtitle) }
+            Text("Mise en page").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+            VStack(spacing: 8) {
+                ForEach(AIStyle.choices) { s in tile(s.rawValue, icon: s.icon, title: s.title, subtitle: s.subtitle) }
             }
+            .onAppear { if choice == AIStyle.structured.rawValue { choice = AIStyle.detailed.rawValue } }
             if style == .custom {
                 TextEditor(text: $custom)
                     .uiFont(13)
-                    .uiHeight(64)
+                    .uiHeight(90)
                     .uiPadding(6)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
                     .overlay(alignment: .topLeading) {
@@ -119,8 +123,8 @@ struct RewriteSheet: View {
                 }
                 .toggleStyle(.checkbox)
             }
-            Text("IA").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
             HStack(spacing: 10) {
+                Text("IA").uiFont(12.5).foregroundStyle(.secondary).uiFrame(width: 56, alignment: .leading)
                 // toutes les IA : prêtes, avec ton compte, et celles à configurer (clé gratuite ou payante)
                 Menu {
                     if !AIProvider.ready.isEmpty {
@@ -147,11 +151,11 @@ struct RewriteSheet: View {
                     Text(engine == "web" ? "Mon compte (gratuit ou abonnement)" : provider.map(engineLabel) ?? "Choisir une IA")
                 }
                 .menuStyle(.borderlessButton)
-                .uiPadding(.horizontal, 12)
-                .uiHeight(32)
-                .frame(maxWidth: 420, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize()
+                .uiPadding(.horizontal, 10)
+                .uiHeight(28)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+                Spacer(minLength: 0)
             }
             .sheet(item: $configuring, onDismiss: {
                 if let p = lastConfigured, p.isReady { engineRaw = p.rawValue }
@@ -165,7 +169,7 @@ struct RewriteSheet: View {
                     Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
                 }
                 Button(engine == "web" ? (embedded ? "Ouvrir \(site.name)" : "Préparer dans \(site.name)") : "Mettre en page") { go() }
-                    .buttonStyle(PrimaryButton())
+                    .buttonStyle(PrimaryButton(compact: embedded))
                     .keyboardShortcut(.defaultAction)
                     .disabled((engine == "web" && !webAllowed) || (style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty))
             }
@@ -174,12 +178,13 @@ struct RewriteSheet: View {
 
     @ViewBuilder private var engineNote: some View {
         if engine == "web" {
-            HStack(spacing: 8) {
-                Text("Service").uiFont(12.5).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Text("Service").uiFont(12.5).foregroundStyle(.secondary).uiFrame(width: 56, alignment: .leading)
                 Picker("", selection: $siteRaw) {
                     ForEach(FreeChat.allCases) { Text($0.name).tag($0.rawValue) }
                 }
                 .labelsHidden().fixedSize()
+                Spacer(minLength: 0)
             }
             Text(embedded
                  ? "\(site.name) s'ouvre à droite, dans cette fenêtre, avec le cours et la consigne déjà copiés : colle (⌘V), envoie, puis copie la réponse pour la coller dans ton cours. Sans clé : ton compte, gratuit ou avec abonnement, sert directement."
@@ -214,7 +219,7 @@ struct RewriteSheet: View {
     private func webPrompt() -> String? {
         guard let id = target.sessionIDs.first, let s = library.session(id) else { return nil }
         let text = s.segments.map(\.text).joined(separator: " ")
-        return FreeChat.rewritePrompt(style: style ?? .structured, custom: custom, text: text, title: s.title,
+        return FreeChat.rewritePrompt(style: style ?? .detailed, custom: custom, text: text, title: s.title,
                                       previousPlan: continuePlan ? previous?.plan : nil)
     }
 
@@ -240,7 +245,7 @@ struct RewriteSheet: View {
         }
         guard let p = provider else { return }
         UserDefaults.standard.set(p.rawValue, forKey: "ai.provider")
-        state.startRewrite(target.sessionIDs, style: style ?? .structured, custom: custom, provider: p, continuePlan: continuePlan)
+        state.startRewrite(target.sessionIDs, style: style ?? .detailed, custom: custom, provider: p, continuePlan: continuePlan)
         if embedded { onWeb?(site, "") } else { state.rewriteTarget = nil }
     }
 
@@ -254,7 +259,7 @@ struct RewriteSheet: View {
 
     private var webSteps: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("\((style ?? .structured).title) avec \(site.name)").uiFont(15, weight: .semibold)
+            Text("\((style ?? .detailed).title) avec \(site.name)").uiFont(15, weight: .semibold)
             step(1, "La consigne et le cours sont copiés. Dans \(site.name), qui vient de s'ouvrir, colle-les dans la conversation (⌘V) et envoie.")
             step(2, "Quand la réponse est terminée, clique sur le bouton « Copier » sous la réponse.")
             step(3, "Reviens ici et clique sur « Coller la réponse ».")

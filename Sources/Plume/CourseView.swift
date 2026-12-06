@@ -72,6 +72,9 @@ struct CourseView: View {
     @State private var propKind = ""
     @State private var tab = 0
     @State private var searching = false
+    /// Passage trouvé affiché (dans la liste des passages qui contiennent le mot cherché).
+    @State private var matchIndex = 0
+    @State private var showMatches = false
     @AppStorage(Pref.showStamps) private var showStamps = false
 
     private var session: Session? {
@@ -193,9 +196,35 @@ struct CourseView: View {
                 }
                 Spacer(minLength: 8)
                 if searching || !find.isEmpty {
+                    let found = matches(s)
                     SearchField(prompt: "Chercher dans ce cours", text: $find)
-                        .uiFrame(width: 200)
+                        .uiFrame(width: 190)
+                        .onSubmit { step(1, found.count) }
                         .onExitCommand { find = ""; searching = false }
+                        .onChange(of: find) { _, _ in matchIndex = 0 }
+                    if !query.isEmpty {
+                        // passage 2 / 7 : les flèches passent d'un passage à l'autre, le nombre ouvre la liste
+                        HStack(spacing: 2) {
+                            Button { showMatches.toggle() } label: {
+                                Text(found.isEmpty ? "0" : "\(min(matchIndex, found.count - 1) + 1) / \(found.count)")
+                                    .font(.system(size: 12).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .uiPadding(.horizontal, 6)
+                                    .uiHeight(30)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressStyle())
+                            .disabled(found.isEmpty)
+                            .help("Voir tous les passages")
+                            .popover(isPresented: $showMatches, arrowEdge: .bottom) { matchList(s, found) }
+                            Button { step(-1, found.count) } label: { Image(systemName: "chevron.up").uiFrame(width: 24, height: 30) }
+                                .buttonStyle(PressStyle()).disabled(found.isEmpty).help("Passage précédent (⇧↩)")
+                                .keyboardShortcut(.return, modifiers: [.shift])
+                            Button { step(1, found.count) } label: { Image(systemName: "chevron.down").uiFrame(width: 24, height: 30) }
+                                .buttonStyle(PressStyle()).disabled(found.isEmpty).help("Passage suivant (↩)")
+                        }
+                        .uiFont(11.5, weight: .semibold)
+                    }
                 } else {
                     IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
@@ -248,8 +277,8 @@ struct CourseView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .uiFrame(width: 34, height: 34)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+        .uiFrame(width: 30, height: 30)
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
         .hoverFill(RoundedRectangle(cornerRadius: 9))
         .help("Copier, exporter, ranger, type, supprimer…")
     }
@@ -340,12 +369,13 @@ struct CourseView: View {
     private func transcript(_ s: Session, color: Color) -> some View {
         let cur = currentIndex(s)
         let q = find.trimmingCharacters(in: .whitespaces)
-        let matches = q.isEmpty ? [] : s.segments.filter { Words.norm($0.text).contains(Words.norm(q)) }.map(\.id)
+        let matches = self.matches(s)
+        let currentMatch = matches.isEmpty ? nil : matches[min(matchIndex, matches.count - 1)]
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if !q.isEmpty {
-                        Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "\(matches.count) passage\(matches.count > 1 ? "s" : "") avec « \(q) »")
+                        Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "« \(q) » : \(occurrences(s, q)) fois, dans \(matches.count) passage\(matches.count > 1 ? "s" : ""). ↩ pour passer au suivant.")
                             .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.bottom, 6)
                     }
                     ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
@@ -373,7 +403,8 @@ struct CourseView: View {
                         }
                         .uiPadding(.vertical, 6)
                         .uiPadding(.horizontal, 10)
-                        .background(i == cur ? color.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                        .background(seg.id == currentMatch ? Color.yellow.opacity(0.16) : (i == cur ? color.opacity(0.11) : Color.clear),
+                                    in: RoundedRectangle(cornerRadius: 8))
                         .contentShape(Rectangle())
                         .onTapGesture { if player.available { player.seek(seg.start) } }
                         .contextMenu {
@@ -410,10 +441,74 @@ struct CourseView: View {
                     withAnimation { proxy.scrollTo(s.segments[i].id, anchor: .center) }
                 }
             }
-            .onChange(of: matches.first) { _, first in
-                if let first { withAnimation { proxy.scrollTo(first, anchor: .center) } }
+            .onChange(of: currentMatch) { _, m in
+                if let m { withAnimation { proxy.scrollTo(m, anchor: .center) } }
             }
         }
+    }
+
+    // MARK: - Recherche dans le cours
+
+    private var query: String { find.trimmingCharacters(in: .whitespaces) }
+
+    /// Les passages qui contiennent le mot cherché, dans l'ordre du cours.
+    private func matches(_ s: Session) -> [UUID] {
+        let q = Words.norm(query)
+        guard !q.isEmpty else { return [] }
+        return s.segments.filter { Words.norm($0.text).contains(q) }.map(\.id)
+    }
+
+    /// Nombre total d'apparitions du mot (plusieurs par passage possibles).
+    private func occurrences(_ s: Session, _ q: String) -> Int {
+        let n = Words.norm(q)
+        guard !n.isEmpty else { return 0 }
+        return s.segments.reduce(0) { $0 + Words.norm($1.text).components(separatedBy: n).count - 1 }
+    }
+
+    private func step(_ d: Int, _ count: Int) {
+        guard count > 0 else { return }
+        tab = 0
+        matchIndex = ((min(matchIndex, count - 1) + d) % count + count) % count
+    }
+
+    /// La liste des passages trouvés : l'heure et un extrait ; un clic y va.
+    private func matchList(_ s: Session, _ ids: [UUID]) -> some View {
+        let q = query
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(ids.enumerated()), id: \.element) { k, id in
+                    if let seg = s.segments.first(where: { $0.id == id }) {
+                        Button {
+                            matchIndex = k
+                            showMatches = false
+                            tab = 0
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(Fmt.stamp(seg)).font(.system(size: 11.5).monospacedDigit()).foregroundStyle(.secondary)
+                                    .frame(width: 52, alignment: .leading)
+                                Text(highlighted(excerpt(seg.text, q), q)).uiFont(12.5).lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .uiPadding(.vertical, 7)
+                            .uiPadding(.horizontal, 10)
+                            .background(k == matchIndex ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+            .uiPadding(6)
+        }
+        .frame(width: 380, height: min(360, CGFloat(ids.count) * 52 + 12))
+    }
+
+    /// Un extrait centré sur le mot trouvé.
+    private func excerpt(_ text: String, _ q: String) -> String {
+        guard let r = text.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) else { return text }
+        let start = text.index(r.lowerBound, offsetBy: -50, limitedBy: text.startIndex) ?? text.startIndex
+        let end = text.index(r.upperBound, offsetBy: 90, limitedBy: text.endIndex) ?? text.endIndex
+        return (start > text.startIndex ? "…" : "") + text[start..<end] + (end < text.endIndex ? "…" : "")
     }
 
     /// Un repère toutes les 5 minutes, à la place de l'heure de chaque passage.
@@ -508,7 +603,7 @@ struct SegTabs: View {
                         .uiFont(13, weight: selection == o.0 ? .semibold : .medium)
                         .foregroundStyle(selection == o.0 ? Color.primary : Color.secondary)
                         .uiPadding(.horizontal, 13)
-                        .uiHeight(28)
+                        .uiHeight(24)
                         .background {
                             if selection == o.0 {
                                 RoundedRectangle(cornerRadius: 7).fill(Color.page)
@@ -537,7 +632,7 @@ struct IconTool: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .uiFont(13)
-                .uiFrame(width: 34, height: 34)
+                .uiFrame(width: 30, height: 30)
                 .hoverFill(RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
                 .contentShape(Rectangle())

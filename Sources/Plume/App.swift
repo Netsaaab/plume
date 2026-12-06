@@ -439,7 +439,7 @@ final class AppState: ObservableObject {
         if t.hasPrefix(String(AIClient.system.prefix(40))) {
             return "C'est encore le cours copié par Plume. Colle-le dans \(site.name), attends la réponse, copie-la, puis réessaie."
         }
-        let style = AIStyle(rawValue: choice) ?? .structured
+        let style = AIStyle(rawValue: choice).map { $0 == .structured ? .detailed : $0 } ?? .detailed
         s.rewrites.append(Rewrite(style: style, prompt: style == .custom ? custom : nil, provider: site.name, model: "", text: t))
         notice = "Réponse gardée dans Plume."
         library.save(s)

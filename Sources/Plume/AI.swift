@@ -11,6 +11,9 @@ enum AIStyle: String, CaseIterable, Identifiable, Codable {
     case condensed, structured, detailed, custom
     var id: String { rawValue }
 
+    /// Les consignes proposées (« structuré » reste lisible pour les anciennes mises en page).
+    static let choices: [AIStyle] = [.condensed, .detailed, .custom]
+
     var title: String {
         switch self {
         case .condensed: return "Fiche condensée"
