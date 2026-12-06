@@ -510,3 +510,23 @@ struct InfoDot: View {
             .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
+
+
+/// Menu de barre d'outils : même taille, même police et même cadre qu'un bouton secondaire compact
+/// (et il suit l'échelle de l'interface).
+struct ToolMenu<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        Menu { content } label: {
+            HStack(spacing: 4) {
+                Text(title).lineLimit(1)
+                Image(systemName: "chevron.down").uiFont(9, weight: .semibold).foregroundStyle(.secondary)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(OutlineButton(compact: true))
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}

@@ -110,7 +110,7 @@ struct CourseView: View {
                 if tab == 1 {
                     // la mise en page IA, sous le même en-tête que le texte
                     AIWorkArea(session: s, web: $aiWeb)
-                        .uiMaxWidth(1180)
+                        .uiMaxWidth(720)
                         .uiPadding(.horizontal, 24)
                         .uiPadding(.top, 14)
                         .uiPadding(.bottom, 18)

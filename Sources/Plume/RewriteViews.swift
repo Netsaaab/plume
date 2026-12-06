@@ -321,14 +321,9 @@ struct RewritePanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if session.rewrites.count > 1 {
-                    Menu {
+                    ToolMenu(title: current?.label ?? "Version") {
                         ForEach(session.rewrites.reversed()) { r in Button(r.label) { selected = r.id } }
-                    } label: {
-                        Text(current?.label ?? "Version")
                     }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    .uiPadding(.horizontal, 10).uiHeight(28)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                 } else if let c = current {
                     Text(c.label).uiFont(12.5).foregroundStyle(.secondary)
                 }
@@ -343,23 +338,18 @@ struct RewritePanel: View {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { copied = true }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation { copied = false } }
                     } label: {
-                        Label(copied ? "Copié" : "Copier", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .contentTransition(.symbolEffect(.replace))
+                        Text(copied ? "Copié ✓" : "Copier")
                     }
                     .buttonStyle(OutlineButton(compact: true))
                     .help("Copier la mise en page avec sa mise en forme (titres, listes, gras), pour la coller à la suite de ton cours dans Word, Pages, Google Docs ou Notes")
-                    Menu("Exporter") {
+                    ToolMenu(title: "Exporter") {
                         Button("Markdown (.md)…") { export(c, ext: "md") }
                         Button("Texte (.txt)…") { export(c, ext: "txt") }
                     }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    .uiPadding(.horizontal, 10).uiHeight(28)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                     DeleteIcon { confirmDelete = true }
                 }
             }
-            .uiMaxWidth(720)
-            .uiPadding(.horizontal, 24)
+            .uiPadding(.horizontal, 16)
             .uiPadding(.vertical, 10)
             if let c = current {
                 // un seul bloc de texte : on peut sélectionner plusieurs paragraphes et les copier
@@ -370,7 +360,7 @@ struct RewritePanel: View {
                         Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
                         Text(state.rewritingIDs.contains(session.id) ? "Mise en page en cours…" : "Pas encore de mise en page pour ce cours.")
                             .uiFont(15, weight: .semibold)
-                        Text("Choisis une fiche condensée, un cours structuré, un cours détaillé ou ta propre consigne.")
+                        Text("Choisis la consigne et l'IA dans la barre au-dessus.")
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)

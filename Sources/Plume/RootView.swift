@@ -429,7 +429,16 @@ struct QuickSettings: View {
             line("Mise à jour") {
                 switch updater.phase {
                 case .ready:
-                    Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton(compact: true))
+                    // même taille que le reste du menu (qui ne suit pas l'échelle de l'interface)
+                    Button { updater.install(relaunch: true) } label: {
+                        Text("Redémarrer")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.page)
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .background(Color.primary, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(PressStyle())
                 case .checking, .downloading:
                     ProgressView().controlSize(.small)
                 default:

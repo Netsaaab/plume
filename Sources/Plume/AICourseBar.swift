@@ -38,7 +38,7 @@ struct AICourseBar: View {
     var body: some View {
         HStack(spacing: 8) {
             // la consigne
-            Menu {
+            ToolMenu(title: style.title) {
                 ForEach(AIStyle.choices) { s in
                     Button((style == s ? "✓ " : "") + s.title) { choice = s.rawValue }
                 }
@@ -46,12 +46,11 @@ struct AICourseBar: View {
                     Divider()
                     Toggle("Reprendre à la suite de « \(p.title) »", isOn: $continuePlan)
                 }
-            } label: { Text(style.title) }
-            .modifier(BarMenu())
+            }
             .help(style.subtitle)
 
             // l'IA : prêtes, avec son compte (les sites), à configurer
-            Menu {
+            ToolMenu(title: engine == "web" ? site.name : provider.map(\.short) ?? "Choisir une IA") {
                 if !AIProvider.ready.isEmpty {
                     Section("Prêtes") {
                         ForEach(AIProvider.ready) { p in
@@ -72,10 +71,8 @@ struct AICourseBar: View {
                         }
                     }
                 }
-            } label: {
-                Text(engine == "web" ? "Mon compte · \(site.name)" : provider.map(label) ?? "Choisir une IA")
             }
-            .modifier(BarMenu())
+            .help(engine == "web" ? "Avec ton compte \(site.name), gratuit ou avec abonnement" : provider.map(label) ?? "")
 
             Image(systemName: isPrivate ? "lock" : "exclamationmark.triangle")
                 .uiFont(12)
@@ -85,8 +82,9 @@ struct AICourseBar: View {
             if running {
                 ProgressView().controlSize(.small).uiFrame(width: 30)
             } else {
-                Button(engine == "web" ? "Ouvrir \(site.name)" : "Mettre en page") { go() }
+                Button(engine == "web" ? "Ouvrir" : "Mettre en page") { go() }
                     .buttonStyle(PrimaryButton(compact: true))
+                    .fixedSize()
                     .disabled(style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -126,30 +124,27 @@ struct AICourseBar: View {
     }
 }
 
-/// Petit menu de la barre : même hauteur que les autres outils.
-private struct BarMenu: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .uiPadding(.horizontal, 10)
-            .uiHeight(30)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-    }
-}
-
 /// La consigne libre, sous la barre du cours, sur toute la largeur.
 struct AICustomField: View {
     @AppStorage("ai.customPrompt") private var custom = ""
     var body: some View {
-        TextField("Ta consigne : ex. « Fais-en un tableau des arrêts cités avec leur apport »", text: $custom, axis: .vertical)
-            .textFieldStyle(.plain)
-            .lineLimit(1...5)
+        // hauteur fixe : le texte défile dedans (trackpad, molette), la page ne bouge pas
+        TextEditor(text: $custom)
             .uiFont(13)
-            .uiPadding(.horizontal, 12)
-            .uiPadding(.vertical, 8)
+            .scrollContentBackground(.hidden)
+            .uiPadding(.horizontal, 6)
+            .uiPadding(.vertical, 6)
+            .uiHeight(88)
             .background(Color.page, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+            .overlay(alignment: .topLeading) {
+                if custom.isEmpty {
+                    Text("Ta consigne : ex. « Fais-en un tableau des arrêts cités avec leur apport »")
+                        .uiFont(13).foregroundStyle(.secondary)
+                        .uiPadding(.horizontal, 11).uiPadding(.vertical, 6)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
