@@ -75,6 +75,9 @@ struct CourseView: View {
     /// Passage trouvé affiché (dans la liste des passages qui contiennent le mot cherché).
     @State private var matchIndex = 0
     @State private var showMatches = false
+    /// Onglet Mise en page IA : le site d'IA ouvert, le cas échéant.
+    @State private var aiWeb: AIWebTarget?
+    @AppStorage("ai.lastChoice") private var aiChoice = AIStyle.detailed.rawValue
     @AppStorage(Pref.showStamps) private var showStamps = false
 
     private var session: Session? {
@@ -106,7 +109,7 @@ struct CourseView: View {
             Group {
                 if tab == 1 {
                     // la mise en page IA, sous le même en-tête que le texte
-                    AIWindowView(payload: AIWindowPayload(ids: [s.id]), inCourse: true)
+                    AIWorkArea(session: s, web: $aiWeb)
                         .uiMaxWidth(1180)
                         .uiPadding(.horizontal, 24)
                         .uiPadding(.top, 14)
@@ -195,7 +198,10 @@ struct CourseView: View {
                     .transition(.opacity)
                 }
                 Spacer(minLength: 8)
-                if searching || !find.isEmpty {
+                if tab == 1 {
+                    // onglet Mise en page IA : la consigne, l'IA et le bouton prennent la place des outils du texte
+                    AICourseBar(session: s, web: $aiWeb)
+                } else if searching || !find.isEmpty {
                     let found = matches(s)
                     SearchField(prompt: "Chercher dans ce cours", text: $find)
                         .uiFrame(width: 190)
@@ -229,10 +235,13 @@ struct CourseView: View {
                     IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
                 Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
-                moreMenu(s)
+                if tab != 1 { moreMenu(s) }
             }
             .uiPadding(.top, 16)
             .uiPadding(.bottom, 12)
+            if tab == 1 && aiChoice == AIStyle.custom.rawValue {
+                AICustomField().uiPadding(.bottom, 10)
+            }
             Rectangle().fill(Color.line).uiHeight(1)
         }
     }

@@ -1,0 +1,177 @@
+import AppKit
+import SwiftUI
+
+/// Le site d'IA ouvert dans l'onglet Mise en page IA, avec la consigne et le cours prêts à coller.
+struct AIWebTarget: Equatable {
+    var site: FreeChat
+    var prompt: String
+}
+
+/// Onglet Mise en page IA d'un cours : dans la barre du cours, la consigne, l'IA et le bouton.
+struct AICourseBar: View {
+    let session: Session
+    @Binding var web: AIWebTarget?
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var library: LibraryStore
+    @AppStorage("ai.lastChoice") private var choice = AIStyle.detailed.rawValue
+    @AppStorage("ai.customPrompt") private var custom = ""
+    @AppStorage("ai.engine") private var engineRaw = ""
+    @AppStorage("ai.freeChat") private var siteRaw = FreeChat.gemini.rawValue
+    @AppStorage("ai.continuePlan") private var continuePlan = true
+    @State private var configuring: AIProvider?
+    @State private var lastConfigured: AIProvider?
+
+    private var style: AIStyle {
+        let s = AIStyle(rawValue: choice) ?? .detailed
+        return s == .structured ? .detailed : s
+    }
+    private var site: FreeChat { FreeChat(rawValue: siteRaw) ?? .gemini }
+    private var engine: String {
+        if engineRaw == "web" { return "web" }
+        if let p = AIProvider(rawValue: engineRaw), p.isReady { return p.rawValue }
+        return AIProvider.preferred?.rawValue ?? "web"
+    }
+    private var provider: AIProvider? { AIProvider(rawValue: engine) }
+    private var previous: (title: String, plan: String)? { state.previousLayout(for: session.id) }
+    private var running: Bool { state.rewritingIDs.contains(session.id) }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // la consigne
+            Menu {
+                ForEach(AIStyle.choices) { s in
+                    Button((style == s ? "✓ " : "") + s.title) { choice = s.rawValue }
+                }
+                if let p = previous {
+                    Divider()
+                    Toggle("Reprendre à la suite de « \(p.title) »", isOn: $continuePlan)
+                }
+            } label: { Text(style.title) }
+            .modifier(BarMenu())
+            .help(style.subtitle)
+
+            // l'IA : prêtes, avec son compte (les sites), à configurer
+            Menu {
+                if !AIProvider.ready.isEmpty {
+                    Section("Prêtes") {
+                        ForEach(AIProvider.ready) { p in
+                            Button((engine == p.rawValue ? "✓ " : "") + label(p)) { engineRaw = p.rawValue; web = nil }
+                        }
+                    }
+                }
+                Section("Avec ton compte, gratuit ou avec abonnement") {
+                    ForEach(FreeChat.allCases) { f in
+                        Button((engine == "web" && site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
+                    }
+                }
+                let todo = AIProvider.allCases.filter { !$0.isReady && $0 != .apple }
+                if !todo.isEmpty {
+                    Section("À configurer") {
+                        ForEach(todo) { p in
+                            Button("\(p.label) (\(p.isPrivate ? "sur ce Mac" : p.freeNote != nil ? "clé gratuite" : "clé payante"))…") { configuring = p }
+                        }
+                    }
+                }
+            } label: {
+                Text(engine == "web" ? "Mon compte · \(site.name)" : provider.map(label) ?? "Choisir une IA")
+            }
+            .modifier(BarMenu())
+
+            Image(systemName: isPrivate ? "lock" : "exclamationmark.triangle")
+                .uiFont(12)
+                .foregroundStyle(isPrivate ? Color.secondary : Color.orange)
+                .help(warning)
+
+            if running {
+                ProgressView().controlSize(.small).uiFrame(width: 30)
+            } else {
+                Button(engine == "web" ? "Ouvrir \(site.name)" : "Mettre en page") { go() }
+                    .buttonStyle(PrimaryButton(compact: true))
+                    .disabled(style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .sheet(item: $configuring, onDismiss: {
+            if let p = lastConfigured, p.isReady { engineRaw = p.rawValue }
+        }) { p in
+            AIProviderSheet(provider: p).onAppear { lastConfigured = p }
+        }
+        .onAppear { if choice == AIStyle.structured.rawValue { choice = AIStyle.detailed.rawValue } }
+    }
+
+    private func label(_ p: AIProvider) -> String { p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)" }
+
+    private var isPrivate: Bool { engine != "web" && (provider?.isPrivate ?? false) }
+
+    private var warning: String {
+        if engine == "web" { return "Le texte du cours sera envoyé à \(site.name). Il s'ouvre ici, avec la consigne et le cours prêts à coller (⌘V)." }
+        guard let p = provider else { return "" }
+        if p.isPrivate { return "Tout reste sur ton Mac : rien n'est envoyé sur internet." }
+        return "Le texte du cours sera envoyé à \(p.short)\(p.freeTierUsesData ? " (avec l'offre gratuite, il peut servir à améliorer ses modèles)" : "")."
+    }
+
+    private func go() {
+        if engine == "web" {
+            let text = session.segments.map(\.text).joined(separator: " ")
+            let prompt = FreeChat.rewritePrompt(style: style, custom: custom, text: text, title: session.title,
+                                                previousPlan: continuePlan ? previous?.plan : nil)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(prompt, forType: .string)
+            withAnimation(.easeInOut(duration: 0.25)) { web = AIWebTarget(site: site, prompt: prompt) }
+            return
+        }
+        guard let p = provider else { return }
+        UserDefaults.standard.set(p.rawValue, forKey: "ai.provider")
+        state.startRewrite([session.id], style: style, custom: custom, provider: p, continuePlan: continuePlan)
+        withAnimation(.easeInOut(duration: 0.25)) { web = nil }
+    }
+}
+
+/// Petit menu de la barre : même hauteur que les autres outils.
+private struct BarMenu: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .uiPadding(.horizontal, 10)
+            .uiHeight(30)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+    }
+}
+
+/// La consigne libre, sous la barre du cours, sur toute la largeur.
+struct AICustomField: View {
+    @AppStorage("ai.customPrompt") private var custom = ""
+    var body: some View {
+        TextField("Ta consigne : ex. « Fais-en un tableau des arrêts cités avec leur apport »", text: $custom, axis: .vertical)
+            .textFieldStyle(.plain)
+            .lineLimit(1...5)
+            .uiFont(13)
+            .uiPadding(.horizontal, 12)
+            .uiPadding(.vertical, 8)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+    }
+}
+
+/// Sous la barre : le site de l'IA, ou la mise en page déjà faite, sur toute la largeur.
+struct AIWorkArea: View {
+    let session: Session
+    @Binding var web: AIWebTarget?
+
+    var body: some View {
+        Group {
+            if let w = web {
+                AIWebPane(site: w.site, prompt: w.prompt, sessionID: session.id, topInset: 10) {
+                    withAnimation(.easeInOut(duration: 0.25)) { web = nil }
+                }
+                .transition(.opacity)
+            } else {
+                RewritePanel(session: session).transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.page)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+    }
+}
