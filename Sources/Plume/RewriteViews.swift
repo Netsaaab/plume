@@ -124,7 +124,7 @@ struct RewriteSheet: View {
                 .toggleStyle(.checkbox)
             }
             HStack(spacing: 10) {
-                Text("IA").uiFont(12.5).foregroundStyle(.secondary).uiFrame(width: 56, alignment: .leading)
+                Text("IA").uiFont(12.5).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
                 // toutes les IA : prêtes, avec ton compte, et celles à configurer (clé gratuite ou payante)
                 Menu {
                     if !AIProvider.ready.isEmpty {
@@ -179,7 +179,7 @@ struct RewriteSheet: View {
     @ViewBuilder private var engineNote: some View {
         if engine == "web" {
             HStack(spacing: 10) {
-                Text("Service").uiFont(12.5).foregroundStyle(.secondary).uiFrame(width: 56, alignment: .leading)
+                Text("Service").uiFont(12.5).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
                 Picker("", selection: $siteRaw) {
                     ForEach(FreeChat.allCases) { Text($0.name).tag($0.rawValue) }
                 }
