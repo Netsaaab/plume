@@ -720,6 +720,8 @@ struct SelectableRichText: NSViewRepresentable {
     @AppStorage(FormatPrefs.key) private var formatJSON = ""
     var size: CGFloat = 16
     var maxWidth: CGFloat = 720
+    /// Mise en forme à appliquer (aperçu) ; sinon celle enregistrée.
+    var format: FormatPrefs? = nil
 
     final class Coordinator { var last = ""; var lastSize: CGFloat = 0; var lastFormat = "" }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -746,13 +748,14 @@ struct SelectableRichText: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? CopyingTextView else { return }
-        let format = UserDefaults.standard.string(forKey: FormatPrefs.key) ?? ""
-        if context.coordinator.last != markdown || context.coordinator.lastSize != size || context.coordinator.lastFormat != format {
+        let formatKey = format.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) }
+            ?? (UserDefaults.standard.string(forKey: FormatPrefs.key) ?? "")
+        if context.coordinator.last != markdown || context.coordinator.lastSize != size || context.coordinator.lastFormat != formatKey {
             context.coordinator.last = markdown
             context.coordinator.lastSize = size
-            context.coordinator.lastFormat = format
+            context.coordinator.lastFormat = formatKey
             tv.markdown = markdown
-            tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true))
+            tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true, format: format))
         }
         if tv.maxWidth != maxWidth {
             tv.maxWidth = maxWidth

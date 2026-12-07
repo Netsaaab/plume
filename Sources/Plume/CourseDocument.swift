@@ -112,8 +112,9 @@ enum RichText {
     /// Markdown (tel que l'écrivent les IA) → texte mis en forme, avec la mise en forme choisie
     /// (police, tailles, couleurs du plan, surlignages…). `base` : taille du texte à l'écran ;
     /// pour un document (forScreen = false), la taille choisie dans la mise en forme.
-    static func attributed(_ markdown: String, demoteFirstTitle: Bool = false, base: CGFloat = 12, forScreen: Bool = false) -> NSAttributedString {
-        let fmt = FormatPrefs.current
+    static func attributed(_ markdown: String, demoteFirstTitle: Bool = false, base: CGFloat = 12, forScreen: Bool = false,
+                           format: FormatPrefs? = nil) -> NSAttributedString {
+        let fmt = format ?? FormatPrefs.current
         let family = fmt.enabled ? fmt.bodyFont : bodyFont
         let body: CGFloat = forScreen ? base : (fmt.enabled ? CGFloat(fmt.bodySize) : base)
         let ratio: CGFloat = forScreen && fmt.enabled ? base / CGFloat(max(fmt.bodySize, 6)) : 1
@@ -136,7 +137,7 @@ enum RichText {
                 if demoteFirstTitle { level += 1 }
                 let ps = paragraph(before: level <= 2 ? 14 : 9, after: 5)
                 if let lv = fmt.level(level) {
-                    let look = Look(size: CGFloat(lv.size) * ratio, family: lv.font, bold: lv.bold, italic: lv.italic,
+                    let look = Look(size: CGFloat(lv.size) * ratio, family: family, bold: lv.bold, italic: lv.italic,
                                     underline: lv.underline, color: NSColor(hexString: lv.color))
                     attr = inline(text, look: look, style: ps, fmt: fmt)
                 } else {

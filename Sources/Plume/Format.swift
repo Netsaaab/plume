@@ -1,4 +1,6 @@
 import AppKit
+import CoreText
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// Mise en forme choisie par l'utilisateur, ajoutée à toutes les consignes de mise en page IA :
@@ -166,7 +168,8 @@ struct FormatSheet: View {
                 .disabled(!f.enabled)
                 .opacity(f.enabled ? 1 : 0.5)
             }
-            .frame(maxHeight: 480)
+            .frame(maxHeight: 400)
+            FormatPreview(f: f)
             HStack {
                 Spacer()
                 Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
@@ -262,7 +265,6 @@ struct FormatSheet: View {
                     .labelsHidden().uiFrame(width: 130)
                     colorWell($l.color)
                     StyleToggles(bold: $l.bold, italic: $l.italic, underline: $l.underline)
-                    FontPicker(family: $l.font).uiFrame(width: 130)
                     SizeField(value: $l.size)
                 }
             }
@@ -336,19 +338,128 @@ struct StyleToggles: View {
     }
 }
 
-/// Choix de la police : les plus courantes d'abord, puis toutes celles du Mac.
+/// Choix de la police : les plus courantes d'abord, celles que tu as ajoutées, puis toutes celles du Mac.
 struct FontPicker: View {
     @Binding var family: String
+    @State private var refresh = 0
     private static let common = ["Helvetica Neue", "Arial", "Calibri", "Times New Roman", "Georgia", "Garamond",
                                  "Avenir Next", "Verdana", "Palatino", "Baskerville", "Futura", "Menlo"]
-    private static let all = NSFontManager.shared.availableFontFamilies.sorted()
     var body: some View {
-        Picker("", selection: $family) {
-            ForEach(Self.common.filter { Self.all.contains($0) }, id: \.self) { Text($0).tag($0) }
-            Divider()
-            ForEach(Self.all.filter { !Self.common.contains($0) }, id: \.self) { Text($0).tag($0) }
+        let _ = refresh
+        let all = NSFontManager.shared.availableFontFamilies.sorted()
+        let mine = UserFonts.families()
+        HStack(spacing: 6) {
+            Picker("", selection: $family) {
+                if !mine.isEmpty {
+                    Section("Mes polices") { ForEach(mine, id: \.self) { Text($0).tag($0) } }
+                }
+                Section("Courantes") {
+                    ForEach(Self.common.filter { all.contains($0) && !mine.contains($0) }, id: \.self) { Text($0).tag($0) }
+                }
+                Section("Toutes les polices du Mac") {
+                    ForEach(all.filter { !Self.common.contains($0) && !mine.contains($0) }, id: \.self) { Text($0).tag($0) }
+                }
+            }
+            .labelsHidden()
+            Button {
+                if let fam = UserFonts.importFont() { family = fam; refresh += 1 }
+            } label: { Image(systemName: "plus").uiFont(11, weight: .semibold) }
+            .buttonStyle(OutlineButton(compact: true))
+            .help("Ajouter une police (fichier .ttf, .otf ou .ttc)")
         }
-        .labelsHidden()
+    }
+}
+
+/// Polices ajoutées par l'utilisateur : copiées dans le dossier de Plume et chargées à chaque lancement.
+enum UserFonts {
+    static var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Plume/Polices", isDirectory: true)
+    }
+
+    /// Charge les polices ajoutées (au lancement).
+    static func registerAll() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where ["ttf", "otf", "ttc"].contains(f.pathExtension.lowercased()) {
+            CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
+        }
+    }
+
+    /// Les familles des polices ajoutées.
+    static func families() -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        var out = Set<String>()
+        for f in files {
+            guard let descs = CTFontManagerCreateFontDescriptorsFromURL(f as CFURL) as? [CTFontDescriptor] else { continue }
+            for d in descs {
+                if let fam = CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String { out.insert(fam) }
+            }
+        }
+        return out.sorted()
+    }
+
+    /// Choisir un fichier de police, le copier et le charger ; renvoie sa famille.
+    @MainActor
+    static func importFont() -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.font]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choisis une police (.ttf, .otf ou .ttc)"
+        guard panel.runModal() == .OK, let src = panel.url else { return nil }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let dest = folder.appendingPathComponent(src.lastPathComponent)
+        if !FileManager.default.fileExists(atPath: dest.path) { try? FileManager.default.copyItem(at: src, to: dest) }
+        CTFontManagerRegisterFontsForURL(dest as CFURL, .process, nil)
+        guard let descs = CTFontManagerCreateFontDescriptorsFromURL(dest as CFURL) as? [CTFontDescriptor],
+              let d = descs.first else { return nil }
+        return CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String
+    }
+}
+
+/// Aperçu de la mise en forme, avec un petit cours d'exemple.
+struct FormatPreview: View {
+    let f: FormatPrefs
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("APERÇU").uiFont(10.5, weight: .bold).foregroundStyle(.secondary)
+            SelectableRichText(markdown: sample, size: 12, maxWidth: 560, format: f)
+                .uiHeight(170)
+                .background(Color.softer, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+        }
+    }
+
+    private var sample: String {
+        func num(_ i: Int, _ k: Int) -> String {
+            guard i < f.levels.count else { return "" }
+            let n = f.levels[i].numbering
+            let first = n.components(separatedBy: " ").first ?? ""
+            switch n {
+            case "Sans numéro": return ""
+            case "Tiret —": return "— "
+            case "Puce •": return "• "
+            case "Partie 1, Partie 2": return "Partie \(k) – "
+            case "Chapitre 1, Chapitre 2": return "Chapitre \(k) – "
+            default:
+                let roman = ["I", "II", "III"], upper = ["A", "B", "C"], lower = ["a", "b", "c"]
+                if first.hasPrefix("I") { return roman[k - 1] + ". " }
+                if first.hasPrefix("A") { return upper[k - 1] + ". " }
+                if first.hasPrefix("a") { return lower[k - 1] + ") " }
+                if first.hasPrefix("1.1") { return "1.\(k) " }
+                if first.hasPrefix("1°") { return "\(k)° " }
+                return "\(k). "
+            }
+        }
+        var lines: [String] = []
+        let titles = ["La révocation du mandat", "Le principe", "Une liberté d'ordre public", "La révocation ad nutum"]
+        for i in 0..<min(f.levels.count, 4) { lines.append(String(repeating: "#", count: i + 1) + " " + num(i, 1) + titles[i]) }
+        var body = "La révocation est libre (art. 2004 C. civ.)."
+        if let h = f.activeHighlights.first { body = "<mark n=\"1\">La révocation</mark> est libre (art. 2004 C. civ.)."; _ = h }
+        if !f.activeUnderlines.isEmpty { body += " Le mandant peut <u>y mettre fin à tout moment</u>." }
+        if f.activeElements.count >= 2 { body += " <e n=\"2\">Par exemple, un agent révoqué sans préavis.</e>" }
+        if f.activeElements.count >= 1 { body = "<e n=\"1\">Révocation</e> : " + body }
+        lines.append(body)
+        return lines.joined(separator: "\n")
     }
 }
 

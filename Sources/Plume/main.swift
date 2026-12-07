@@ -14,5 +14,6 @@ do {
 if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) {
     SelfTest.run()
 } else {
+    UserFonts.registerAll()
     PlumeApp.main()
 }
