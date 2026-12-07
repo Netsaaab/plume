@@ -515,11 +515,13 @@ struct InfoDot: View {
 /// Menu de barre d'outils : même taille, même police et même cadre qu'un bouton secondaire compact
 /// (et il suit l'échelle de l'interface).
 struct ToolMenu<Content: View>: View {
+    var icon: String? = nil
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
         Menu { content } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).uiFont(11.5) }
                 Text(title).lineLimit(1)
                 Image(systemName: "chevron.down").uiFont(9, weight: .semibold).foregroundStyle(.secondary)
             }

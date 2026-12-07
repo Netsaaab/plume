@@ -716,10 +716,12 @@ struct PaidBadge: View {
 /// on sélectionne ce qu'on veut, sur plusieurs paragraphes, et ⌘C le copie avec sa mise en forme.
 struct SelectableRichText: NSViewRepresentable {
     let markdown: String
+    /// Mise en forme enregistrée : l'affichage se refait quand elle change.
+    @AppStorage(FormatPrefs.key) private var formatJSON = ""
     var size: CGFloat = 16
     var maxWidth: CGFloat = 720
 
-    final class Coordinator { var last = ""; var lastSize: CGFloat = 0 }
+    final class Coordinator { var last = ""; var lastSize: CGFloat = 0; var lastFormat = "" }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -744,9 +746,11 @@ struct SelectableRichText: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? CopyingTextView else { return }
-        if context.coordinator.last != markdown || context.coordinator.lastSize != size {
+        let format = UserDefaults.standard.string(forKey: FormatPrefs.key) ?? ""
+        if context.coordinator.last != markdown || context.coordinator.lastSize != size || context.coordinator.lastFormat != format {
             context.coordinator.last = markdown
             context.coordinator.lastSize = size
+            context.coordinator.lastFormat = format
             tv.markdown = markdown
             tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true))
         }
@@ -774,7 +778,8 @@ final class CopyingTextView: NSTextView {
     override func copy(_ sender: Any?) {
         let r = selectedRange()
         guard r.length > 0, let storage = textStorage else { return }
-        let part = storage.attributedSubstring(from: r)
+        let doc = RichText.attributed(markdown)
+        let part = doc.length == storage.length ? doc.attributedSubstring(from: r) : storage.attributedSubstring(from: r)
         RichText.put(part, plain: part.string)
     }
 }

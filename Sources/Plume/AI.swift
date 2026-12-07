@@ -41,7 +41,12 @@ enum AIStyle: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// La consigne, avec la mise en forme choisie par l'utilisateur.
     func instruction(custom: String) -> String {
+        baseInstruction(custom: custom) + FormatPrefs.current.prompt
+    }
+
+    private func baseInstruction(custom: String) -> String {
         switch self {
         case .condensed:
             return """

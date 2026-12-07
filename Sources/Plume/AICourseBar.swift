@@ -20,6 +20,7 @@ struct AICourseBar: View {
     @AppStorage("ai.continuePlan") private var continuePlan = true
     @State private var configuring: AIProvider?
     @State private var lastConfigured: AIProvider?
+    @State private var formatting = false
 
     private var style: AIStyle {
         let s = AIStyle(rawValue: choice) ?? .detailed
@@ -38,7 +39,7 @@ struct AICourseBar: View {
     var body: some View {
         HStack(spacing: 8) {
             // la consigne
-            ToolMenu(title: style.title) {
+            ToolMenu(icon: "doc.text", title: style.title) {
                 ForEach(AIStyle.choices) { s in
                     Button((style == s ? "✓ " : "") + s.title) { choice = s.rawValue }
                 }
@@ -50,7 +51,7 @@ struct AICourseBar: View {
             .help(style.subtitle)
 
             // l'IA : prêtes, avec son compte (les sites), à configurer
-            ToolMenu(title: engine == "web" ? site.name : provider.map(\.short) ?? "Choisir une IA") {
+            ToolMenu(icon: "sparkles", title: engine == "web" ? site.name : provider.map(\.short) ?? "Choisir une IA") {
                 if !AIProvider.ready.isEmpty {
                     Section("Prêtes") {
                         ForEach(AIProvider.ready) { p in
@@ -74,15 +75,27 @@ struct AICourseBar: View {
             }
             .help(engine == "web" ? "Avec ton compte \(site.name), gratuit ou avec abonnement" : provider.map(label) ?? "")
 
+            // la mise en forme (surligner, couleurs, plan, police), ajoutée à toutes les consignes
+            Button { formatting = true } label: {
+                Image(systemName: "paintbrush").uiFont(12)
+            }
+            .buttonStyle(OutlineButton(compact: true))
+            .help("Mise en forme : surligner, souligner, couleurs, plan, police")
+
             HoverNote(symbol: isPrivate ? "lock" : "exclamationmark.triangle",
                       tint: isPrivate ? Color.secondary : Color.orange, text: warning)
 
             if running {
                 ProgressView().controlSize(.small).uiFrame(width: 30)
             } else {
-                Button(engine == "web" ? "Ouvrir" : "Mettre en page") { go() }
-                    .buttonStyle(PrimaryButton(compact: true))
-                    .fixedSize()
+                Button { go() } label: {
+                    HStack(spacing: 5) {
+                        Text(engine == "web" ? "Envoyer à \(site.name)" : "Mettre en page")
+                        Image(systemName: "arrow.right").uiFont(10.5, weight: .bold)
+                    }
+                }
+                .buttonStyle(PrimaryButton(compact: true))
+                .fixedSize()
                     .disabled(style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
@@ -91,6 +104,7 @@ struct AICourseBar: View {
         }) { p in
             AIProviderSheet(provider: p).onAppear { lastConfigured = p }
         }
+        .sheet(isPresented: $formatting) { FormatSheet() }
         .onAppear { if choice == AIStyle.structured.rawValue { choice = AIStyle.detailed.rawValue } }
     }
 

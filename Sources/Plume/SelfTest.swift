@@ -458,6 +458,15 @@ extension SelfTest {
         wait(2.5)
         let rich = RichText.attributed("# Titre\n## I. Partie\n- Point **gras** et *italique*\nTexte.")
         if !rich.string.contains("•\tPoint gras et italique") || rich.string.contains("**") { fails.append("mise en forme : \(rich.string.debugDescription)") }
+        // marques de la mise en forme : surligné, souligné, élément coloré ; aucune balise ne reste
+        let marked = RichText.attributed("La <mark n=\"1\">révocation</mark> est <u>libre</u>, <e n=\"2\">par exemple</e> ici.")
+        if marked.string.contains("<") { fails.append("balises restées : \(marked.string)") }
+        var sawHL = false, sawU = false
+        marked.enumerateAttributes(in: NSRange(location: 0, length: marked.length)) { a, _, _ in
+            if a[.backgroundColor] != nil { sawHL = true }
+            if a[.underlineStyle] != nil { sawU = true }
+        }
+        if !sawHL || !sawU { fails.append("surligné \(sawHL) / souligné \(sawU)") }
         let course = "Contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat"
         for f in ["cours.json", "enregistrement.m4a", "transcription.txt"] where !exists("\(course)/\(f)") {
             fails.append("migration : \(f) absent (\(list("Contrats spéciaux/CM")))")
