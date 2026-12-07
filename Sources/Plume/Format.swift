@@ -101,12 +101,6 @@ struct FormatPrefs: Codable, Equatable {
             }.joined(separator: " ; ")
             lines.append("- Plan en titres Markdown, au plus \(levels.count) niveau\(levels.count > 1 ? "x" : "") : \(plan). Écris la numérotation au début de chaque titre.")
         }
-        if intro { lines.append("- Commence par une courte introduction.") }
-        if conclusion { lines.append("- Termine par une courte conclusion.") }
-        if announce { lines.append("- Au début de chaque partie, annonce en une phrase ses sous-parties.") }
-        if transitions { lines.append("- Ajoute une phrase de transition à la fin de chaque partie.") }
-        if questions { lines.append("- Formule les titres sous forme de questions.") }
-        if twoByTwo { lines.append("- Plan en deux parties, chacune en deux sous-parties.") }
         let d = details.trimmingCharacters(in: .whitespacesAndNewlines)
         if !d.isEmpty { lines.append("- Précisions sur le plan : \(d)") }
         for (i, m) in activeHighlights.enumerated() {
@@ -280,18 +274,7 @@ struct FormatSheet: View {
                 }
                 if f.levels.count > 1 { add("Retirer le dernier", systemImage: "minus") { f.levels.removeLast() } }
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Toggle("Une introduction", isOn: $f.intro)
-                Toggle("Une conclusion", isOn: $f.conclusion)
-                Toggle("Annoncer les sous-parties au début de chaque partie", isOn: $f.announce)
-                Toggle("Une transition à la fin de chaque partie", isOn: $f.transitions)
-                Toggle("Des titres sous forme de questions", isOn: $f.questions)
-                Toggle("Deux parties, deux sous-parties", isOn: $f.twoByTwo)
-            }
-            .toggleStyle(.checkbox)
-            .uiFont(12.5)
-            .uiPadding(.top, 6)
-            field("Précisions sur ton plan (ex. « titres courts », « pas de 4e niveau »)", $f.details)
+            field("Précisions sur ton plan (ex. « deux parties, deux sous-parties », « une introduction », « titres courts »)", $f.details)
         }
     }
 

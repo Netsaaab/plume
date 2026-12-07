@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -60,6 +61,8 @@ struct CourseView: View {
     @EnvironmentObject var controller: SessionController
     @EnvironmentObject var state: AppState
     @StateObject private var player = PlayerModel()
+    /// Barre d'espace : lecture / pause (sauf pendant la saisie dans un champ).
+    @State private var spaceMonitor: Any?
     @AppStorage(Pref.textSize) private var textSize = 1
     @State private var title = ""
     @State private var follow = true
@@ -150,7 +153,19 @@ struct CourseView: View {
         .onChange(of: player.current) { _, t in
             if abs(t - savedPosition) > 15 { savePosition(t) }
         }
+        .onAppear {
+            spaceMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [player] e in
+                guard e.keyCode == 49, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                      player.available else { return e }
+                // on écrit dans un champ (recherche, consigne…) : l'espace reste une espace
+                if let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable { return e }
+                if NSApp.keyWindow?.firstResponder is NSTextField { return e }
+                player.toggle()
+                return nil
+            }
+        }
         .onDisappear {
+            if let m = spaceMonitor { NSEvent.removeMonitor(m); spaceMonitor = nil }
             if player.current > 0 { savePosition(player.current) }
             player.stop()
         }
