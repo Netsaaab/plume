@@ -132,14 +132,6 @@ struct FormatPrefs: Codable, Equatable {
 
 // MARK: - Couleurs
 
-extension Color {
-    /// « #RRGGBB » de cette couleur.
-    var hexString: String {
-        let c = NSColor(self).usingColorSpace(.sRGB) ?? .black
-        return String(format: "#%02X%02X%02X", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
-    }
-}
-
 extension NSColor {
     convenience init(hexString: String) {
         let h = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
@@ -305,7 +297,7 @@ struct FormatSheet: View {
 
     private var body_: some View {
         HStack(spacing: 8) {
-            Text("Texte courant").uiFont(12.5).uiFrame(width: 100, alignment: .leading)
+            Text("Texte courant").uiFont(12.5).frame(width: 100, alignment: .leading)
             FontPicker(family: $f.bodyFont).uiFrame(width: 170)
             SizeField(value: $f.bodySize)
         }
