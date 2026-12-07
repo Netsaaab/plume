@@ -467,6 +467,14 @@ extension SelfTest {
             if a[.underlineStyle] != nil { sawU = true }
         }
         if !sawHL || !sawU { fails.append("surligné \(sawHL) / souligné \(sawU)") }
+        var boxed = FormatPrefs.defaults
+        boxed.boxes = [.init(what: "les règles", color: "#1E3A8A")]
+        let framed = RichText.attributed("Avant.\n<box n=\"1\">Règle : la révocation est libre.</box>\nAprès.", format: boxed)
+        let ps = framed.attribute(.paragraphStyle, at: (framed.string as NSString).range(of: "Règle").location, effectiveRange: nil) as? NSParagraphStyle
+        if framed.string.contains("<box") || (ps?.textBlocks.isEmpty ?? true) { fails.append("encadrement : \(framed.string)") }
+        if FormatPrefs.number("Titre 1 –", 2) != "Titre 2 –" || FormatPrefs.number("I.", 3) != "III." || FormatPrefs.number("a)", 2) != "b)" {
+            fails.append("numérotation libre")
+        }
         let course = "Contrats spéciaux/CM/2026-12-03 — Séance 2 · Révocation du mandat"
         for f in ["cours.json", "enregistrement.m4a", "transcription.txt"] where !exists("\(course)/\(f)") {
             fails.append("migration : \(f) absent (\(list("Contrats spéciaux/CM")))")

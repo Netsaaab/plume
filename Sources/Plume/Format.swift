@@ -34,23 +34,38 @@ struct FormatPrefs: Codable, Equatable {
 
     var enabled = true
     var highlights: [Mark]
+    /// Ce qu'il faut encadrer, avec la couleur du cadre.
+    var boxes: [Mark] = []
     var underlines: [String]
     var elements: [Element]
     var levels: [Level]
     var bodyFont: String
     var bodySize: Double
-    var intro = false
-    var conclusion = false
-    var announce = false
-    var transitions = false
-    var questions = false
-    var twoByTwo = false
     var details = ""
 
     static let key = "ai.format"
 
-    static let numberings = ["I. II. III.", "A. B. C.", "1. 2. 3.", "a) b) c)", "1.1 1.2 1.3", "1° 2° 3°",
-                             "Partie 1, Partie 2", "Chapitre 1, Chapitre 2", "Tiret —", "Puce •", "Sans numéro"]
+    init(enabled: Bool = true, highlights: [Mark], boxes: [Mark] = [], underlines: [String], elements: [Element], levels: [Level],
+         bodyFont: String, bodySize: Double, details: String = "") {
+        self.enabled = enabled; self.highlights = highlights; self.boxes = boxes; self.underlines = underlines
+        self.elements = elements; self.levels = levels; self.bodyFont = bodyFont; self.bodySize = bodySize; self.details = details
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = FormatPrefs.defaults
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        highlights = try c.decodeIfPresent([Mark].self, forKey: .highlights) ?? d.highlights
+        boxes = try c.decodeIfPresent([Mark].self, forKey: .boxes) ?? []
+        underlines = try c.decodeIfPresent([String].self, forKey: .underlines) ?? []
+        elements = try c.decodeIfPresent([Element].self, forKey: .elements) ?? d.elements
+        levels = try c.decodeIfPresent([Level].self, forKey: .levels) ?? d.levels
+        bodyFont = try c.decodeIfPresent(String.self, forKey: .bodyFont) ?? d.bodyFont
+        bodySize = try c.decodeIfPresent(Double.self, forKey: .bodySize) ?? d.bodySize
+        details = try c.decodeIfPresent(String.self, forKey: .details) ?? ""
+    }
+
+    static let numberings = ["I.", "A.", "1.", "a)", "1.1", "1°", "§ 1.", "Partie 1 –", "Titre 1 –", "Chapitre 1 –", "—", "•", "Sans numéro"]
 
     static var defaults: FormatPrefs {
         FormatPrefs(
@@ -59,10 +74,10 @@ struct FormatPrefs: Codable, Equatable {
             elements: [Element(name: "Définitions", color: "#16181D", bold: true),
                        Element(name: "Exemples", color: "#047857", italic: true),
                        Element(name: "Citations", color: "#6B7280", italic: true)],
-            levels: [Level(numbering: "I. II. III.", color: "#1E3A8A", font: "Helvetica Neue", size: 16),
-                     Level(numbering: "A. B. C.", color: "#1E3A8A", font: "Helvetica Neue", size: 14),
-                     Level(numbering: "1. 2. 3.", color: "#16181D", font: "Helvetica Neue", size: 12.5),
-                     Level(numbering: "a) b) c)", color: "#16181D", bold: false, italic: true, font: "Helvetica Neue", size: 12)],
+            levels: [Level(numbering: "I.", color: "#1E3A8A", font: "Helvetica Neue", size: 16),
+                     Level(numbering: "A.", color: "#1E3A8A", font: "Helvetica Neue", size: 14),
+                     Level(numbering: "1.", color: "#16181D", font: "Helvetica Neue", size: 12.5),
+                     Level(numbering: "a)", color: "#16181D", bold: false, italic: true, font: "Helvetica Neue", size: 12)],
             bodyFont: "Helvetica Neue", bodySize: 12)
     }
 
@@ -76,6 +91,7 @@ struct FormatPrefs: Codable, Equatable {
         return f
     }
 
+    /// La mise en forme du profil actif (recopiée sous `key` pour que l'affichage suive).
     static var current: FormatPrefs {
         guard let s = UserDefaults.standard.string(forKey: key), let d = s.data(using: .utf8),
               let f = try? JSONDecoder().decode(FormatPrefs.self, from: d) else { return defaults }
@@ -89,6 +105,7 @@ struct FormatPrefs: Codable, Equatable {
     }
 
     var activeHighlights: [Mark] { highlights.filter { !$0.what.trimmingCharacters(in: .whitespaces).isEmpty } }
+    var activeBoxes: [Mark] { boxes.filter { !$0.what.trimmingCharacters(in: .whitespaces).isEmpty } }
     var activeUnderlines: [String] { underlines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
     var activeElements: [Element] { elements.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty } }
 
@@ -99,7 +116,7 @@ struct FormatPrefs: Codable, Equatable {
         if !levels.isEmpty {
             let marks = ["#", "##", "###", "####", "#####", "######"]
             let plan = levels.prefix(6).enumerated().map { i, l in
-                "niveau \(i + 1) (titre « \(marks[i]) ») : \(l.numbering == "Sans numéro" ? "sans numérotation" : "numérotation « \(l.numbering) »")"
+                "niveau \(i + 1) (titre « \(marks[i]) ») : \(l.numbering == "Sans numéro" || l.numbering.trimmingCharacters(in: .whitespaces).isEmpty ? "sans numérotation" : "numérotation sur le modèle « \(l.numbering) »")"
             }.joined(separator: " ; ")
             lines.append("- Plan en titres Markdown, au plus \(levels.count) niveau\(levels.count > 1 ? "x" : "") : \(plan). Écris la numérotation au début de chaque titre.")
         }
@@ -107,6 +124,9 @@ struct FormatPrefs: Codable, Equatable {
         if !d.isEmpty { lines.append("- Précisions sur le plan : \(d)") }
         for (i, m) in activeHighlights.enumerated() {
             lines.append("- Entoure \(m.what) avec <mark n=\"\(i + 1)\">…</mark>.")
+        }
+        for (i, b) in activeBoxes.enumerated() {
+            lines.append("- Mets \(b.what) dans un paragraphe à part, entouré de <box n=\"\(i + 1)\">…</box>.")
         }
         if !activeUnderlines.isEmpty {
             lines.append("- Entoure \(activeUnderlines.joined(separator: ", ")) avec <u>…</u>.")
@@ -119,10 +139,82 @@ struct FormatPrefs: Codable, Equatable {
             + "\nN'utilise ces balises que pour ces éléments, sans les expliquer ; pas d'autre balise HTML."
     }
 
+    /// La numérotation n°k d'après un modèle (« I. » → « II. », « Titre 1 – » → « Titre 2 – », « a) » → « b) »).
+    static func number(_ model: String, _ k: Int) -> String? {
+        let m = model.trimmingCharacters(in: .whitespaces)
+        if m.isEmpty || m == "Sans numéro" { return nil }
+        let romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
+        if let r = m.range(of: #"\b(I|II|III|IV|V)\b"#, options: .regularExpression) { return m.replacingCharacters(in: r, with: romans[min(k, 8) - 1]) }
+        if let r = m.range(of: #"\d+"#, options: [.regularExpression, .backwards]) { return m.replacingCharacters(in: r, with: String(k)) }
+        if let r = m.range(of: #"\b[a-h]\b"#, options: .regularExpression) { return m.replacingCharacters(in: r, with: String(UnicodeScalar(96 + min(k, 8))!)) }
+        if let r = m.range(of: #"\b[A-H]\b"#, options: .regularExpression) { return m.replacingCharacters(in: r, with: String(UnicodeScalar(64 + min(k, 8))!)) }
+        return m
+    }
+
     /// Le style d'un titre de niveau `n` (1 = le plus haut), s'il est réglé.
     func level(_ n: Int) -> Level? {
         guard enabled, n >= 1, n <= levels.count else { return nil }
         return levels[n - 1]
+    }
+}
+
+// MARK: - Profils de mise en forme (un par type de cours, nommés)
+
+struct FormatProfile: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var prefs: FormatPrefs
+}
+
+enum FormatProfiles {
+    static let listKey = "ai.formatProfiles"
+    static let activeKey = "ai.formatActive"
+    static let bySubjectKey = "ai.formatBySubject"
+
+    static func all() -> [FormatProfile] {
+        if let s = UserDefaults.standard.string(forKey: listKey), let d = s.data(using: .utf8),
+           let list = try? JSONDecoder().decode([FormatProfile].self, from: d), !list.isEmpty { return list }
+        // premier usage : la mise en forme actuelle devient « Mon style »
+        let first = FormatProfile(name: "Mon style", prefs: FormatPrefs.current)
+        save([first], active: first.id)
+        return [first]
+    }
+
+    static var activeID: UUID? {
+        UserDefaults.standard.string(forKey: activeKey).flatMap(UUID.init(uuidString:))
+    }
+
+    static func active() -> FormatProfile? {
+        let list = all()
+        return list.first { $0.id == activeID } ?? list.first
+    }
+
+    /// Enregistre les profils et rend actif `active` (sa mise en forme devient celle de toutes les consignes).
+    static func save(_ list: [FormatProfile], active: UUID?) {
+        if let d = try? JSONEncoder().encode(list), let s = String(data: d, encoding: .utf8) {
+            UserDefaults.standard.set(s, forKey: listKey)
+        }
+        let chosen = list.first { $0.id == active } ?? list.first
+        if let chosen {
+            UserDefaults.standard.set(chosen.id.uuidString, forKey: activeKey)
+            chosen.prefs.save()
+        }
+    }
+
+    static func activate(_ id: UUID, forSubject subject: UUID? = nil) {
+        save(all(), active: id)
+        if let subject {
+            var map = UserDefaults.standard.dictionary(forKey: bySubjectKey) as? [String: String] ?? [:]
+            map[subject.uuidString] = id.uuidString
+            UserDefaults.standard.set(map, forKey: bySubjectKey)
+        }
+    }
+
+    /// Le profil retenu pour une matière, s'il y en a un.
+    static func forSubject(_ subject: UUID?) -> UUID? {
+        guard let subject, let map = UserDefaults.standard.dictionary(forKey: bySubjectKey) as? [String: String],
+              let s = map[subject.uuidString], let id = UUID(uuidString: s), all().contains(where: { $0.id == id }) else { return nil }
+        return id
     }
 }
 
@@ -140,26 +232,81 @@ extension NSColor {
 // MARK: - Fenêtre « Mise en forme » (sections repliables)
 
 struct FormatSheet: View {
+    /// Matière du cours ouvert : le profil choisi lui sera associé.
+    var subject: UUID? = nil
     @Environment(\.dismiss) private var dismiss
-    @State private var f = FormatPrefs.current
+    @State private var profiles = FormatProfiles.all()
+    @State private var selected = FormatProfiles.active()?.id ?? UUID()
+    @State private var f = FormatProfiles.active()?.prefs ?? FormatPrefs.current
     @State private var open: Set<String> = ["Plan"]
+    @State private var confirmDelete = false
+
+    private var name: Binding<String> {
+        Binding(get: { profiles.first { $0.id == selected }?.name ?? "" },
+                set: { v in if let i = profiles.firstIndex(where: { $0.id == selected }) { profiles[i].name = v } })
+    }
+
+    /// Garde les changements du profil affiché avant d'en changer.
+    private func keep() {
+        if let i = profiles.firstIndex(where: { $0.id == selected }) { profiles[i].prefs = f }
+    }
+
+    private func show(_ id: UUID) {
+        keep()
+        selected = id
+        f = profiles.first { $0.id == id }?.prefs ?? .defaults
+    }
+
+    private var profileBar: some View {
+        HStack(spacing: 8) {
+            Text("Profil").uiFont(12.5).foregroundStyle(.secondary)
+            ToolMenu(icon: "paintbrush", title: profiles.first { $0.id == selected }?.name ?? "Profil") {
+                ForEach(profiles) { p in Button((p.id == selected ? "✓ " : "") + p.name) { show(p.id) } }
+                Divider()
+                Button("Nouveau profil") {
+                    keep()
+                    let p = FormatProfile(name: "Nouveau profil", prefs: .defaults)
+                    profiles.append(p); selected = p.id; f = p.prefs
+                }
+                Button("Dupliquer ce profil") {
+                    keep()
+                    let p = FormatProfile(name: (name.wrappedValue) + " (copie)", prefs: f)
+                    profiles.append(p); selected = p.id
+                }
+                if profiles.count > 1 {
+                    Button("Supprimer ce profil…", role: .destructive) { confirmDelete = true }
+                }
+            }
+            TextField("Nom du profil", text: name).textFieldStyle(.roundedBorder).uiFont(12.5).uiFrame(width: 200)
+            Spacer()
+        }
+        .confirmationDialog("Supprimer le profil « \(name.wrappedValue) » ?", isPresented: $confirmDelete) {
+            Button("Supprimer", role: .destructive) {
+                profiles.removeAll { $0.id == selected }
+                if let first = profiles.first { selected = first.id; f = first.prefs }
+            }
+            Button("Annuler", role: .cancel) {}
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Text("Mise en forme").uiFont(18, weight: .bold)
                 Spacer()
-                ToolMenu(title: "Modèles") {
+                ToolMenu(title: "Partir de…") {
                     Button("Coloré (par défaut)") { f = .defaults }
                     Button("Sobre, en noir et blanc") { f = .sober }
                 }
                 Toggle("Appliquer", isOn: $f.enabled).toggleStyle(.switch).controlSize(.small).uiFont(12.5)
             }
+            profileBar
             Text("Ajoutée à toutes les mises en page IA. Les couleurs, polices et tailles s'appliquent dans Plume et quand tu copies vers Word ou Pages.")
                 .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     section("Surligner", summary: f.activeHighlights.isEmpty ? "rien" : "\(f.activeHighlights.count) couleur\(f.activeHighlights.count > 1 ? "s" : "")") { highlights }
+                    section("Encadrer", summary: f.activeBoxes.isEmpty ? "rien" : f.activeBoxes.map(\.what).joined(separator: ", ")) { boxes }
                     section("Souligner", summary: f.activeUnderlines.isEmpty ? "rien" : f.activeUnderlines.joined(separator: ", ")) { underlines }
                     section("Couleurs et styles", summary: f.activeElements.map { $0.name.lowercased() }.joined(separator: ", ")) { elements }
                     section("Plan", summary: "\(f.levels.count) niveau\(f.levels.count > 1 ? "x" : "") · " + f.levels.map { $0.numbering.components(separatedBy: " ").first ?? "" }.joined(separator: " ")) { plan }
@@ -173,7 +320,13 @@ struct FormatSheet: View {
             HStack {
                 Spacer()
                 Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
-                Button("Enregistrer") { f.save(); dismiss() }.buttonStyle(PrimaryButton(compact: true)).keyboardShortcut(.defaultAction)
+                Button("Enregistrer et utiliser") {
+                    keep()
+                    FormatProfiles.save(profiles, active: selected)
+                    FormatProfiles.activate(selected, forSubject: subject)
+                    dismiss()
+                }
+                .buttonStyle(PrimaryButton(compact: true)).keyboardShortcut(.defaultAction)
             }
         }
         .uiPadding(22)
@@ -226,6 +379,21 @@ struct FormatSheet: View {
         }
     }
 
+    private var boxes: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach($f.boxes) { $m in
+                HStack(spacing: 8) {
+                    colorWell($m.color)
+                    field("ce qu'il faut encadrer (ex. les règles à retenir)", $m.what)
+                    remove { f.boxes.removeAll { $0.id == m.id } }
+                }
+            }
+            add("Ajouter un encadrement") {
+                f.boxes.append(.init(what: "", color: ["#1E3A8A", "#B91C1C", "#047857", "#6B7280"][f.boxes.count % 4]))
+            }
+        }
+    }
+
     private var underlines: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(f.underlines.indices, id: \.self) { i in
@@ -259,22 +427,27 @@ struct FormatSheet: View {
             ForEach(Array($f.levels.enumerated()), id: \.element.id) { i, $l in
                 HStack(spacing: 8) {
                     Text("Niveau \(i + 1)").uiFont(12.5).uiFrame(width: 62)
-                    Picker("", selection: $l.numbering) {
-                        ForEach(FormatPrefs.numberings, id: \.self) { Text($0).tag($0) }
+                    // numérotation libre : on l'écrit comme on veut, ou on en choisit une
+                    HStack(spacing: 0) {
+                        TextField("ex. Titre 1 –", text: $l.numbering).textFieldStyle(.roundedBorder).uiFont(12.5)
+                        Menu {
+                            ForEach(FormatPrefs.numberings, id: \.self) { n in Button(n) { l.numbering = n } }
+                        } label: { Image(systemName: "chevron.down").uiFont(9.5, weight: .semibold) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("Idées de numérotation")
                     }
-                    .labelsHidden().uiFrame(width: 130)
+                    .uiFrame(width: 150)
                     colorWell($l.color)
                     StyleToggles(bold: $l.bold, italic: $l.italic, underline: $l.underline)
                     SizeField(value: $l.size)
+                    Spacer(minLength: 0)
+                    if f.levels.count > 1 { remove { f.levels.removeAll { $0.id == l.id } } }
                 }
             }
-            HStack(spacing: 14) {
-                add("Ajouter un niveau") {
-                    let last = f.levels.last
-                    f.levels.append(.init(numbering: "Tiret —", color: last?.color ?? "#16181D", bold: false,
-                                          font: last?.font ?? f.bodyFont, size: max(f.bodySize, (last?.size ?? 12) - 0.5)))
-                }
-                if f.levels.count > 1 { add("Retirer le dernier", systemImage: "minus") { f.levels.removeLast() } }
+            add("Ajouter un niveau") {
+                let last = f.levels.last
+                f.levels.append(.init(numbering: "—", color: last?.color ?? "#16181D", bold: false,
+                                      font: f.bodyFont, size: max(f.bodySize, (last?.size ?? 12) - 0.5)))
             }
             field("Précisions sur ton plan (ex. « deux parties, deux sous-parties », « une introduction », « titres courts »)", $f.details)
         }
@@ -432,23 +605,7 @@ struct FormatPreview: View {
     private var sample: String {
         func num(_ i: Int, _ k: Int) -> String {
             guard i < f.levels.count else { return "" }
-            let n = f.levels[i].numbering
-            let first = n.components(separatedBy: " ").first ?? ""
-            switch n {
-            case "Sans numéro": return ""
-            case "Tiret —": return "— "
-            case "Puce •": return "• "
-            case "Partie 1, Partie 2": return "Partie \(k) – "
-            case "Chapitre 1, Chapitre 2": return "Chapitre \(k) – "
-            default:
-                let roman = ["I", "II", "III"], upper = ["A", "B", "C"], lower = ["a", "b", "c"]
-                if first.hasPrefix("I") { return roman[k - 1] + ". " }
-                if first.hasPrefix("A") { return upper[k - 1] + ". " }
-                if first.hasPrefix("a") { return lower[k - 1] + ") " }
-                if first.hasPrefix("1.1") { return "1.\(k) " }
-                if first.hasPrefix("1°") { return "\(k)° " }
-                return "\(k). "
-            }
+            return FormatPrefs.number(f.levels[i].numbering, k).map { $0 + " " } ?? ""
         }
         var lines: [String] = []
         let titles = ["La révocation du mandat", "Le principe", "Une liberté d'ordre public", "La révocation ad nutum"]

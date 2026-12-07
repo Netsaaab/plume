@@ -120,8 +120,40 @@ enum RichText {
         let ratio: CGFloat = forScreen && fmt.enabled ? base / CGFloat(max(fmt.bodySize, 6)) : 1
         let out = NSMutableAttributedString()
         var firstTitleSeen = false
+        // encadrements : <box n="1">…</box>, sur une ou plusieurs lignes (un cadre par bloc)
+        let boxes = fmt.enabled ? fmt.activeBoxes : []
+        var openBox: Int?
+        var block: NSTextTableBlock?
+        func newBlock(_ n: Int) -> NSTextTableBlock {
+            let table = NSTextTable()
+            table.numberOfColumns = 1
+            table.collapsesBorders = true
+            let b = NSTextTableBlock(table: table, startingRow: 0, rowSpan: 1, startingColumn: 0, columnSpan: 1)
+            let color = n >= 1 && n <= boxes.count ? NSColor(hexString: boxes[n - 1].color) : NSColor.gray
+            b.setBorderColor(color)
+            b.setWidth(1, type: .absoluteValueType, for: .border)
+            b.setWidth(7, type: .absoluteValueType, for: .padding)
+            b.setValue(100, type: .percentageValueType, for: .width)
+            return b
+        }
         for raw in markdown.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            var thisBox = openBox
+            var closes = false
+            if let r = line.range(of: #"<box[^>]*>"#, options: [.regularExpression, .caseInsensitive]) {
+                let tag = line[r]
+                let n = tag.range(of: #"\d+"#, options: .regularExpression).flatMap { Int(tag[$0]) } ?? 1
+                line.removeSubrange(r)
+                thisBox = n
+                openBox = n
+                block = nil
+            }
+            if line.range(of: "</box>", options: .caseInsensitive) != nil {
+                line = line.replacingOccurrences(of: "</box>", with: "", options: .caseInsensitive)
+                closes = true
+            }
+            line = line.trimmingCharacters(in: .whitespaces)
+            if closes { openBox = nil }
             if line.isEmpty || line.hasPrefix("```") { continue }
             if line == "---" || line == "***" {
                 out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: paragraph(before: 4, after: 4)]))
@@ -158,8 +190,23 @@ enum RichText {
             } else {
                 attr = inline(text, look: plain, style: paragraph(before: 0, after: 7), fmt: fmt)
             }
+            if let n = thisBox, !boxes.isEmpty {
+                if block == nil { block = newBlock(n) }
+                let m = NSMutableAttributedString(attributedString: attr)
+                m.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: m.length)) { v, r, _ in
+                    let ps = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                    ps.textBlocks = [block!]
+                    m.addAttribute(.paragraphStyle, value: ps, range: r)
+                }
+                attr = m
+            } else {
+                block = nil
+            }
+            if closes { block = nil }
             out.append(attr)
-            out.append(NSAttributedString(string: "\n"))
+            // la fin de ligne garde le style du paragraphe (sinon un cadre s'arrêterait avant)
+            let ps = attr.length > 0 ? attr.attribute(.paragraphStyle, at: attr.length - 1, effectiveRange: nil) : nil
+            out.append(NSAttributedString(string: "\n", attributes: ps.map { [.paragraphStyle: $0] } ?? [:]))
         }
         let all = NSRange(location: 0, length: out.length)
         if forScreen {

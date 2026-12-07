@@ -21,6 +21,9 @@ struct AICourseBar: View {
     @State private var configuring: AIProvider?
     @State private var lastConfigured: AIProvider?
     @State private var formatting = false
+    @State private var profiles: [FormatProfile] = []
+    @State private var activeProfile: UUID?
+    private var subjectID: UUID? { library.root(of: session.subjectID)?.id }
 
     private var style: AIStyle {
         let s = AIStyle(rawValue: choice) ?? .detailed
@@ -75,12 +78,24 @@ struct AICourseBar: View {
             }
             .help(engine == "web" ? "Avec ton compte \(site.name), gratuit ou avec abonnement" : provider.map(label) ?? "")
 
-            // la mise en forme (surligner, couleurs, plan, police), ajoutée à toutes les consignes
-            Button { formatting = true } label: {
+            // la mise en forme : choix du profil (retenu pour la matière), ou réglages
+            Menu {
+                ForEach(profiles) { p in
+                    Button((p.id == activeProfile ? "✓ " : "") + p.name) {
+                        FormatProfiles.activate(p.id, forSubject: subjectID)
+                        activeProfile = p.id
+                    }
+                }
+                Divider()
+                Button("Modifier la mise en forme…") { formatting = true }
+            } label: {
                 Image(systemName: "paintbrush").uiFont(12)
             }
+            .menuStyle(.button)
             .buttonStyle(OutlineButton(compact: true))
-            .help("Mise en forme : surligner, souligner, couleurs, plan, police")
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Mise en forme : \(profiles.first { $0.id == activeProfile }?.name ?? "") — surligner, encadrer, couleurs, plan, police")
 
             HoverNote(symbol: isPrivate ? "lock" : "exclamationmark.triangle",
                       tint: isPrivate ? Color.secondary : Color.orange, text: warning)
@@ -104,8 +119,18 @@ struct AICourseBar: View {
         }) { p in
             AIProviderSheet(provider: p).onAppear { lastConfigured = p }
         }
-        .sheet(isPresented: $formatting) { FormatSheet() }
-        .onAppear { if choice == AIStyle.structured.rawValue { choice = AIStyle.detailed.rawValue } }
+        .sheet(isPresented: $formatting, onDismiss: loadProfiles) { FormatSheet(subject: subjectID) }
+        .onAppear {
+            if choice == AIStyle.structured.rawValue { choice = AIStyle.detailed.rawValue }
+            // la matière a son profil : on le reprend
+            if let p = FormatProfiles.forSubject(subjectID), p != FormatProfiles.activeID { FormatProfiles.activate(p) }
+            loadProfiles()
+        }
+    }
+
+    private func loadProfiles() {
+        profiles = FormatProfiles.all()
+        activeProfile = FormatProfiles.active()?.id
     }
 
     private func label(_ p: AIProvider) -> String { p == .apple || p.model.isEmpty ? p.label : "\(p.label) · \(p.model)" }
