@@ -74,10 +74,8 @@ struct AICourseBar: View {
             }
             .help(engine == "web" ? "Avec ton compte \(site.name), gratuit ou avec abonnement" : provider.map(label) ?? "")
 
-            Image(systemName: isPrivate ? "lock" : "exclamationmark.triangle")
-                .uiFont(12)
-                .foregroundStyle(isPrivate ? Color.secondary : Color.orange)
-                .help(warning)
+            HoverNote(symbol: isPrivate ? "lock" : "exclamationmark.triangle",
+                      tint: isPrivate ? Color.secondary : Color.orange, text: warning)
 
             if running {
                 ProgressView().controlSize(.small).uiFrame(width: 30)
@@ -179,5 +177,32 @@ struct AIWorkArea: View {
         .background(Color.page)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+    }
+}
+
+
+/// Petite icône : son texte s'affiche dans une bulle quand on passe dessus (ou qu'on clique).
+struct HoverNote: View {
+    let symbol: String
+    var tint: Color = .secondary
+    let text: String
+    @State private var show = false
+    @State private var hovering = false
+    var body: some View {
+        Image(systemName: symbol)
+            .uiFont(12.5)
+            .foregroundStyle(tint)
+            .uiFrame(width: 22, height: 28)
+            .contentShape(Rectangle())
+            .onHover { h in
+                hovering = h
+                if h { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { if hovering { show = true } } }
+                else { show = false }
+            }
+            .onTapGesture { show.toggle() }
+            .popover(isPresented: $show, arrowEdge: .bottom) {
+                Text(text).uiFont(12.5).fixedSize(horizontal: false, vertical: true)
+                    .uiPadding(12).frame(width: 280, alignment: .leading)
+            }
     }
 }

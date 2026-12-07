@@ -57,6 +57,7 @@ struct BrowserView: View {
                     Text(statusText).lineLimit(1)
                     Spacer()
                     if controller.phase == .running || isPreparing {
+                        MuteButton()
                         Button("Voir le texte") { state.go(.live) }
                         Button("Arrêter") { controller.stop() }.keyboardShortcut(".", modifiers: .command)
                     }

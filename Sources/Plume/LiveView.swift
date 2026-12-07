@@ -43,6 +43,7 @@ struct LiveView: View {
                 Spacer()
                 switch controller.phase {
                 case .running, .preparing(_):
+                    MuteButton(compact: false)
                     Button("Arrêter") { controller.stop() }.buttonStyle(OutlineButton()).keyboardShortcut(".", modifiers: .command)
                 case .done:
                     if let id = controller.session?.id {
@@ -95,5 +96,22 @@ struct SegmentLine: View {
         .uiPadding(.vertical, 4)
         .uiPadding(.horizontal, 8)
         .background(current ? Color.soft : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+
+/// Couper / réactiver le son de ce qu'on transcrit (visio, vidéo), sans arrêter la transcription.
+struct MuteButton: View {
+    @EnvironmentObject var controller: SessionController
+    var compact = true
+    var body: some View {
+        if controller.canMute {
+            Button { controller.toggleMute() } label: {
+                Label(controller.muted ? "Réactiver le son" : "Couper le son",
+                      systemImage: controller.muted ? "speaker.wave.2" : "speaker.slash")
+            }
+            .buttonStyle(OutlineButton(compact: compact))
+            .help(controller.muted ? "Tu entendras de nouveau le son ; la transcription continue." : "Le son est coupé pour toi ; la transcription continue.")
+        }
     }
 }

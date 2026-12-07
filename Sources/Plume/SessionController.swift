@@ -26,6 +26,10 @@ final class SessionController: ObservableObject {
     @Published var warning: String?
     @Published var micGain: Double = 1     // amplification actuelle du micro
     @Published var effectiveSpeed: Double = 1
+    /// Son de l'application (ou de la vidéo) coupé pendant la capture ; on peut le rétablir à tout moment.
+    @Published var muted = false
+    /// Vrai quand la source peut être rendue muette ou audible (application, navigateur intégré).
+    var canMute: Bool { tap != nil && isActive }
     /// Appelé quand une transcription se termine (pour l'analyse et le rangement).
     var onFinished: ((Session) -> Void)?
 
@@ -67,6 +71,7 @@ final class SessionController: ObservableObject {
         begin(source: .app, name: target.label, options: options, speed: 1) { [weak self] in
             guard let self else { return }
             let tap = ProcessTapCapture(target: target, mute: options.mute)
+            self.muted = options.mute
             tap.onBuffer = { [weak self] b in self?.ingest(b) }
             tap.onState = { [weak self] s in
                 Task { @MainActor in self?.detail = s == "waiting" ? "En attente du son de \(target.label)…" : "Capture du son de \(target.label)" }
@@ -94,6 +99,7 @@ final class SessionController: ObservableObject {
             browser.onMedia = { [weak self] m in self?.mediaUpdate(m) }
             browser.onEnded = { [weak self] in self?.stop(reason: "La vidéo est terminée.") }
             let tap = ProcessTapCapture(target: .ownWebViews, mute: true)
+            self.muted = true
             tap.onBuffer = { [weak self] b in self?.ingest(b) }
             try tap.start()
             self.tap = tap
@@ -252,6 +258,12 @@ final class SessionController: ObservableObject {
         finishSession(reason: covered > 60
             ? "\(Fmt.long(covered)) de cours en \(Fmt.long(total)) (×\(Int(ratio.rounded())))."
             : "")
+    }
+
+    func toggleMute() {
+        guard let tap else { return }
+        muted.toggle()
+        tap.setMuted(muted)
     }
 
     // MARK: - Arrêter

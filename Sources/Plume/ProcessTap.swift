@@ -127,7 +127,7 @@ enum CaptureError: LocalizedError {
 /// Avec `mute`, l'application devient muette pour l'utilisateur pendant la capture.
 final class ProcessTapCapture: @unchecked Sendable {
     let target: TapTarget
-    let mute: Bool
+    private(set) var mute: Bool
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onState: ((String) -> Void)?
 
@@ -176,6 +176,15 @@ final class ProcessTapCapture: @unchecked Sendable {
         t.setEventHandler { [weak self] in try? self?.refresh(force: false) }
         t.resume()
         timer = t
+    }
+
+    /// Couper ou rétablir le son de l'application pendant la capture (la capture continue).
+    func setMuted(_ m: Bool) {
+        controlQueue.async { [weak self] in
+            guard let self, self.mute != m else { return }
+            self.mute = m
+            try? self.refresh(force: true)
+        }
     }
 
     func stop() {
