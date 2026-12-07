@@ -277,7 +277,7 @@ struct FormatSheet: View {
                     Button("Supprimer ce profil…", role: .destructive) { confirmDelete = true }
                 }
             }
-            TextField("Nom du profil", text: name).textFieldStyle(.roundedBorder).uiFont(12.5).uiFrame(width: 200)
+            TextField("Nom du profil", text: name).modifier(FieldBox()).uiFrame(width: 220)
             Spacer()
         }
         .confirmationDialog("Supprimer le profil « \(name.wrappedValue) » ?", isPresented: $confirmDelete) {
@@ -315,8 +315,7 @@ struct FormatSheet: View {
                 .disabled(!f.enabled)
                 .opacity(f.enabled ? 1 : 0.5)
             }
-            .frame(maxHeight: 400)
-            FormatPreview(f: f)
+            .frame(maxHeight: 520)
             HStack {
                 Spacer()
                 Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
@@ -330,7 +329,7 @@ struct FormatSheet: View {
             }
         }
         .uiPadding(22)
-        .uiFrame(width: 640)
+        .uiFrame(width: 780)
     }
 
     static func pt(_ v: Double) -> String { (v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")) + " pt" }
@@ -367,14 +366,13 @@ struct FormatSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach($f.highlights) { $m in
                 HStack(spacing: 8) {
-                    colorWell($m.color)
-                    field("ce qu'il faut surligner (ex. les définitions)", $m.what)
-                    remove { f.highlights.removeAll { $0.id == m.id } }
+                    Swatch(hex: $m.color, palette: Swatch.light)
+                    TextField("ce qu'il faut surligner (ex. les définitions)", text: $m.what).modifier(FieldBox())
+                    RemoveButton { f.highlights.removeAll { $0.id == m.id } }
                 }
             }
-            add("Ajouter un surlignage") {
-                let palette = ["#FDE68A", "#BBF7D0", "#BFDBFE", "#FBCFE8", "#FED7AA", "#DDD6FE"]
-                f.highlights.append(.init(what: "", color: palette[f.highlights.count % palette.count]))
+            AddButton(title: "Ajouter un surlignage") {
+                f.highlights.append(.init(what: "", color: Swatch.light[f.highlights.count % Swatch.light.count]))
             }
         }
     }
@@ -383,13 +381,13 @@ struct FormatSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach($f.boxes) { $m in
                 HStack(spacing: 8) {
-                    colorWell($m.color)
-                    field("ce qu'il faut encadrer (ex. les règles à retenir)", $m.what)
-                    remove { f.boxes.removeAll { $0.id == m.id } }
+                    Swatch(hex: $m.color)
+                    TextField("ce qu'il faut encadrer (ex. les règles à retenir)", text: $m.what).modifier(FieldBox())
+                    RemoveButton { f.boxes.removeAll { $0.id == m.id } }
                 }
             }
-            add("Ajouter un encadrement") {
-                f.boxes.append(.init(what: "", color: ["#1E3A8A", "#B91C1C", "#047857", "#6B7280"][f.boxes.count % 4]))
+            AddButton(title: "Ajouter un encadrement") {
+                f.boxes.append(.init(what: "", color: Swatch.strong[f.boxes.count % Swatch.strong.count]))
             }
         }
     }
@@ -398,12 +396,14 @@ struct FormatSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(f.underlines.indices, id: \.self) { i in
                 HStack(spacing: 8) {
-                    field("ce qu'il faut souligner (ex. les mots importants)", Binding(get: { i < f.underlines.count ? f.underlines[i] : "" },
-                                                                                   set: { if i < f.underlines.count { f.underlines[i] = $0 } }))
-                    remove { if i < f.underlines.count { f.underlines.remove(at: i) } }
+                    TextField("ce qu'il faut souligner (ex. les mots importants)",
+                              text: Binding(get: { i < f.underlines.count ? f.underlines[i] : "" },
+                                            set: { if i < f.underlines.count { f.underlines[i] = $0 } }))
+                        .modifier(FieldBox())
+                    RemoveButton { if i < f.underlines.count { f.underlines.remove(at: i) } }
                 }
             }
-            add("Ajouter") { f.underlines.append("") }
+            AddButton(title: "Ajouter un soulignement") { f.underlines.append("") }
         }
     }
 
@@ -411,108 +411,252 @@ struct FormatSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach($f.elements) { $e in
                 HStack(spacing: 8) {
-                    TextField("Élément", text: $e.name).textFieldStyle(.roundedBorder).uiFrame(width: 150)
-                    colorWell($e.color)
+                    TextField("Élément", text: $e.name).modifier(FieldBox()).uiFrame(width: 170)
+                    Swatch(hex: $e.color)
                     StyleToggles(bold: $e.bold, italic: $e.italic, underline: $e.underline)
-                    Spacer()
-                    remove { f.elements.removeAll { $0.id == e.id } }
+                    Spacer(minLength: 0)
+                    RemoveButton { f.elements.removeAll { $0.id == e.id } }
                 }
             }
-            add("Autre élément") { f.elements.append(.init(name: "", color: "#16181D")) }
+            AddButton(title: "Autre élément") { f.elements.append(.init(name: "", color: "#16181D")) }
         }
     }
 
+    // MARK: plan : on glisse les niveaux pour les réordonner ; l'aperçu suit en direct
+
+    @State private var dragging: UUID?
+
     private var plan: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array($f.levels.enumerated()), id: \.element.id) { i, $l in
-                HStack(spacing: 8) {
-                    Text("Niveau \(i + 1)").uiFont(12.5).uiFrame(width: 62)
-                    // numérotation libre : on l'écrit comme on veut, ou on en choisit une
-                    HStack(spacing: 0) {
-                        TextField("ex. Titre 1 –", text: $l.numbering).textFieldStyle(.roundedBorder).uiFont(12.5)
-                        Menu {
-                            ForEach(FormatPrefs.numberings, id: \.self) { n in Button(n) { l.numbering = n } }
-                        } label: { Image(systemName: "chevron.down").uiFont(9.5, weight: .semibold) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .help("Idées de numérotation")
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array($f.levels.enumerated()), id: \.element.id) { i, $l in
+                    HStack(spacing: 8) {
+                        Image(systemName: "line.3.horizontal")
+                            .uiFont(12).foregroundStyle(.tertiary)
+                            .uiFrame(width: 16, height: 28)
+                            .contentShape(Rectangle())
+                            .help("Glisse pour changer l'ordre")
+                            .onDrag {
+                                dragging = l.id
+                                return NSItemProvider(object: l.id.uuidString as NSString)
+                            }
+                        Text("Niveau \(i + 1)").uiFont(12.5).foregroundStyle(.secondary).frame(width: 58, alignment: .leading)
+                        NumberingField(text: $l.numbering)
+                        Swatch(hex: $l.color)
+                        StyleToggles(bold: $l.bold, italic: $l.italic, underline: $l.underline)
+                        SizeField(value: $l.size)
+                        Spacer(minLength: 0)
+                        if f.levels.count > 1 { RemoveButton { f.levels.removeAll { $0.id == l.id } } }
                     }
-                    .uiFrame(width: 150)
-                    colorWell($l.color)
-                    StyleToggles(bold: $l.bold, italic: $l.italic, underline: $l.underline)
-                    SizeField(value: $l.size)
-                    Spacer(minLength: 0)
-                    if f.levels.count > 1 { remove { f.levels.removeAll { $0.id == l.id } } }
+                    .opacity(dragging == l.id ? 0.4 : 1)
+                    .onDrop(of: [.text], delegate: LevelDrop(target: l.id, levels: $f.levels, dragging: $dragging))
                 }
+                AddButton(title: "Ajouter un niveau") {
+                    let last = f.levels.last
+                    f.levels.append(.init(numbering: "—", color: last?.color ?? "#16181D", bold: false,
+                                          font: f.bodyFont, size: max(f.bodySize, (last?.size ?? 12) - 0.5)))
+                }
+                TextField("Précisions sur ton plan (ex. « deux parties, deux sous-parties », « une introduction »)", text: $f.details)
+                    .modifier(FieldBox())
+                    .uiPadding(.top, 4)
             }
-            add("Ajouter un niveau") {
-                let last = f.levels.last
-                f.levels.append(.init(numbering: "—", color: last?.color ?? "#16181D", bold: false,
-                                      font: f.bodyFont, size: max(f.bodySize, (last?.size ?? 12) - 0.5)))
-            }
-            field("Précisions sur ton plan (ex. « deux parties, deux sous-parties », « une introduction », « titres courts »)", $f.details)
+            PlanPreview(levels: f.levels, family: f.bodyFont)
+                .uiFrame(width: 230)
         }
     }
 
     private var body_: some View {
         HStack(spacing: 8) {
-            Text("Texte courant").uiFont(12.5).frame(width: 100, alignment: .leading)
-            FontPicker(family: $f.bodyFont).uiFrame(width: 170)
+            Text("Texte courant").uiFont(12.5).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
+            FontMenu(family: $f.bodyFont)
             SizeField(value: $f.bodySize)
         }
     }
+}
 
-    // MARK: petits éléments
+/// Réordonne les niveaux pendant qu'on glisse (l'aperçu suit).
+struct LevelDrop: DropDelegate {
+    let target: UUID
+    @Binding var levels: [FormatPrefs.Level]
+    @Binding var dragging: UUID?
 
-    private func field(_ prompt: String, _ text: Binding<String>) -> some View {
-        TextField(prompt, text: text).textFieldStyle(.roundedBorder).uiFont(12.5)
+    func dropEntered(info: DropInfo) {
+        guard let d = dragging, d != target,
+              let from = levels.firstIndex(where: { $0.id == d }),
+              let to = levels.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            levels.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
     }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
+}
 
-    private func colorWell(_ hex: Binding<String>) -> some View {
-        ColorPicker("", selection: Binding(get: { Color(hex: hex.wrappedValue) }, set: { hex.wrappedValue = $0.hexString }),
-                    supportsOpacity: false)
-            .labelsHidden()
-            .uiFrame(width: 34)
-    }
-
-    private func remove(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: "xmark").uiFont(10.5, weight: .semibold) }
-            .buttonStyle(PressStyle()).foregroundStyle(.secondary).help("Retirer")
-    }
-
-    private func add(_ title: String, systemImage: String = "plus", action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: systemImage).uiFont(12) }
-            .buttonStyle(PressStyle()).foregroundStyle(.secondary)
+/// Aperçu du plan : un titre d'exemple par niveau, avec sa numérotation, sa taille, sa couleur et son style.
+struct PlanPreview: View {
+    let levels: [FormatPrefs.Level]
+    let family: String
+    private let titles = ["La révocation du mandat", "Le principe", "Une liberté d'ordre public",
+                          "La révocation ad nutum", "Les exceptions", "Le mandat d'intérêt commun"]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("APERÇU DU PLAN").uiFont(10.5, weight: .bold).foregroundStyle(.secondary)
+            ForEach(Array(levels.enumerated()), id: \.element.id) { i, l in
+                let num = FormatPrefs.number(l.numbering, 1).map { $0 + " " } ?? ""
+                Text(num + titles[min(i, titles.count - 1)])
+                    .font(.custom(family, size: min(CGFloat(l.size), 20)))
+                    .fontWeight(l.bold ? .bold : .regular)
+                    .italic(l.italic)
+                    .underline(l.underline)
+                    .foregroundStyle(Color(hex: l.color))
+                    .lineLimit(2)
+                    .padding(.leading, CGFloat(i) * 12)
+            }
+        }
+        .uiPadding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.softer, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
     }
 }
 
-/// Gras / italique / souligné.
+// MARK: - Contrôles de la fenêtre : tous de 28 de haut, même cadre, même police
+
+/// Champ de texte : même hauteur et même cadre que les boutons.
+struct FieldBox: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .textFieldStyle(.plain)
+            .uiFont(12.5)
+            .uiPadding(.horizontal, 9)
+            .uiHeight(28)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+    }
+}
+
+struct RemoveButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").uiFont(10.5, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .uiFrame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .hoverFill(RoundedRectangle(cornerRadius: 7))
+        .help("Retirer")
+    }
+}
+
+struct AddButton: View {
+    let title: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: "plus").uiFont(12.5).foregroundStyle(.secondary)
+                .uiHeight(28).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// Pastille de couleur : un clic ouvre une palette, et « Autre couleur… ».
+struct Swatch: View {
+    @Binding var hex: String
+    var palette: [String] = Swatch.strong
+    static let strong = ["#16181D", "#1E3A8A", "#2563EB", "#047857", "#B91C1C", "#C2410C", "#7C3AED", "#6B7280"]
+    static let light = ["#FDE68A", "#BBF7D0", "#BFDBFE", "#FBCFE8", "#FED7AA", "#DDD6FE", "#E5E7EB", "#A7F3D0"]
+    @State private var open = false
+    var body: some View {
+        Button { open.toggle() } label: {
+            RoundedRectangle(cornerRadius: 4).fill(Color(hex: hex))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.primary.opacity(0.15)))
+                .uiFrame(width: 16, height: 16)
+                .uiFrame(width: 28, height: 28)
+                .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 8), spacing: 6) {
+                    ForEach(Swatch.strong + Swatch.light, id: \.self) { c in
+                        Button { hex = c; open = false } label: {
+                            RoundedRectangle(cornerRadius: 5).fill(Color(hex: c))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.uppercased() == hex.uppercased() ? Color.primary : Color.primary.opacity(0.12),
+                                                                              lineWidth: c.uppercased() == hex.uppercased() ? 2 : 1))
+                                .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                ColorPicker("Autre couleur…", selection: Binding(get: { Color(hex: hex) }, set: { hex = $0.hexString }), supportsOpacity: false)
+                    .font(.system(size: 12))
+            }
+            .padding(12)
+        }
+    }
+}
+
+/// Numérotation libre, avec des idées dans un petit menu.
+struct NumberingField: View {
+    @Binding var text: String
+    var body: some View {
+        HStack(spacing: 0) {
+            TextField("ex. Titre 1 –", text: $text).textFieldStyle(.plain).uiFont(12.5)
+            Menu {
+                ForEach(FormatPrefs.numberings, id: \.self) { n in Button(n) { text = n } }
+            } label: {
+                Image(systemName: "chevron.down").uiFont(9.5, weight: .semibold).foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Idées de numérotation")
+        }
+        .uiPadding(.horizontal, 9)
+        .uiHeight(28)
+        .uiFrame(width: 130)
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+    }
+}
+
+/// Gras / italique / souligné : un groupe de trois boutons, 28 de haut.
 struct StyleToggles: View {
     @Binding var bold: Bool
     @Binding var italic: Bool
     @Binding var underline: Bool
     var body: some View {
-        HStack(spacing: 3) {
-            one("G", $bold) { $0.bold() }
-            one("I", $italic) { $0.italic() }
-            one("S", $underline) { $0.underline() }
+        HStack(spacing: 0) {
+            one("G", $bold, help: "Gras") { $0.bold() }
+            Rectangle().fill(Color.line).frame(width: 1)
+            one("I", $italic, help: "Italique") { $0.italic() }
+            Rectangle().fill(Color.line).frame(width: 1)
+            one("S", $underline, help: "Souligné") { $0.underline() }
         }
+        .uiHeight(28)
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+        .fixedSize(horizontal: true, vertical: false)
     }
-    private func one(_ t: String, _ on: Binding<Bool>, _ style: @escaping (Text) -> Text) -> some View {
+    private func one(_ t: String, _ on: Binding<Bool>, help: String, _ style: @escaping (Text) -> Text) -> some View {
         Button { on.wrappedValue.toggle() } label: {
-            style(Text(t)).uiFont(11.5)
+            style(Text(t)).uiFont(12)
                 .foregroundStyle(on.wrappedValue ? Color.page : Color.primary)
-                .uiFrame(width: 22, height: 22)
-                .background(on.wrappedValue ? Color.primary : Color.clear, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.line))
+                .uiFrame(width: 26, height: 28)
+                .background(on.wrappedValue ? Color.primary : Color.clear)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .help(t == "G" ? "Gras" : t == "I" ? "Italique" : "Souligné")
+        .help(help)
     }
 }
 
-/// Choix de la police : les plus courantes d'abord, celles que tu as ajoutées, puis toutes celles du Mac.
-struct FontPicker: View {
+/// Choix de la police (même style que les autres menus) : les tiennes, les courantes, toutes, et « Ajouter une police… ».
+struct FontMenu: View {
     @Binding var family: String
     @State private var refresh = 0
     private static let common = ["Helvetica Neue", "Arial", "Calibri", "Times New Roman", "Georgia", "Garamond",
@@ -521,24 +665,20 @@ struct FontPicker: View {
         let _ = refresh
         let all = NSFontManager.shared.availableFontFamilies.sorted()
         let mine = UserFonts.families()
-        HStack(spacing: 6) {
-            Picker("", selection: $family) {
-                if !mine.isEmpty {
-                    Section("Mes polices") { ForEach(mine, id: \.self) { Text($0).tag($0) } }
-                }
-                Section("Courantes") {
-                    ForEach(Self.common.filter { all.contains($0) && !mine.contains($0) }, id: \.self) { Text($0).tag($0) }
-                }
-                Section("Toutes les polices du Mac") {
-                    ForEach(all.filter { !Self.common.contains($0) && !mine.contains($0) }, id: \.self) { Text($0).tag($0) }
-                }
+        ToolMenu(title: family) {
+            if !mine.isEmpty {
+                Section("Mes polices") { ForEach(mine, id: \.self) { f in Button(f) { family = f } } }
             }
-            .labelsHidden()
-            Button {
+            Section("Courantes") {
+                ForEach(Self.common.filter { all.contains($0) && !mine.contains($0) }, id: \.self) { f in Button(f) { family = f } }
+            }
+            Menu("Toutes les polices du Mac") {
+                ForEach(all.filter { !Self.common.contains($0) && !mine.contains($0) }, id: \.self) { f in Button(f) { family = f } }
+            }
+            Divider()
+            Button("Ajouter une police (.ttf, .otf)…") {
                 if let fam = UserFonts.importFont() { family = fam; refresh += 1 }
-            } label: { Image(systemName: "plus").uiFont(11, weight: .semibold) }
-            .buttonStyle(OutlineButton(compact: true))
-            .help("Ajouter une police (fichier .ttf, .otf ou .ttc)")
+            }
         }
     }
 }
@@ -589,48 +729,30 @@ enum UserFonts {
     }
 }
 
-/// Aperçu de la mise en forme, avec un petit cours d'exemple.
-struct FormatPreview: View {
-    let f: FormatPrefs
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("APERÇU").uiFont(10.5, weight: .bold).foregroundStyle(.secondary)
-            SelectableRichText(markdown: sample, size: 12, maxWidth: 560, format: f)
-                .uiHeight(170)
-                .background(Color.softer, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-        }
-    }
-
-    private var sample: String {
-        func num(_ i: Int, _ k: Int) -> String {
-            guard i < f.levels.count else { return "" }
-            return FormatPrefs.number(f.levels[i].numbering, k).map { $0 + " " } ?? ""
-        }
-        var lines: [String] = []
-        let titles = ["La révocation du mandat", "Le principe", "Une liberté d'ordre public", "La révocation ad nutum"]
-        for i in 0..<min(f.levels.count, 4) { lines.append(String(repeating: "#", count: i + 1) + " " + num(i, 1) + titles[i]) }
-        var body = "La révocation est libre (art. 2004 C. civ.)."
-        if let h = f.activeHighlights.first { body = "<mark n=\"1\">La révocation</mark> est libre (art. 2004 C. civ.)."; _ = h }
-        if !f.activeUnderlines.isEmpty { body += " Le mandant peut <u>y mettre fin à tout moment</u>." }
-        if f.activeElements.count >= 2 { body += " <e n=\"2\">Par exemple, un agent révoqué sans préavis.</e>" }
-        if f.activeElements.count >= 1 { body = "<e n=\"1\">Révocation</e> : " + body }
-        lines.append(body)
-        return lines.joined(separator: "\n")
-    }
-}
-
-/// Taille de police, en points.
+/// Taille de police, en points : « −  12 pt  + », 28 de haut.
 struct SizeField: View {
     @Binding var value: Double
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
+            step("minus") { value = max(6, value - 0.5) }
             TextField("", value: $value, format: .number.precision(.fractionLength(0...1)))
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
-                .uiFrame(width: 44)
-            Text("pt").uiFont(12).foregroundStyle(.secondary)
-            Stepper("", value: $value, in: 6...48, step: 0.5).labelsHidden()
+                .uiFont(12.5)
+                .uiFrame(width: 30)
+            Text("pt").uiFont(12).foregroundStyle(.secondary).uiPadding(.leading, 3)
+            step("plus") { value = min(72, value + 0.5) }
         }
+        .uiHeight(28)
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+    private func step(_ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).uiFont(9.5, weight: .bold).foregroundStyle(.secondary)
+                .uiFrame(width: 24, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 }
