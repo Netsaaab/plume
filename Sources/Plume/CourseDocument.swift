@@ -106,7 +106,16 @@ enum RichText {
     /// Met un texte mis en forme dans le presse-papiers (RTF, texte noir) et sa version simple.
     static func put(_ a: NSAttributedString, plain: String) {
         let doc = NSMutableAttributedString(attributedString: a)
-        doc.addAttribute(.foregroundColor, value: NSColor.black, range: NSRange(location: 0, length: doc.length))
+        let all = NSRange(location: 0, length: doc.length)
+        doc.addAttribute(.foregroundColor, value: NSColor.black, range: all)
+        // espacement avant et après les paragraphes : 0 pt, pour que le texte collé dans Word ou Pages
+        // prenne la mise en forme du document sans grands blancs
+        doc.enumerateAttribute(.paragraphStyle, in: all) { value, range, _ in
+            let ps = ((value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+            ps.paragraphSpacing = 0
+            ps.paragraphSpacingBefore = 0
+            doc.addAttribute(.paragraphStyle, value: ps, range: range)
+        }
         let pb = NSPasteboard.general
         pb.clearContents()
         if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
