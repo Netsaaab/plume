@@ -347,7 +347,7 @@ struct RecentRow: View {
                 } else {
                     Text(Fmt.long(session.duration)).uiFont(12.5).foregroundStyle(.secondary)
                 }
-                Text(Fmt.relativeDay(session.when)).uiFont(12.5).foregroundStyle(.secondary)
+                Text(Fmt.dayShort.string(from: session.when)).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                     .frame(width: 80, alignment: .trailing)
             }
             .uiFont(14)

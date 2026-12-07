@@ -66,6 +66,7 @@ final class AppState: ObservableObject {
 
     init() {
         Pref.registerDefaults()
+        TextScroll.install()
         if Demo.isOn { try? FileManager.default.removeItem(at: LibraryStore.localRootURL) }
         let lib = LibraryStore()
         library = lib

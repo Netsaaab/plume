@@ -349,7 +349,7 @@ struct CourseRow: View {
                 .opacity(hover ? 1 : 0)
                 .help("Mise en page IA de ce cours")
                 Text(Fmt.long(session.duration)).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
-                Text(Fmt.relativeDay(session.when)).foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
+                Text(Fmt.dayShort.string(from: session.when)).foregroundStyle(.secondary).lineLimit(1).frame(width: 74, alignment: .trailing)
                 CourseStatus(session: session).frame(width: 104, alignment: .trailing)
             }
             .uiFont(13.5)

@@ -243,30 +243,72 @@ enum RichText {
 
     /// Met un texte mis en forme dans le presse-papiers (RTF, texte noir) et sa version simple.
     static func put(_ a: NSAttributedString, plain: String) {
-        let doc = NSMutableAttributedString(attributedString: a)
-        // pas de paragraphes vides (ils redonneraient des blancs dans Word)
-        var i = doc.length - 1
-        let str = doc.string as NSString
-        while i > 0 {
-            if str.character(at: i) == 10, str.character(at: i - 1) == 10 { doc.deleteCharacters(in: NSRange(location: i, length: 1)) }
-            i -= 1
-        }
-        let all = NSRange(location: 0, length: doc.length)
-        documentColors(doc)
-        // espacement avant et après les paragraphes : 0 pt, pour que le texte collé dans Word ou Pages
-        // prenne la mise en forme du document sans grands blancs
-        doc.enumerateAttribute(.paragraphStyle, in: all) { value, range, _ in
-            let ps = ((value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-            ps.paragraphSpacing = 0
-            ps.paragraphSpacingBefore = 0
-            doc.addAttribute(.paragraphStyle, value: ps, range: range)
-        }
+        let doc = forDocument(a)
         let pb = NSPasteboard.general
         pb.clearContents()
-        if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
+        if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]),
+           var text = String(data: rtf, encoding: .ascii) ?? String(data: rtf, encoding: .utf8) {
+            // espacement avant / après les paragraphes écrit explicitement à 0 (sinon Word ajoute le sien)
+            text = text.replacingOccurrences(of: #"\\pard(?![a-z]|\\sa0)"#, with: #"\\pard\\sa0\\sb0"#, options: .regularExpression)
+            pb.setData(text.data(using: .ascii) ?? rtf, forType: .rtf)
+        } else if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
             pb.setData(rtf, forType: .rtf)
         }
-        pb.setString(plain, forType: .string)
+        pb.setString(doc.string, forType: .string)
+    }
+
+    /// Mise en page pour un document : aucun espacement avant / après les paragraphes,
+    /// mais une ligne vide entre deux paragraphes (les éléments d'une liste restent collés).
+    static func forDocument(_ a: NSAttributedString) -> NSMutableAttributedString {
+        let src = NSMutableAttributedString(attributedString: a)
+        documentColors(src)
+        let ns = src.string as NSString
+        var paragraphs: [NSAttributedString] = []
+        var loc = 0
+        while loc < ns.length {
+            let r = ns.paragraphRange(for: NSRange(location: loc, length: 0))
+            var body = r
+            if body.length > 0, ns.character(at: body.location + body.length - 1) == 10 { body.length -= 1 }
+            let p = src.attributedSubstring(from: body)
+            if !p.string.trimmingCharacters(in: .whitespaces).isEmpty { paragraphs.append(p) }
+            loc = r.location + max(r.length, 1)
+        }
+        func isList(_ p: NSAttributedString) -> Bool {
+            p.string.hasPrefix("•\t") || p.string.range(of: #"^\d+[.)]\t"#, options: .regularExpression) != nil
+        }
+        func inBox(_ p: NSAttributedString) -> Bool {
+            guard p.length > 0, let ps = p.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return false }
+            return !ps.textBlocks.isEmpty
+        }
+        let out = NSMutableAttributedString()
+        for (i, p) in paragraphs.enumerated() {
+            let m = NSMutableAttributedString(attributedString: p)
+            m.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: m.length)) { v, r, _ in
+                let ps = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                ps.paragraphSpacing = 0
+                ps.paragraphSpacingBefore = 0
+                m.addAttribute(.paragraphStyle, value: ps, range: r)
+            }
+            out.append(m)
+            let style = m.length > 0 ? m.attribute(.paragraphStyle, at: m.length - 1, effectiveRange: nil) : nil
+            let attrs: [NSAttributedString.Key: Any] = style.map { [.paragraphStyle: $0] } ?? [:]
+            out.append(NSAttributedString(string: "\n", attributes: attrs))
+            // une ligne vide entre deux paragraphes (sauf entre deux éléments de liste ou dans un même cadre)
+            if i + 1 < paragraphs.count {
+                let next = paragraphs[i + 1]
+                let together = (isList(p) && isList(next)) || (inBox(p) && inBox(next))
+                if !together {
+                    var plainStyle: [NSAttributedString.Key: Any] = [:]
+                    if let ps = style as? NSParagraphStyle, let c = ps.mutableCopy() as? NSMutableParagraphStyle {
+                        c.textBlocks = []
+                        plainStyle[.paragraphStyle] = c
+                    }
+                    if let f = m.attribute(.font, at: max(0, m.length - 1), effectiveRange: nil) { plainStyle[.font] = f }
+                    out.append(NSAttributedString(string: "\n", attributes: plainStyle))
+                }
+            }
+        }
+        return out
     }
 
 }

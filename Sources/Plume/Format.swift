@@ -425,6 +425,7 @@ struct FormatSheet: View {
     // MARK: plan : on glisse les niveaux pour les réordonner ; l'aperçu suit en direct
 
     @State private var dragging: UUID?
+    @State private var levelToDelete: UUID?
 
     private var plan: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -446,7 +447,7 @@ struct FormatSheet: View {
                         StyleToggles(bold: $l.bold, italic: $l.italic, underline: $l.underline)
                         SizeField(value: $l.size)
                         Spacer(minLength: 0)
-                        if f.levels.count > 1 { RemoveButton { f.levels.removeAll { $0.id == l.id } } }
+                        if f.levels.count > 1 { RemoveButton { levelToDelete = l.id } }
                     }
                     .opacity(dragging == l.id ? 0.4 : 1)
                     .onDrop(of: [.text], delegate: LevelDrop(target: l.id, levels: $f.levels, dragging: $dragging))
@@ -460,8 +461,14 @@ struct FormatSheet: View {
                     .modifier(FieldBox())
                     .uiPadding(.top, 4)
             }
-            PlanPreview(levels: f.levels, family: f.bodyFont)
-                .uiFrame(width: 230)
+        }
+        .confirmationDialog("Supprimer le niveau \((f.levels.firstIndex { $0.id == levelToDelete } ?? 0) + 1) du plan ?",
+                            isPresented: Binding(get: { levelToDelete != nil }, set: { if !$0 { levelToDelete = nil } })) {
+            Button("Supprimer", role: .destructive) {
+                f.levels.removeAll { $0.id == levelToDelete }
+                levelToDelete = nil
+            }
+            Button("Annuler", role: .cancel) { levelToDelete = nil }
         }
     }
 

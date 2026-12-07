@@ -218,7 +218,7 @@ struct CourseView: View {
                     AICourseBar(session: s, web: $aiWeb)
                 } else if searching || !find.isEmpty {
                     let found = matches(s)
-                    SearchField(prompt: "Chercher dans ce cours", text: $find)
+                    SearchField(prompt: "Chercher dans ce cours", text: $find, autofocus: true)
                         .uiFrame(width: 190)
                         .onSubmit { step(1, found.count) }
                         .onExitCommand { find = ""; searching = false }
@@ -250,6 +250,7 @@ struct CourseView: View {
                     IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
                 Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
+                Button("") { tab = 0; searching = true }.keyboardShortcut("f", modifiers: .control).hidden().uiFrame(width: 0)
                 if tab != 1 { moreMenu(s) }
             }
             .uiPadding(.top, 16)
