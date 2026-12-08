@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -163,6 +164,14 @@ struct CourseView: View {
                 // on écrit dans un champ (recherche, consigne…) : l'espace reste une espace
                 if let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable { return e }
                 if NSApp.keyWindow?.firstResponder is NSTextField { return e }
+                // une page web (site de l'IA, navigateur intégré) : l'espace va à la page (écrire, faire défiler)
+                var v = (e.window?.firstResponder ?? NSApp.keyWindow?.firstResponder) as? NSView
+                while let cur = v {
+                    if cur is WKWebView { return e }
+                    v = cur.superview
+                }
+                // la touche vient d'une autre fenêtre que celle du cours
+                if let w = e.window, w.attachedSheet != nil || w.isSheet || w is NSPanel { return e }
                 player.toggle()
                 return nil
             }
