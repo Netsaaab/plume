@@ -4,22 +4,21 @@ import UniformTypeIdentifiers
 import SwiftUI
 
 /// Mise en forme choisie par l'utilisateur, ajoutée à toutes les consignes de mise en page IA :
-/// surlignages (une couleur par chose), soulignement, couleurs et styles des éléments, plan (niveau par niveau),
-/// police et taille du texte. L'IA marque le texte ; Plume applique les vraies couleurs et polices
-/// à l'écran et quand on copie vers Word ou Pages.
+/// des règles (« les définitions » : surligné, encadré, souligné, couleur, gras, italique), le plan niveau par niveau
+/// (avec les mêmes réglages), et le texte (police, taille, interligne, alignement, puces).
+/// L'IA marque le texte ; Plume applique les vraies couleurs et polices à l'écran et quand on copie vers Word ou Pages.
 struct FormatPrefs: Codable, Equatable {
-    struct Mark: Codable, Equatable, Identifiable {
+    /// Une chose à repérer dans le texte, et comment l'afficher.
+    struct Rule: Codable, Equatable, Identifiable {
         var id = UUID()
         var what: String
-        var color: String
-    }
-    struct Element: Codable, Equatable, Identifiable {
-        var id = UUID()
-        var name: String
-        var color: String
+        var highlight: String? = nil
+        var box: String? = nil
+        var underline = false
+        var color: String? = nil
         var bold = false
         var italic = false
-        var underline = false
+        var hasStyle: Bool { highlight != nil || box != nil || underline || color != nil || bold || italic }
     }
     struct Level: Codable, Equatable, Identifiable {
         var id = UUID()
@@ -30,50 +29,102 @@ struct FormatPrefs: Codable, Equatable {
         var underline = false
         var font: String
         var size: Double
+        var highlight: String? = nil
+        var box: String? = nil
     }
+    // anciennes rubriques (Surligner, Encadrer, Souligner, Couleurs et styles), lues pour les reprendre en règles
+    private struct OldMark: Codable { var what: String; var color: String }
+    private struct OldElement: Codable { var name: String; var color: String; var bold: Bool?; var italic: Bool?; var underline: Bool? }
 
     var enabled = true
-    var highlights: [Mark]
-    /// Ce qu'il faut encadrer, avec la couleur du cadre.
-    var boxes: [Mark] = []
-    var underlines: [String]
-    var elements: [Element]
+    var rules: [Rule]
     var levels: [Level]
     var bodyFont: String
     var bodySize: Double
+    var lineSpacing: Double = 1
+    var justify = false
+    var bullet = "•"
     var details = ""
 
     static let key = "ai.format"
+    static let bullets = ["•", "–", "▸", "○"]
+    static let spacings: [(Double, String)] = [(1, "Simple"), (1.15, "1,15"), (1.5, "1,5"), (2, "Double")]
 
-    init(enabled: Bool = true, highlights: [Mark], boxes: [Mark] = [], underlines: [String], elements: [Element], levels: [Level],
-         bodyFont: String, bodySize: Double, details: String = "") {
-        self.enabled = enabled; self.highlights = highlights; self.boxes = boxes; self.underlines = underlines
-        self.elements = elements; self.levels = levels; self.bodyFont = bodyFont; self.bodySize = bodySize; self.details = details
+    init(enabled: Bool = true, rules: [Rule], levels: [Level], bodyFont: String, bodySize: Double,
+         lineSpacing: Double = 1, justify: Bool = false, bullet: String = "•", details: String = "") {
+        self.enabled = enabled; self.rules = rules; self.levels = levels; self.bodyFont = bodyFont; self.bodySize = bodySize
+        self.lineSpacing = lineSpacing; self.justify = justify; self.bullet = bullet; self.details = details
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, rules, levels, bodyFont, bodySize, lineSpacing, justify, bullet, details
+        case highlights, boxes, underlines, elements
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = FormatPrefs.defaults
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        highlights = try c.decodeIfPresent([Mark].self, forKey: .highlights) ?? d.highlights
-        boxes = try c.decodeIfPresent([Mark].self, forKey: .boxes) ?? []
-        underlines = try c.decodeIfPresent([String].self, forKey: .underlines) ?? []
-        elements = try c.decodeIfPresent([Element].self, forKey: .elements) ?? d.elements
-        levels = try c.decodeIfPresent([Level].self, forKey: .levels) ?? d.levels
+        levels = (try? c.decodeIfPresent([Level].self, forKey: .levels)) ?? d.levels
         bodyFont = try c.decodeIfPresent(String.self, forKey: .bodyFont) ?? d.bodyFont
         bodySize = try c.decodeIfPresent(Double.self, forKey: .bodySize) ?? d.bodySize
+        lineSpacing = try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 1
+        justify = try c.decodeIfPresent(Bool.self, forKey: .justify) ?? false
+        bullet = try c.decodeIfPresent(String.self, forKey: .bullet) ?? "•"
         details = try c.decodeIfPresent(String.self, forKey: .details) ?? ""
+        if let r = try? c.decodeIfPresent([Rule].self, forKey: .rules) {
+            rules = r
+        } else if c.contains(.highlights) || c.contains(.elements) || c.contains(.boxes) || c.contains(.underlines) {
+            rules = Self.migrate(highlights: (try? c.decodeIfPresent([OldMark].self, forKey: .highlights)) ?? [],
+                                 boxes: (try? c.decodeIfPresent([OldMark].self, forKey: .boxes)) ?? [],
+                                 underlines: (try? c.decodeIfPresent([String].self, forKey: .underlines)) ?? [],
+                                 elements: (try? c.decodeIfPresent([OldElement].self, forKey: .elements)) ?? [])
+        } else {
+            rules = d.rules
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(rules, forKey: .rules)
+        try c.encode(levels, forKey: .levels)
+        try c.encode(bodyFont, forKey: .bodyFont)
+        try c.encode(bodySize, forKey: .bodySize)
+        try c.encode(lineSpacing, forKey: .lineSpacing)
+        try c.encode(justify, forKey: .justify)
+        try c.encode(bullet, forKey: .bullet)
+        try c.encode(details, forKey: .details)
+    }
+
+    /// Les anciennes rubriques deviennent des règles ; un élément coloré qui porte le même nom
+    /// qu'une chose surlignée s'y ajoute (« les définitions » surlignées + « Définitions » en gras → une seule règle).
+    private static func migrate(highlights: [OldMark], boxes: [OldMark], underlines: [String], elements: [OldElement]) -> [Rule] {
+        func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces) }
+        var out: [Rule] = []
+        for m in highlights where !clean(m.what).isEmpty { out.append(Rule(what: m.what, highlight: m.color)) }
+        for m in boxes where !clean(m.what).isEmpty { out.append(Rule(what: m.what, box: m.color)) }
+        for u in underlines where !clean(u).isEmpty { out.append(Rule(what: u, underline: true)) }
+        for e in elements where !clean(e.name).isEmpty {
+            let key = clean(e.name).lowercased()
+            if let i = out.firstIndex(where: { $0.what.lowercased().contains(key) }) {
+                out[i].color = e.color; out[i].bold = e.bold ?? false; out[i].italic = e.italic ?? false
+                if e.underline ?? false { out[i].underline = true }
+            } else {
+                out.append(Rule(what: "les " + key, underline: e.underline ?? false, color: e.color,
+                                bold: e.bold ?? false, italic: e.italic ?? false))
+            }
+        }
+        return out
     }
 
     static let numberings = ["I.", "A.", "1.", "a)", "1.1", "1°", "§ 1.", "Partie 1 –", "Titre 1 –", "Chapitre 1 –", "—", "•", "Sans numéro"]
 
     static var defaults: FormatPrefs {
         FormatPrefs(
-            highlights: [Mark(what: "les définitions", color: "#FDE68A")],
-            underlines: [],
-            elements: [Element(name: "Définitions", color: "#16181D", bold: true),
-                       Element(name: "Exemples", color: "#047857", italic: true),
-                       Element(name: "Citations", color: "#6B7280", italic: true)],
+            rules: [Rule(what: "les définitions", highlight: "#FDE68A", bold: true),
+                    Rule(what: "les exemples", color: "#047857", italic: true),
+                    Rule(what: "les citations", color: "#6B7280", italic: true)],
             levels: [Level(numbering: "I.", color: "#1E3A8A", font: "Helvetica Neue", size: 16),
                      Level(numbering: "A.", color: "#1E3A8A", font: "Helvetica Neue", size: 14),
                      Level(numbering: "1.", color: "#16181D", font: "Helvetica Neue", size: 12.5),
@@ -84,10 +135,8 @@ struct FormatPrefs: Codable, Equatable {
     /// Sobre : noir et blanc, sans surlignage.
     static var sober: FormatPrefs {
         var f = defaults
-        f.highlights = []
-        f.elements = [Element(name: "Définitions", color: "#000000", bold: true),
-                      Element(name: "Exemples", color: "#000000", italic: true)]
-        for i in f.levels.indices { f.levels[i].color = "#000000" }
+        f.rules = [Rule(what: "les définitions", bold: true), Rule(what: "les exemples", italic: true)]
+        for i in f.levels.indices { f.levels[i].color = "#000000"; f.levels[i].highlight = nil; f.levels[i].box = nil }
         return f
     }
 
@@ -104,10 +153,8 @@ struct FormatPrefs: Codable, Equatable {
         }
     }
 
-    var activeHighlights: [Mark] { highlights.filter { !$0.what.trimmingCharacters(in: .whitespaces).isEmpty } }
-    var activeBoxes: [Mark] { boxes.filter { !$0.what.trimmingCharacters(in: .whitespaces).isEmpty } }
-    var activeUnderlines: [String] { underlines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
-    var activeElements: [Element] { elements.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty } }
+    /// Les règles qui comptent : quelque chose à repérer, et au moins un style. Leur rang donne le n° des balises.
+    var activeRules: [Rule] { rules.filter { !$0.what.trimmingCharacters(in: .whitespaces).isEmpty && $0.hasStyle } }
 
     /// Ce qui s'ajoute à la consigne envoyée à l'IA.
     var prompt: String {
@@ -122,17 +169,12 @@ struct FormatPrefs: Codable, Equatable {
         }
         let d = details.trimmingCharacters(in: .whitespacesAndNewlines)
         if !d.isEmpty { lines.append("- Précisions sur le plan : \(d)") }
-        for (i, m) in activeHighlights.enumerated() {
-            lines.append("- Entoure \(m.what) avec <mark n=\"\(i + 1)\">…</mark>.")
-        }
-        for (i, b) in activeBoxes.enumerated() {
-            lines.append("- Mets \(b.what) dans un paragraphe à part, entouré de <box n=\"\(i + 1)\">…</box>.")
-        }
-        if !activeUnderlines.isEmpty {
-            lines.append("- Entoure \(activeUnderlines.joined(separator: ", ")) avec <u>…</u>.")
-        }
-        for (i, e) in activeElements.enumerated() {
-            lines.append("- Entoure chaque élément du type « \(e.name) » avec <e n=\"\(i + 1)\">…</e>.")
+        for (i, r) in activeRules.enumerated() {
+            if r.box != nil {
+                lines.append("- Mets \(r.what) dans un paragraphe à part, entouré de <box n=\"\(i + 1)\">…</box>.")
+            } else {
+                lines.append("- Entoure \(r.what) avec <r n=\"\(i + 1)\">…</r>.")
+            }
         }
         guard !lines.isEmpty else { return "" }
         return "\n\nMISE EN FORME À RESPECTER :\n" + lines.joined(separator: "\n")
@@ -229,7 +271,7 @@ extension NSColor {
     }
 }
 
-// MARK: - Fenêtre « Mise en forme » (sections repliables)
+// MARK: - Fenêtre « Mise en forme » : une seule page, tout visible (proposition 122)
 
 struct FormatSheet: View {
     /// Matière du cours ouvert : le profil choisi lui sera associé.
@@ -238,8 +280,10 @@ struct FormatSheet: View {
     @State private var profiles = FormatProfiles.all()
     @State private var selected = FormatProfiles.active()?.id ?? UUID()
     @State private var f = FormatProfiles.active()?.prefs ?? FormatPrefs.current
-    @State private var open: Set<String> = ["Plan"]
     @State private var confirmDelete = false
+    @State private var renaming = false
+    @State private var dragging: UUID?
+    @State private var levelToDelete: UUID?
 
     private var name: Binding<String> {
         Binding(get: { profiles.first { $0.id == selected }?.name ?? "" },
@@ -255,212 +299,35 @@ struct FormatSheet: View {
         keep()
         selected = id
         f = profiles.first { $0.id == id }?.prefs ?? .defaults
+        renaming = false
     }
 
-    private var profileBar: some View {
-        HStack(spacing: 8) {
-            Text("Profil").uiFont(12.5).foregroundStyle(.secondary)
-            ToolMenu(icon: "paintbrush", title: profiles.first { $0.id == selected }?.name ?? "Profil") {
-                ForEach(profiles) { p in Button((p.id == selected ? "✓ " : "") + p.name) { show(p.id) } }
-                Divider()
-                Button("Nouveau profil") {
-                    keep()
-                    let p = FormatProfile(name: "Nouveau profil", prefs: .defaults)
-                    profiles.append(p); selected = p.id; f = p.prefs
+    var body: some View {
+        VStack(spacing: 0) {
+            header.uiPadding(.horizontal, 18).uiPadding(.vertical, 12)
+            Rectangle().fill(Color.line).frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    rulesSection
+                    planSection
+                    textRow
                 }
-                Button("Dupliquer ce profil") {
-                    keep()
-                    let p = FormatProfile(name: (name.wrappedValue) + " (copie)", prefs: f)
-                    profiles.append(p); selected = p.id
-                }
-                if profiles.count > 1 {
-                    Button("Supprimer ce profil…", role: .destructive) { confirmDelete = true }
-                }
+                .uiPadding(.horizontal, 18)
+                .uiPadding(.vertical, 14)
+                .disabled(!f.enabled)
+                .opacity(f.enabled ? 1 : 0.5)
             }
-            TextField("Nom du profil", text: name).modifier(FieldBox()).uiFrame(width: 220)
-            Spacer()
+            .frame(maxHeight: 600)
+            Rectangle().fill(Color.line).frame(height: 1)
+            footer.uiPadding(.horizontal, 18).uiPadding(.vertical, 12)
         }
+        .uiFrame(width: 780)
         .confirmationDialog("Supprimer le profil « \(name.wrappedValue) » ?", isPresented: $confirmDelete) {
             Button("Supprimer", role: .destructive) {
                 profiles.removeAll { $0.id == selected }
                 if let first = profiles.first { selected = first.id; f = first.prefs }
             }
             Button("Annuler", role: .cancel) {}
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Text("Mise en forme").uiFont(18, weight: .bold)
-                Spacer()
-                ToolMenu(title: "Partir de…") {
-                    Button("Coloré (par défaut)") { f = .defaults }
-                    Button("Sobre, en noir et blanc") { f = .sober }
-                }
-                Toggle("Appliquer", isOn: $f.enabled).toggleStyle(.switch).controlSize(.small).uiFont(12.5)
-            }
-            profileBar
-            Text("Ajoutée à toutes les mises en page IA. Les couleurs, polices et tailles s'appliquent dans Plume et quand tu copies vers Word ou Pages.")
-                .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    section("Surligner", summary: f.activeHighlights.isEmpty ? "rien" : "\(f.activeHighlights.count) couleur\(f.activeHighlights.count > 1 ? "s" : "")") { highlights }
-                    section("Encadrer", summary: f.activeBoxes.isEmpty ? "rien" : f.activeBoxes.map(\.what).joined(separator: ", ")) { boxes }
-                    section("Souligner", summary: f.activeUnderlines.isEmpty ? "rien" : f.activeUnderlines.joined(separator: ", ")) { underlines }
-                    section("Couleurs et styles", summary: f.activeElements.map { $0.name.lowercased() }.joined(separator: ", ")) { elements }
-                    section("Plan", summary: "\(f.levels.count) niveau\(f.levels.count > 1 ? "x" : "") · " + f.levels.map { $0.numbering.components(separatedBy: " ").first ?? "" }.joined(separator: " ")) { plan }
-                    section("Texte", summary: "\(f.bodyFont) · \(Self.pt(f.bodySize))") { body_ }
-                }
-                .disabled(!f.enabled)
-                .opacity(f.enabled ? 1 : 0.5)
-            }
-            .frame(maxHeight: 520)
-            HStack {
-                Spacer()
-                Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
-                Button("Enregistrer et utiliser") {
-                    keep()
-                    FormatProfiles.save(profiles, active: selected)
-                    FormatProfiles.activate(selected, forSubject: subject)
-                    dismiss()
-                }
-                .buttonStyle(PrimaryButton(compact: true)).keyboardShortcut(.defaultAction)
-            }
-        }
-        .uiPadding(22)
-        .uiFrame(width: 780)
-    }
-
-    static func pt(_ v: Double) -> String { (v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")) + " pt" }
-
-    // MARK: sections
-
-    private func section<C: View>(_ title: String, summary: String, @ViewBuilder _ content: () -> C) -> some View {
-        let isOpen = open.contains(title)
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { if isOpen { open.remove(title) } else { open.insert(title) } }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right").uiFont(10.5, weight: .semibold).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isOpen ? 90 : 0)).uiFrame(width: 12)
-                    Text(title).uiFont(13.5, weight: .semibold)
-                    Spacer()
-                    Text(summary).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .uiPadding(.vertical, 10)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            if isOpen {
-                VStack(alignment: .leading, spacing: 8) { content() }
-                    .uiPadding(.leading, 20)
-                    .uiPadding(.bottom, 12)
-            }
-        }
-        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
-    }
-
-    private var highlights: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach($f.highlights) { $m in
-                HStack(spacing: 8) {
-                    Swatch(hex: $m.color, palette: Swatch.light)
-                    TextField("ce qu'il faut surligner (ex. les définitions)", text: $m.what).modifier(FieldBox())
-                    RemoveButton { f.highlights.removeAll { $0.id == m.id } }
-                }
-            }
-            AddButton(title: "Ajouter un surlignage") {
-                f.highlights.append(.init(what: "", color: Swatch.light[f.highlights.count % Swatch.light.count]))
-            }
-        }
-    }
-
-    private var boxes: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach($f.boxes) { $m in
-                HStack(spacing: 8) {
-                    Swatch(hex: $m.color)
-                    TextField("ce qu'il faut encadrer (ex. les règles à retenir)", text: $m.what).modifier(FieldBox())
-                    RemoveButton { f.boxes.removeAll { $0.id == m.id } }
-                }
-            }
-            AddButton(title: "Ajouter un encadrement") {
-                f.boxes.append(.init(what: "", color: Swatch.strong[f.boxes.count % Swatch.strong.count]))
-            }
-        }
-    }
-
-    private var underlines: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(f.underlines.indices, id: \.self) { i in
-                HStack(spacing: 8) {
-                    TextField("ce qu'il faut souligner (ex. les mots importants)",
-                              text: Binding(get: { i < f.underlines.count ? f.underlines[i] : "" },
-                                            set: { if i < f.underlines.count { f.underlines[i] = $0 } }))
-                        .modifier(FieldBox())
-                    RemoveButton { if i < f.underlines.count { f.underlines.remove(at: i) } }
-                }
-            }
-            AddButton(title: "Ajouter un soulignement") { f.underlines.append("") }
-        }
-    }
-
-    private var elements: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach($f.elements) { $e in
-                HStack(spacing: 8) {
-                    TextField("Élément", text: $e.name).modifier(FieldBox()).uiFrame(width: 170)
-                    Swatch(hex: $e.color)
-                    StyleToggles(bold: $e.bold, italic: $e.italic, underline: $e.underline)
-                    Spacer(minLength: 0)
-                    RemoveButton { f.elements.removeAll { $0.id == e.id } }
-                }
-            }
-            AddButton(title: "Autre élément") { f.elements.append(.init(name: "", color: "#16181D")) }
-        }
-    }
-
-    // MARK: plan : on glisse les niveaux pour les réordonner ; l'aperçu suit en direct
-
-    @State private var dragging: UUID?
-    @State private var levelToDelete: UUID?
-
-    private var plan: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array($f.levels.enumerated()), id: \.element.id) { i, $l in
-                    HStack(spacing: 8) {
-                        Image(systemName: "line.3.horizontal")
-                            .uiFont(12).foregroundStyle(.tertiary)
-                            .uiFrame(width: 16, height: 28)
-                            .contentShape(Rectangle())
-                            .help("Glisse pour changer l'ordre")
-                            .onDrag {
-                                dragging = l.id
-                                return NSItemProvider(object: l.id.uuidString as NSString)
-                            }
-                        Text("Niveau \(i + 1)").uiFont(12.5).foregroundStyle(.secondary).frame(width: 58, alignment: .leading)
-                        NumberingField(text: $l.numbering)
-                        Swatch(hex: $l.color)
-                        StyleToggles(bold: $l.bold, italic: $l.italic, underline: $l.underline)
-                        SizeField(value: $l.size)
-                        Spacer(minLength: 0)
-                        if f.levels.count > 1 { RemoveButton { levelToDelete = l.id } }
-                    }
-                    .opacity(dragging == l.id ? 0.4 : 1)
-                    .onDrop(of: [.text], delegate: LevelDrop(target: l.id, levels: $f.levels, dragging: $dragging))
-                }
-                AddButton(title: "Ajouter un niveau") {
-                    let last = f.levels.last
-                    f.levels.append(.init(numbering: "—", color: last?.color ?? "#16181D", bold: false,
-                                          font: f.bodyFont, size: max(f.bodySize, (last?.size ?? 12) - 0.5)))
-                }
-                TextField("Précisions sur ton plan (ex. « deux parties, deux sous-parties », « une introduction »)", text: $f.details)
-                    .modifier(FieldBox())
-                    .uiPadding(.top, 4)
-            }
         }
         .confirmationDialog("Supprimer le niveau \((f.levels.firstIndex { $0.id == levelToDelete } ?? 0) + 1) du plan ?",
                             isPresented: Binding(get: { levelToDelete != nil }, set: { if !$0 { levelToDelete = nil } })) {
@@ -472,16 +339,176 @@ struct FormatSheet: View {
         }
     }
 
-    private var body_: some View {
+    static func pt(_ v: Double) -> String { (v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")) + " pt" }
+
+    // MARK: en-tête et pied
+
+    private var header: some View {
         HStack(spacing: 8) {
-            Text("Texte courant").uiFont(12.5).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
-            FontMenu(family: $f.bodyFont)
-            SizeField(value: $f.bodySize)
+            Text("Mise en forme").uiFont(16, weight: .bold)
+            Spacer(minLength: 12)
+            if renaming {
+                TextField("Nom du profil", text: name).modifier(FieldBox()).uiFrame(width: 200)
+                    .onSubmit { renaming = false }
+                Button("OK") { renaming = false }.buttonStyle(OutlineButton(compact: true))
+            } else {
+                ToolMenu(icon: "paintbrush", title: "Profil : " + name.wrappedValue) {
+                    ForEach(profiles) { p in Button((p.id == selected ? "✓ " : "") + p.name) { show(p.id) } }
+                    Divider()
+                    Button("Dupliquer ce profil") {
+                        keep()
+                        let p = FormatProfile(name: name.wrappedValue + " (copie)", prefs: f)
+                        profiles.append(p); selected = p.id
+                    }
+                    Menu("Repartir de…") {
+                        Button("Coloré (par défaut)") { f = .defaults }
+                        Button("Sobre, en noir et blanc") { f = .sober }
+                    }
+                    if profiles.count > 1 {
+                        Divider()
+                        Button("Supprimer ce profil…", role: .destructive) { confirmDelete = true }
+                    }
+                }
+                TextLink(title: "Renommer") { renaming = true }
+                TextLink(title: "Nouveau") {
+                    keep()
+                    let p = FormatProfile(name: "Nouveau profil", prefs: .defaults)
+                    profiles.append(p); selected = p.id; f = p.prefs; renaming = true
+                }
+            }
+            Toggle("Appliquer", isOn: $f.enabled).toggleStyle(.switch).controlSize(.small).uiFont(12)
+                .uiPadding(.leading, 6)
         }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Text("S'applique dans Plume et quand tu copies vers Word ou Pages.").uiFont(11.5).foregroundStyle(.secondary)
+            Spacer()
+            Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
+            Button("Enregistrer et utiliser") {
+                keep()
+                FormatProfiles.save(profiles, active: selected)
+                FormatProfiles.activate(selected, forSubject: subject)
+                dismiss()
+            }
+            .buttonStyle(PrimaryButton(compact: true)).keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private func title(_ t: String, _ hint: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(t).uiFont(13, weight: .semibold)
+            Text(hint).uiFont(11.5).foregroundStyle(.secondary)
+        }
+    }
+
+    private func colHead(_ t: String, _ w: CGFloat) -> some View {
+        Text(t).uiFont(10.5).foregroundStyle(.secondary).lineLimit(1).uiFrame(width: w)
+    }
+
+    /// Les colonnes communes : surligné, encadré, souligné, couleur, G I.
+    private var styleHeads: some View {
+        HStack(spacing: 6) {
+            colHead("Surl.", 28); colHead("Cadre", 28); colHead("Soul.", 28); colHead("Coul.", 28); colHead("G  I", 53)
+        }
+    }
+
+    // MARK: dans le texte
+
+    private var rulesSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            title("Dans le texte", "ce que l'IA doit repérer, et comment l'afficher")
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                styleHeads
+                Color.clear.uiFrame(width: 28, height: 1)
+            }
+            ForEach($f.rules) { $r in
+                HStack(spacing: 6) {
+                    TextField("ce qu'il faut repérer (ex. les définitions)", text: $r.what).modifier(FieldBox())
+                    ColorChoice(hex: $r.highlight, kind: .highlight)
+                    ColorChoice(hex: $r.box, kind: .box)
+                    UnderlineToggle(on: $r.underline)
+                    ColorChoice(hex: $r.color, kind: .text)
+                    BoldItalic(bold: $r.bold, italic: $r.italic)
+                    RemoveButton { f.rules.removeAll { $0.id == r.id } }
+                }
+            }
+            AddButton(title: "Ajouter une règle") { f.rules.append(.init(what: "")) }
+        }
+    }
+
+    // MARK: plan : on glisse ⋮⋮ pour réordonner ; un titre se règle comme une règle
+
+    private var planSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            title("Plan", "glisse ≡ pour réordonner")
+            HStack(spacing: 6) {
+                Color.clear.uiFrame(width: 16, height: 1)
+                colHead("Numéro", 96)
+                styleHeads
+                colHead("Taille", 96)
+                Spacer(minLength: 0)
+            }
+            ForEach($f.levels) { $l in
+                HStack(spacing: 6) {
+                    Image(systemName: "line.3.horizontal")
+                        .uiFont(12).foregroundStyle(.tertiary)
+                        .uiFrame(width: 16, height: 28)
+                        .contentShape(Rectangle())
+                        .help("Glisse pour changer l'ordre")
+                        .onDrag {
+                            dragging = l.id
+                            return NSItemProvider(object: l.id.uuidString as NSString)
+                        }
+                    NumberingField(text: $l.numbering, width: 96)
+                    ColorChoice(hex: $l.highlight, kind: .highlight)
+                    ColorChoice(hex: $l.box, kind: .box)
+                    UnderlineToggle(on: $l.underline)
+                    ColorChoice(hex: Binding(get: { l.color }, set: { $l.wrappedValue.color = $0 ?? "#16181D" }), kind: .text, allowsNone: false)
+                    BoldItalic(bold: $l.bold, italic: $l.italic)
+                    SizeField(value: $l.size).uiFrame(width: 96)
+                    Spacer(minLength: 0)
+                    if f.levels.count > 1 { RemoveButton { levelToDelete = l.id } }
+                }
+                .opacity(dragging == l.id ? 0.4 : 1)
+                .onDrop(of: [.text], delegate: LevelDrop(target: l.id, levels: $f.levels, dragging: $dragging))
+            }
+            AddButton(title: "Ajouter un niveau") {
+                let last = f.levels.last
+                f.levels.append(.init(numbering: "—", color: last?.color ?? "#16181D", bold: false,
+                                      font: f.bodyFont, size: max(f.bodySize, (last?.size ?? 12) - 0.5)))
+            }
+            TextField("Précisions (ex. « deux parties, deux sous-parties », « une introduction »)", text: $f.details)
+                .modifier(FieldBox())
+        }
+    }
+
+    // MARK: texte : tout sur une ligne
+
+    private var textRow: some View {
+        HStack(spacing: 8) {
+            Text("Texte").uiFont(13, weight: .semibold).uiPadding(.trailing, 4)
+            FontMenu(family: $f.bodyFont).uiMaxWidth(170, alignment: .leading).fixedSize()
+            SizeField(value: $f.bodySize)
+            Text("Interligne").uiFont(11.5).foregroundStyle(.secondary).uiPadding(.leading, 4)
+            ToolMenu(title: FormatPrefs.spacings.first { $0.0 == f.lineSpacing }?.1 ?? String(f.lineSpacing)) {
+                ForEach(FormatPrefs.spacings, id: \.0) { s in Button(s.1) { f.lineSpacing = s.0 } }
+            }
+            .fixedSize()
+            Segments(options: ["Gauche", "Justifié"], selection: Binding(get: { f.justify ? "Justifié" : "Gauche" },
+                                                                          set: { f.justify = $0 == "Justifié" }))
+            Text("Puces").uiFont(11.5).foregroundStyle(.secondary).uiPadding(.leading, 4)
+            Segments(options: FormatPrefs.bullets, selection: $f.bullet, cell: 26)
+            Spacer(minLength: 0)
+        }
+        .uiPadding(.top, 8)
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 }
 
-/// Réordonne les niveaux pendant qu'on glisse (l'aperçu suit).
+/// Réordonne les niveaux pendant qu'on glisse.
 struct LevelDrop: DropDelegate {
     let target: UUID
     @Binding var levels: [FormatPrefs.Level]
@@ -499,31 +526,134 @@ struct LevelDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool { dragging = nil; return true }
 }
 
-/// Aperçu du plan : un titre d'exemple par niveau, avec sa numérotation, sa taille, sa couleur et son style.
-struct PlanPreview: View {
-    let levels: [FormatPrefs.Level]
-    let family: String
-    private let titles = ["La révocation du mandat", "Le principe", "Une liberté d'ordre public",
-                          "La révocation ad nutum", "Les exceptions", "Le mandat d'intérêt commun"]
+/// Petit bouton texte (« Renommer », « Nouveau »).
+struct TextLink: View {
+    let title: String
+    let action: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("APERÇU DU PLAN").uiFont(10.5, weight: .bold).foregroundStyle(.secondary)
-            ForEach(Array(levels.enumerated()), id: \.element.id) { i, l in
-                let num = FormatPrefs.number(l.numbering, 1).map { $0 + " " } ?? ""
-                Text(num + titles[min(i, titles.count - 1)])
-                    .font(.custom(family, size: min(CGFloat(l.size), 20)))
-                    .fontWeight(l.bold ? .bold : .regular)
-                    .italic(l.italic)
-                    .underline(l.underline)
-                    .foregroundStyle(Color(hex: l.color))
-                    .lineLimit(2)
-                    .padding(.leading, CGFloat(i) * 12)
+        Button(action: action) {
+            Text(title).uiFont(12).foregroundStyle(.secondary)
+                .uiPadding(.horizontal, 6).uiHeight(28).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .hoverFill(RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+/// Une couleur facultative : surlignage (bande de couleur), cadre (contour), ou couleur du texte (« A »).
+/// Vide : un trait barré (surlignage), un cadre en pointillés, ou « A » de la couleur du texte.
+struct ColorChoice: View {
+    enum Kind { case highlight, box, text }
+    @Binding var hex: String?
+    let kind: Kind
+    var allowsNone = true
+    @State private var open = false
+
+    private var palette: [String] { kind == .highlight ? Swatch.light + Swatch.strong : Swatch.strong + Swatch.light }
+    private var help: String { kind == .highlight ? "Surligner" : kind == .box ? "Encadrer" : "Couleur du texte" }
+    private var noneTitle: String { kind == .highlight ? "Pas de surlignage" : kind == .box ? "Pas de cadre" : "Couleur du texte" }
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            ZStack {
+                switch kind {
+                case .highlight:
+                    if let hex { RoundedRectangle(cornerRadius: 2).fill(Color(hex: hex)).uiFrame(width: 16, height: 9) }
+                    else { Rectangle().fill(Color.secondary.opacity(0.45)).frame(height: 1).uiFrame(width: 14).rotationEffect(.degrees(-35)) }
+                case .box:
+                    if let hex { RoundedRectangle(cornerRadius: 2).stroke(Color(hex: hex), lineWidth: 1.6).uiFrame(width: 14, height: 11) }
+                    else { RoundedRectangle(cornerRadius: 2).stroke(Color.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [2, 2])).uiFrame(width: 14, height: 11) }
+                case .text:
+                    Text("A").uiFont(13, weight: .bold).foregroundStyle(hex.map { Color(hex: $0) } ?? Color.primary)
+                }
+            }
+            .uiFrame(width: 28, height: 28)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help(help)
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                if allowsNone {
+                    Button { hex = nil; open = false } label: {
+                        Label(noneTitle, systemImage: hex == nil ? "checkmark" : "circle.slash").font(.system(size: 12))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(24), spacing: 6), count: 8), spacing: 6) {
+                    ForEach(palette, id: \.self) { c in
+                        let on = c.uppercased() == hex?.uppercased()
+                        Button { hex = c; open = false } label: {
+                            RoundedRectangle(cornerRadius: 5).fill(Color(hex: c))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(on ? Color.primary : Color.primary.opacity(0.12), lineWidth: on ? 2 : 1))
+                                .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                ColorPicker("Autre couleur…", selection: Binding(get: { Color(hex: hex ?? "#16181D") }, set: { hex = $0.hexString }), supportsOpacity: false)
+                    .font(.system(size: 12))
+            }
+            .padding(12)
+        }
+    }
+}
+
+/// Souligné : un bouton « S », 28 × 28.
+struct UnderlineToggle: View {
+    @Binding var on: Bool
+    var body: some View {
+        Button { on.toggle() } label: {
+            Text("S").underline().uiFont(12)
+                .foregroundStyle(on ? Color.page : Color.secondary)
+                .uiFrame(width: 28, height: 28)
+                .background(on ? Color.primary : Color.page, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help("Souligner")
+    }
+}
+
+/// Gras / italique : deux boutons collés.
+struct BoldItalic: View {
+    @Binding var bold: Bool
+    @Binding var italic: Bool
+    var body: some View {
+        StyleToggles(bold: $bold, italic: $italic, underline: .constant(false), showsUnderline: false)
+    }
+}
+
+/// Choix parmi quelques options, en boutons collés (« Gauche | Justifié », « • – ▸ ○ »).
+struct Segments: View {
+    let options: [String]
+    @Binding var selection: String
+    var cell: CGFloat? = nil
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { i, o in
+                if i > 0 { Rectangle().fill(Color.line).frame(width: 1) }
+                Button { selection = o } label: {
+                    label(o)
+                        .foregroundStyle(selection == o ? Color.page : Color.primary)
+                        .background(selection == o ? Color.primary : Color.clear)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
             }
         }
-        .uiPadding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.softer, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+        .uiHeight(28)
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+    @ViewBuilder private func label(_ o: String) -> some View {
+        if let cell { Text(o).uiFont(12).uiFrame(width: cell, height: 28) }
+        else { Text(o).uiFont(12).uiPadding(.horizontal, 9).uiFrame(height: 28) }
     }
 }
 
@@ -611,6 +741,7 @@ struct Swatch: View {
 /// Numérotation libre, avec des idées dans un petit menu.
 struct NumberingField: View {
     @Binding var text: String
+    var width: CGFloat = 130
     var body: some View {
         HStack(spacing: 0) {
             TextField("ex. Titre 1 –", text: $text).textFieldStyle(.plain).uiFont(12.5)
@@ -624,7 +755,7 @@ struct NumberingField: View {
         }
         .uiPadding(.horizontal, 9)
         .uiHeight(28)
-        .uiFrame(width: 130)
+        .uiFrame(width: width)
         .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
     }
@@ -635,13 +766,16 @@ struct StyleToggles: View {
     @Binding var bold: Bool
     @Binding var italic: Bool
     @Binding var underline: Bool
+    var showsUnderline = true
     var body: some View {
         HStack(spacing: 0) {
             one("G", $bold, help: "Gras") { $0.bold() }
             Rectangle().fill(Color.line).frame(width: 1)
             one("I", $italic, help: "Italique") { $0.italic() }
-            Rectangle().fill(Color.line).frame(width: 1)
-            one("S", $underline, help: "Souligné") { $0.underline() }
+            if showsUnderline {
+                Rectangle().fill(Color.line).frame(width: 1)
+                one("S", $underline, help: "Souligné") { $0.underline() }
+            }
         }
         .uiHeight(28)
         .background(Color.page, in: RoundedRectangle(cornerRadius: 7))

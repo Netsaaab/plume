@@ -19,11 +19,14 @@ enum RichText {
         return f
     }
 
-    private static func paragraph(before: CGFloat, after: CGFloat, indent: CGFloat = 0, head: CGFloat? = nil) -> NSParagraphStyle {
+    private static func paragraph(before: CGFloat, after: CGFloat, indent: CGFloat = 0, head: CGFloat? = nil,
+                                  multiple: CGFloat = 1, align: NSTextAlignment = .natural) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
         p.paragraphSpacingBefore = before
         p.paragraphSpacing = after
-        p.lineSpacing = 2
+        p.lineSpacing = multiple > 1 ? 0 : 2
+        p.lineHeightMultiple = multiple
+        p.alignment = align
         p.firstLineHeadIndent = head ?? indent
         p.headIndent = indent
         return p
@@ -40,27 +43,32 @@ enum RichText {
     }
 
     /// Une ligne : gras (**…**), italique (*…*), et les marques de la mise en forme :
-    /// <mark n="1">…</mark> (surligné), <u>…</u> (souligné), <e n="1">…</e> (élément coloré).
+    /// <r n="1">…</r> (la règle n° 1 : surlignée, colorée, soulignée…), et les anciennes balises
+    /// <mark n="1">, <u>, <e n="1"> des mises en page faites avant les règles.
     private static func inline(_ text: String, look: Look, style: NSParagraphStyle, fmt: FormatPrefs) -> NSAttributedString {
         let out = NSMutableAttributedString()
         var rest = Substring(text)
         var isBold = false, isItalic = false, isUnder = false
-        var hl: Int?, el: Int?
+        var rule: FormatPrefs.Rule?
         var buffer = ""
-        let marks = fmt.enabled ? fmt.activeHighlights : []
-        let elements = fmt.enabled ? fmt.activeElements : []
+        let rules = fmt.enabled ? fmt.activeRules : []
+        let highlighted = rules.filter { $0.highlight != nil }
+        let colored = rules.filter { $0.highlight == nil && $0.box == nil }
         func number(_ tag: Substring) -> Int {
             if let r = tag.range(of: #"\d+"#, options: .regularExpression) { return Int(tag[r]) ?? 1 }
             return 1
         }
+        func pick(_ list: [FormatPrefs.Rule], _ n: Int) -> FormatPrefs.Rule? {
+            n >= 1 && n <= list.count ? list[n - 1] : list.first
+        }
         func flush() {
             guard !buffer.isEmpty else { return }
-            let e = el.flatMap { $0 >= 1 && $0 <= elements.count ? elements[$0 - 1] : nil }
+            let e = rule
             var attrs: [NSAttributedString.Key: Any] = [
                 .font: font(look.size, bold: look.bold || isBold || (e?.bold ?? false), italic: look.italic || isItalic || (e?.italic ?? false), family: look.family),
                 .paragraphStyle: style]
-            if let e {
-                attrs[.foregroundColor] = NSColor(hexString: e.color)
+            if let c = e?.color {
+                attrs[.foregroundColor] = NSColor(hexString: c)
                 attrs[keepColor] = true
             } else if let c = look.color {
                 attrs[.foregroundColor] = c
@@ -69,8 +77,7 @@ enum RichText {
                 attrs[.foregroundColor] = NSColor.textColor
             }
             if look.underline || isUnder || (e?.underline ?? false) { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            if let h = hl, h >= 1, h <= marks.count { attrs[.backgroundColor] = NSColor(hexString: marks[h - 1].color) }
-            else if hl != nil, let first = marks.first { attrs[.backgroundColor] = NSColor(hexString: first.color) }
+            if let h = e?.highlight { attrs[.backgroundColor] = NSColor(hexString: h) }
             out.append(NSAttributedString(string: buffer, attributes: attrs))
             buffer = ""
         }
@@ -79,12 +86,14 @@ enum RichText {
                 let tag = rest[rest.startIndex...close].lowercased()
                 let t = Substring(tag)
                 var handled = true
-                if t.hasPrefix("<mark") { flush(); hl = number(t) }
-                else if t == "</mark>" { flush(); hl = nil }
+                if t.hasPrefix("<r ") || t == "<r>" { flush(); rule = pick(rules, number(t)) }
+                else if t == "</r>" { flush(); rule = nil }
+                else if t.hasPrefix("<mark") { flush(); rule = pick(highlighted, number(t)) }
+                else if t == "</mark>" { flush(); rule = nil }
                 else if t == "<u>" { flush(); isUnder = true }
                 else if t == "</u>" { flush(); isUnder = false }
-                else if t.hasPrefix("<e ") || t == "<e>" { flush(); el = number(t) }
-                else if t == "</e>" { flush(); el = nil }
+                else if t.hasPrefix("<e ") || t == "<e>" { flush(); rule = pick(colored, number(t)) }
+                else if t == "</e>" { flush(); rule = nil }
                 else if t == "<b>" || t == "<strong>" { flush(); isBold = true }
                 else if t == "</b>" || t == "</strong>" { flush(); isBold = false }
                 else if t == "<i>" || t == "<em>" { flush(); isItalic = true }
@@ -120,16 +129,36 @@ enum RichText {
         let ratio: CGFloat = forScreen && fmt.enabled ? base / CGFloat(max(fmt.bodySize, 6)) : 1
         let out = NSMutableAttributedString()
         var firstTitleSeen = false
+        // interligne et alignement choisis (les titres restent alignés à gauche)
+        let mult = CGFloat(fmt.enabled ? max(1, fmt.lineSpacing) : 1)
+        let align: NSTextAlignment = fmt.enabled && fmt.justify ? .justified : .natural
+        func para(_ before: CGFloat, _ after: CGFloat, indent: CGFloat = 0, head: CGFloat? = nil, title: Bool = false) -> NSParagraphStyle {
+            paragraph(before: before, after: after, indent: indent, head: head, multiple: mult, align: title ? .natural : align)
+        }
+        let bullet = fmt.enabled && !fmt.bullet.isEmpty ? fmt.bullet : "•"
         // encadrements : <box n="1">…</box>, sur une ou plusieurs lignes (un cadre par bloc)
-        let boxes = fmt.enabled ? fmt.activeBoxes : []
+        let rules = fmt.enabled ? fmt.activeRules : []
+        let boxRules = rules.filter { $0.box != nil }
+        func boxRule(_ n: Int) -> FormatPrefs.Rule? {
+            if n >= 1, n <= rules.count, rules[n - 1].box != nil { return rules[n - 1] }
+            return n >= 1 && n <= boxRules.count ? boxRules[n - 1] : boxRules.first
+        }
         var openBox: Int?
         var block: NSTextTableBlock?
-        func newBlock(_ n: Int) -> NSTextTableBlock {
+        func boxed(_ a: NSAttributedString, _ b: NSTextTableBlock) -> NSAttributedString {
+            let m = NSMutableAttributedString(attributedString: a)
+            m.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: m.length)) { v, r, _ in
+                let ps = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                ps.textBlocks = [b]
+                m.addAttribute(.paragraphStyle, value: ps, range: r)
+            }
+            return m
+        }
+        func newBlock(color: NSColor) -> NSTextTableBlock {
             let table = NSTextTable()
             table.numberOfColumns = 1
             table.collapsesBorders = true
             let b = NSTextTableBlock(table: table, startingRow: 0, rowSpan: 1, startingColumn: 0, columnSpan: 1)
-            let color = n >= 1 && n <= boxes.count ? NSColor(hexString: boxes[n - 1].color) : NSColor.gray
             b.setBorderColor(color)
             b.setWidth(1, type: .absoluteValueType, for: .border)
             b.setWidth(7, type: .absoluteValueType, for: .padding)
@@ -156,7 +185,7 @@ enum RichText {
             if closes { openBox = nil }
             if line.isEmpty || line.hasPrefix("```") { continue }
             if line == "---" || line == "***" {
-                out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: paragraph(before: 4, after: 4)]))
+                out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: para(4, 4)]))
                 continue
             }
             var text = line
@@ -167,38 +196,42 @@ enum RichText {
                 text = String(line.drop { $0 == "#" }).trimmingCharacters(in: .whitespaces)
                 if demoteFirstTitle && level == 1 && !firstTitleSeen { firstTitleSeen = true; continue }
                 if demoteFirstTitle { level += 1 }
-                let ps = paragraph(before: level <= 2 ? 14 : 9, after: 5)
+                let ps = para(level <= 2 ? 14 : 9, 5, title: true)
                 if let lv = fmt.level(level) {
                     let look = Look(size: CGFloat(lv.size) * ratio, family: family, bold: lv.bold, italic: lv.italic,
                                     underline: lv.underline, color: NSColor(hexString: lv.color))
                     attr = inline(text, look: look, style: ps, fmt: fmt)
+                    // un titre peut être surligné ou encadré, comme une règle
+                    if let h = lv.highlight {
+                        let m = NSMutableAttributedString(attributedString: attr)
+                        m.addAttribute(.backgroundColor, value: NSColor(hexString: h), range: NSRange(location: 0, length: m.length))
+                        attr = m
+                    }
+                    if let b = lv.box, thisBox == nil { attr = boxed(attr, newBlock(color: NSColor(hexString: b))) }
                 } else {
                     let size: CGFloat = level <= 1 ? body + 10 : level == 2 ? body + 5 : level == 3 ? body + 2.5 : body + 1
                     attr = inline(text, look: Look(size: size, family: family, bold: true), style: ps, fmt: fmt)
                 }
             } else if let r = line.range(of: #"^([-*•+])\s+"#, options: .regularExpression) {
                 let depth = CGFloat((raw.prefix { $0 == " " }.count) / 2)
-                text = "•\t" + line[r.upperBound...]
-                attr = inline(text, look: plain, style: paragraph(before: 0, after: 3, indent: 18 + depth * 16, head: depth * 16), fmt: fmt)
+                text = bullet + "\t" + line[r.upperBound...]
+                attr = inline(text, look: plain, style: para(0, 3, indent: 18 + depth * 16, head: depth * 16), fmt: fmt)
             } else if let r = line.range(of: #"^\d+[.)]\s+"#, options: .regularExpression) {
                 text = line[..<r.upperBound].trimmingCharacters(in: .whitespaces) + "\t" + line[r.upperBound...]
-                attr = inline(text, look: plain, style: paragraph(before: 0, after: 3, indent: 22, head: 0), fmt: fmt)
+                attr = inline(text, look: plain, style: para(0, 3, indent: 22, head: 0), fmt: fmt)
             } else if line.hasPrefix(">") {
                 text = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
                 var q = plain; q.italic = true
-                attr = inline(text, look: q, style: paragraph(before: 3, after: 6, indent: 14), fmt: fmt)
+                attr = inline(text, look: q, style: para(3, 6, indent: 14), fmt: fmt)
             } else {
-                attr = inline(text, look: plain, style: paragraph(before: 0, after: 7), fmt: fmt)
+                attr = inline(text, look: plain, style: para(0, 7), fmt: fmt)
             }
-            if let n = thisBox, !boxes.isEmpty {
-                if block == nil { block = newBlock(n) }
-                let m = NSMutableAttributedString(attributedString: attr)
-                m.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: m.length)) { v, r, _ in
-                    let ps = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-                    ps.textBlocks = [block!]
-                    m.addAttribute(.paragraphStyle, value: ps, range: r)
-                }
-                attr = m
+            if let n = thisBox, fmt.enabled {
+                let rule = boxRule(n)
+                if block == nil { block = newBlock(color: rule?.box.map { NSColor(hexString: $0) } ?? .gray) }
+                // le contenu du cadre prend aussi les autres styles de la règle (surligné, couleur, gras…)
+                if let rule { attr = restyle(attr, rule) }
+                attr = boxed(attr, block!)
             } else {
                 block = nil
             }
@@ -223,6 +256,24 @@ enum RichText {
             documentColors(out)
         }
         return out
+    }
+
+    /// Applique à tout un paragraphe les styles d'une règle (pour le contenu d'un cadre).
+    private static func restyle(_ a: NSAttributedString, _ rule: FormatPrefs.Rule) -> NSAttributedString {
+        let m = NSMutableAttributedString(attributedString: a)
+        let all = NSRange(location: 0, length: m.length)
+        if let h = rule.highlight { m.addAttribute(.backgroundColor, value: NSColor(hexString: h), range: all) }
+        if let c = rule.color { m.addAttribute(.foregroundColor, value: NSColor(hexString: c), range: all); m.addAttribute(keepColor, value: true, range: all) }
+        if rule.underline { m.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: all) }
+        if rule.bold || rule.italic {
+            var traits: NSFontTraitMask = []
+            if rule.bold { traits.insert(.boldFontMask) }
+            if rule.italic { traits.insert(.italicFontMask) }
+            m.enumerateAttribute(.font, in: all) { v, r, _ in
+                if let f = v as? NSFont { m.addAttribute(.font, value: NSFontManager.shared.convert(f, toHaveTrait: traits), range: r) }
+            }
+        }
+        return m
     }
 
     /// Pour un document : texte en noir, sauf les couleurs choisies dans la mise en forme.
@@ -274,7 +325,7 @@ enum RichText {
             loc = r.location + max(r.length, 1)
         }
         func isList(_ p: NSAttributedString) -> Bool {
-            p.string.hasPrefix("•\t") || p.string.range(of: #"^\d+[.)]\t"#, options: .regularExpression) != nil
+            p.string.range(of: #"^[•–▸○]\t"#, options: .regularExpression) != nil || p.string.range(of: #"^\d+[.)]\t"#, options: .regularExpression) != nil
         }
         func inBox(_ p: NSAttributedString) -> Bool {
             guard p.length > 0, let ps = p.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return false }

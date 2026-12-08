@@ -469,10 +469,25 @@ extension SelfTest {
         }
         if !sawHL || !sawU { fails.append("surligné \(sawHL) / souligné \(sawU)") }
         var boxed = FormatPrefs.defaults
-        boxed.boxes = [.init(what: "les règles", color: "#1E3A8A")]
-        let framed = RichText.attributed("Avant.\n<box n=\"1\">Règle : la révocation est libre.</box>\nAprès.", format: boxed)
+        boxed.rules = [.init(what: "les règles", box: "#1E3A8A"), .init(what: "les dates", highlight: "#BBF7D0", bold: true)]
+        let framed = RichText.attributed("Avant.\n<box n=\"1\">Règle : la révocation est libre.</box>\nAprès <r n=\"2\">1804</r>.", format: boxed)
         let ps = framed.attribute(.paragraphStyle, at: (framed.string as NSString).range(of: "Règle").location, effectiveRange: nil) as? NSParagraphStyle
-        if framed.string.contains("<box") || (ps?.textBlocks.isEmpty ?? true) { fails.append("encadrement : \(framed.string)") }
+        if framed.string.contains("<box") || framed.string.contains("<r") || (ps?.textBlocks.isEmpty ?? true) { fails.append("encadrement : \(framed.string)") }
+        if framed.attribute(.backgroundColor, at: (framed.string as NSString).range(of: "1804").location, effectiveRange: nil) == nil {
+            fails.append("règle surlignée")
+        }
+        // un titre surligné et encadré
+        boxed.levels[0].highlight = "#DBEAFE"; boxed.levels[0].box = "#1E3A8A"
+        let titled = RichText.attributed("# I. Le principe\nTexte.", format: boxed)
+        let tps = titled.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        if titled.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil || (tps?.textBlocks.isEmpty ?? true) { fails.append("titre surligné / encadré") }
+        // les anciennes rubriques deviennent des règles
+        let old = #"{"enabled":true,"highlights":[{"id":"8A0C5E2E-0000-0000-0000-000000000001","what":"les définitions","color":"#FDE68A"}],"underlines":["les mots importants"],"elements":[{"id":"8A0C5E2E-0000-0000-0000-000000000002","name":"Définitions","color":"#16181D","bold":true,"italic":false,"underline":false}],"levels":[],"bodyFont":"Helvetica Neue","bodySize":12}"#
+        if let migrated = try? JSONDecoder().decode(FormatPrefs.self, from: Data(old.utf8)) {
+            if migrated.rules.count != 2 || migrated.rules[0].highlight == nil || !migrated.rules[0].bold || !migrated.rules[1].underline {
+                fails.append("reprise des anciennes rubriques : \(migrated.rules)")
+            }
+        } else { fails.append("ancienne mise en forme illisible") }
         if FormatPrefs.number("Titre 1 –", 2) != "Titre 2 –" || FormatPrefs.number("I.", 3) != "III." || FormatPrefs.number("a)", 2) != "b)" {
             fails.append("numérotation libre")
         }
