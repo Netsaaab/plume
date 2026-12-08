@@ -215,8 +215,14 @@ struct AIWorkArea: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.page)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+        .clipShape(shape)
+        .overlay(shape.stroke(Color.line))
+    }
+
+    /// Mise en page : arrondie en haut seulement, elle va jusqu'au bas de la fenêtre. Site de l'IA : carte arrondie.
+    private var shape: UnevenRoundedRectangle {
+        let bottom: CGFloat = web == nil ? 0 : 14
+        return UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: 14)
     }
 }
 
