@@ -493,7 +493,14 @@ extension SelfTest {
         let rtf = RichText.rtf(RichText.forDocument(framed))
         // échantillon du RTF envoyé à Word, lisible dans le journal de fabrication
         let sample = RichText.forDocument(RichText.attributed("# I. Le mandat\n## A. La révocation\n### 1. Principe\nTexte <r n=\"1\">définition</r> et **gras**.\n- premier point\n- second point\n1. un\n2. deux\n<box n=\"1\">Règle encadrée.</box>\nFin.", format: boxed))
-        print("RTF-DEBUT\n" + RichText.rtf(sample) + "\nRTF-FIN")
+        let sampleRTF = RichText.rtf(sample)
+        print("RTF-DEBUT\n" + sampleRTF + "\nRTF-FIN")
+        if !sampleRTF.contains("\\pnlvlblt") || !sampleRTF.contains("\\pnlvlbody") || !sampleRTF.contains("\\s1\\outlinelevel0") {
+            fails.append("RTF : listes ou titres Word absents")
+        }
+        if (try? NSAttributedString(data: Data(sampleRTF.utf8), options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string.contains("premier point") != true {
+            fails.append("RTF des listes illisible")
+        }
         if !rtf.contains("\\chcbpat") || !rtf.contains("\\brdrt") || !rtf.contains("1804") { fails.append("RTF pour Word incomplet") }
         if (try? NSAttributedString(data: Data(rtf.utf8), options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string.contains("Règle") != true {
             fails.append("RTF illisible")

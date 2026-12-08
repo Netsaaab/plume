@@ -6,6 +6,8 @@ enum RichText {
     static let bodyFont = "Helvetica Neue"
     /// Couleur choisie par l'utilisateur (mise en forme) : gardée telle quelle dans le document copié.
     static let keepColor = NSAttributedString.Key("plumeKeepColor")
+    /// Niveau de titre (1 = le plus haut), pour que Word en fasse un vrai « Titre 1 », « Titre 2 »…
+    static let headingLevel = NSAttributedString.Key("plumeHeadingLevel")
 
     private static func font(_ size: CGFloat, bold: Bool = false, italic: Bool = false, family: String = bodyFont) -> NSFont {
         var f = NSFont(name: family, size: size)
@@ -231,6 +233,9 @@ enum RichText {
                     let size: CGFloat = level <= 1 ? body + 10 : level == 2 ? body + 5 : level == 3 ? body + 2.5 : body + 1
                     attr = inline(text, look: Look(size: size, family: family, bold: true), style: ps, fmt: fmt)
                 }
+                let tagged = NSMutableAttributedString(attributedString: attr)
+                tagged.addAttribute(headingLevel, value: min(level, 9), range: NSRange(location: 0, length: tagged.length))
+                attr = tagged
             } else if let r = line.range(of: #"^([-*•+])\s+"#, options: .regularExpression) {
                 let depth = CGFloat((raw.prefix { $0 == " " }.count) / 2)
                 text = bullet + "\t" + line[r.upperBound...]
@@ -405,6 +410,8 @@ enum RichText {
             if content.length > 0, ns.character(at: NSMaxRange(content) - 1) == 10 { content.length -= 1 }
             let ps = (doc.attribute(.paragraphStyle, at: pr.location, effectiveRange: nil) as? NSParagraphStyle) ?? .default
             var p = "\\pard\\plain\\sb0\\sa0"
+            let heading = content.length > 0 ? doc.attribute(headingLevel, at: content.location, effectiveRange: nil) as? Int : nil
+            if let h = heading { p += "\\s\(h)\\outlinelevel\(h - 1)" }
             switch ps.alignment {
             case .justified: p += "\\qj"
             case .center: p += "\\qc"
@@ -425,7 +432,25 @@ enum RichText {
                 body += "\\fs\(Int((f.pointSize * 2).rounded()))"
             }
             body += " "
-            doc.enumerateAttributes(in: content) { a, r, _ in
+            // liste : puce ou numéro que Word reconnaît (et qu'il continue tout seul) ; le texte « •⇥ » / « 1.⇥ » devient la marque
+            var runs = content
+            let text = ns.substring(with: content)
+            if heading == nil, let m = text.range(of: #"^([•–▸○]|\d+[.)])\t"#, options: .regularExpression) {
+                let mark = String(text[m].dropLast())
+                let markLen = (String(text[m]) as NSString).length
+                let f = (doc.attribute(.font, at: content.location, effectiveRange: nil) as? NSFont) ?? NSFont.systemFont(ofSize: 12)
+                let fi = fontIndex(f.familyName ?? "Helvetica")
+                let indent = tw(ps.headIndent > 0 ? ps.headIndent : 18)
+                if mark.first?.isNumber == true {
+                    let n = Int(mark.prefix { $0.isNumber }) ?? 1
+                    let sep = String(mark.last ?? ".")
+                    body += "{\\pntext\\f\(fi) \(esc(mark))\\tab}{\\*\\pn\\pnlvlbody\\pndec\\pnstart\(n)\\pnindent\(indent)\\pnhang{\\pntxta \(esc(sep))}}"
+                } else {
+                    body += "{\\pntext\\f\(fi) \(esc(mark))\\tab}{\\*\\pn\\pnlvlblt\\pnf\(fi)\\pnindent\(indent)\\pnhang{\\pntxtb \(esc(mark))}}"
+                }
+                runs = NSRange(location: content.location + markLen, length: content.length - markLen)
+            }
+            doc.enumerateAttributes(in: runs) { a, r, _ in
                 let f = (a[.font] as? NSFont) ?? NSFont.systemFont(ofSize: 12)
                 let traits = f.fontDescriptor.symbolicTraits
                 var run = "{\\f\(fontIndex(f.familyName ?? "Helvetica"))\\fs\(Int((f.pointSize * 2).rounded()))"
@@ -443,7 +468,9 @@ enum RichText {
             loc = max(NSMaxRange(pr), loc + 1)
         }
         let fontTable = fonts.enumerated().map { "{\\f\($0.offset)\\fnil \(esc($0.element));}" }.joined()
-        return "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl\(fontTable)}{\\colortbl;\(colors.joined())}\n" + body + "}"
+        // styles de titre : Word les reconnaît comme ses « Titre 1… » (volet de navigation, table des matières)
+        let styles = "{\\stylesheet{\\s0 Normal;}" + (1...6).map { "{\\s\($0)\\outlinelevel\($0 - 1)\\sbasedon0\\snext0 heading \($0);}" }.joined() + "}"
+        return "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl\(fontTable)}{\\colortbl;\(colors.joined())}\(styles)\n" + body + "}"
     }
 
     /// Mise en page pour un document : aucun espacement avant / après les paragraphes,
