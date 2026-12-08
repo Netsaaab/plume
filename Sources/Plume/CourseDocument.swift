@@ -19,6 +19,14 @@ enum RichText {
         return f
     }
 
+    /// Police importée sans fichier gras ou italique : on imite le gras (contour) et l'italique (inclinaison),
+    /// et la copie vers Word demande quand même le gras ou l'italique.
+    private static func fakeTraits(_ attrs: inout [NSAttributedString.Key: Any], font f: NSFont, bold: Bool, italic: Bool) {
+        let t = f.fontDescriptor.symbolicTraits
+        if bold && !t.contains(.bold) { attrs[.strokeWidth] = -3.0 }
+        if italic && !t.contains(.italic) { attrs[.obliqueness] = 0.18 }
+    }
+
     private static func paragraph(before: CGFloat, after: CGFloat, indent: CGFloat = 0, head: CGFloat? = nil,
                                   multiple: CGFloat = 1, align: NSTextAlignment = .natural) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
@@ -49,7 +57,9 @@ enum RichText {
         let out = NSMutableAttributedString()
         var rest = Substring(text)
         var isBold = false, isItalic = false, isUnder = false
-        var rule: FormatPrefs.Rule?
+        /// Règles ouvertes, de la plus extérieure à la plus intérieure : leurs styles se cumulent
+        /// (un article surligné dans un exemple en italique reste en italique).
+        var open: [FormatPrefs.Rule] = []
         var buffer = ""
         let rules = fmt.enabled ? fmt.activeRules : []
         let highlighted = rules.filter { $0.highlight != nil }
@@ -63,11 +73,12 @@ enum RichText {
         }
         func flush() {
             guard !buffer.isEmpty else { return }
-            let e = rule
-            var attrs: [NSAttributedString.Key: Any] = [
-                .font: font(look.size, bold: look.bold || isBold || (e?.bold ?? false), italic: look.italic || isItalic || (e?.italic ?? false), family: look.family),
-                .paragraphStyle: style]
-            if let c = e?.color {
+            let wantBold = look.bold || isBold || open.contains { $0.bold }
+            let wantItalic = look.italic || isItalic || open.contains { $0.italic }
+            let f = font(look.size, bold: wantBold, italic: wantItalic, family: look.family)
+            var attrs: [NSAttributedString.Key: Any] = [.font: f, .paragraphStyle: style]
+            fakeTraits(&attrs, font: f, bold: wantBold, italic: wantItalic)
+            if let c = open.last(where: { $0.color != nil })?.color {
                 attrs[.foregroundColor] = NSColor(hexString: c)
                 attrs[keepColor] = true
             } else if let c = look.color {
@@ -76,8 +87,8 @@ enum RichText {
             } else {
                 attrs[.foregroundColor] = NSColor.textColor
             }
-            if look.underline || isUnder || (e?.underline ?? false) { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            if let h = e?.highlight { attrs[.backgroundColor] = NSColor(hexString: h) }
+            if look.underline || isUnder || open.contains(where: { $0.underline }) { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            if let h = open.last(where: { $0.highlight != nil })?.highlight { attrs[.backgroundColor] = NSColor(hexString: h) }
             out.append(NSAttributedString(string: buffer, attributes: attrs))
             buffer = ""
         }
@@ -90,14 +101,14 @@ enum RichText {
                 let tag = rest[rest.startIndex...close].lowercased()
                 let t = Substring(tag)
                 var handled = true
-                if t.hasPrefix("<r ") || t == "<r>" { flush(); rule = pick(rules, number(t)) }
-                else if t == "</r>" { flush(); rule = nil }
-                else if t.hasPrefix("<mark") { flush(); rule = pick(highlighted, number(t)) }
-                else if t == "</mark>" { flush(); rule = nil }
+                if t.hasPrefix("<r ") || t == "<r>" { flush(); if let r = pick(rules, number(t)) { open.append(r) } }
+                else if t == "</r>" { flush(); if !open.isEmpty { open.removeLast() } }
+                else if t.hasPrefix("<mark") { flush(); if let r = pick(highlighted, number(t)) { open.append(r) } }
+                else if t == "</mark>" { flush(); if !open.isEmpty { open.removeLast() } }
                 else if t == "<u>" { flush(); isUnder = true }
                 else if t == "</u>" { flush(); isUnder = false }
-                else if t.hasPrefix("<e ") || t == "<e>" { flush(); rule = pick(colored, number(t)) }
-                else if t == "</e>" { flush(); rule = nil }
+                else if t.hasPrefix("<e ") || t == "<e>" { flush(); if let r = pick(colored, number(t)) { open.append(r) } }
+                else if t == "</e>" { flush(); if !open.isEmpty { open.removeLast() } }
                 else if t == "<b>" || t == "<strong>" { flush(); isBold = true }
                 else if t == "</b>" || t == "</strong>" { flush(); isBold = false }
                 else if t == "<i>" || t == "<em>" { flush(); isItalic = true }
@@ -250,19 +261,8 @@ enum RichText {
             out.append(NSAttributedString(string: "\n", attributes: ps.map { [.paragraphStyle: $0] } ?? [:]))
         }
         let all = NSRange(location: 0, length: out.length)
-        if forScreen {
-            // à l'écran en mode sombre, une couleur trop foncée ne se lirait pas : on prend celle du texte
-            let dark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            if dark {
-                out.enumerateAttribute(.foregroundColor, in: all) { v, r, _ in
-                    guard let c = (v as? NSColor)?.usingColorSpace(.sRGB) else { return }
-                    let lum = 0.299 * c.redComponent + 0.587 * c.greenComponent + 0.114 * c.blueComponent
-                    if lum < 0.35 { out.addAttribute(.foregroundColor, value: NSColor.textColor, range: r) }
-                }
-            }
-        } else {
-            documentColors(out)
-        }
+        // à l'écran, la mise en page est sur une page blanche (même en mode sombre) : les couleurs restent celles choisies
+        if !forScreen { documentColors(out) }
         return out
     }
 
@@ -310,15 +310,29 @@ enum RichText {
     private static func restyle(_ a: NSAttributedString, _ rule: FormatPrefs.Rule) -> NSAttributedString {
         let m = NSMutableAttributedString(attributedString: a)
         let all = NSRange(location: 0, length: m.length)
-        if let h = rule.highlight { m.addAttribute(.backgroundColor, value: NSColor(hexString: h), range: all) }
-        if let c = rule.color { m.addAttribute(.foregroundColor, value: NSColor(hexString: c), range: all); m.addAttribute(keepColor, value: true, range: all) }
+        // les styles déjà posés à l'intérieur (un mot surligné, une couleur) restent : on complète seulement
+        if let h = rule.highlight {
+            m.enumerateAttribute(.backgroundColor, in: all) { v, r, _ in
+                if v == nil { m.addAttribute(.backgroundColor, value: NSColor(hexString: h), range: r) }
+            }
+        }
+        if let c = rule.color {
+            m.enumerateAttribute(keepColor, in: all) { v, r, _ in
+                if v == nil { m.addAttribute(.foregroundColor, value: NSColor(hexString: c), range: r); m.addAttribute(keepColor, value: true, range: r) }
+            }
+        }
         if rule.underline { m.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: all) }
         if rule.bold || rule.italic {
             var traits: NSFontTraitMask = []
             if rule.bold { traits.insert(.boldFontMask) }
             if rule.italic { traits.insert(.italicFontMask) }
             m.enumerateAttribute(.font, in: all) { v, r, _ in
-                if let f = v as? NSFont { m.addAttribute(.font, value: NSFontManager.shared.convert(f, toHaveTrait: traits), range: r) }
+                guard let f = v as? NSFont else { return }
+                let nf = NSFontManager.shared.convert(f, toHaveTrait: traits)
+                m.addAttribute(.font, value: nf, range: r)
+                var extra: [NSAttributedString.Key: Any] = [:]
+                fakeTraits(&extra, font: nf, bold: rule.bold, italic: rule.italic)
+                if !extra.isEmpty { m.addAttributes(extra, range: r) }
             }
         }
         return m
@@ -415,8 +429,8 @@ enum RichText {
                 let f = (a[.font] as? NSFont) ?? NSFont.systemFont(ofSize: 12)
                 let traits = f.fontDescriptor.symbolicTraits
                 var run = "{\\f\(fontIndex(f.familyName ?? "Helvetica"))\\fs\(Int((f.pointSize * 2).rounded()))"
-                if traits.contains(.bold) { run += "\\b" }
-                if traits.contains(.italic) { run += "\\i" }
+                if traits.contains(.bold) || ((a[.strokeWidth] as? Double) ?? 0) < 0 { run += "\\b" }
+                if traits.contains(.italic) || ((a[.obliqueness] as? Double) ?? 0) > 0 { run += "\\i" }
                 if let u = a[.underlineStyle] as? Int, u != 0 { run += "\\ul" }
                 if let c = a[.foregroundColor] as? NSColor { run += "\\cf\(colorIndex(c))" }
                 if let bg = a[.backgroundColor] as? NSColor {

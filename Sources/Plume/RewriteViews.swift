@@ -776,22 +776,32 @@ struct SelectableRichText: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
-        scroll.drawsBackground = false
         scroll.autohidesScrollers = true
-        let tv = CopyingTextView()
+        // la mise en page s'affiche toujours sur une page blanche, comme dans Word (lisible aussi en mode sombre)
+        scroll.appearance = NSAppearance(named: .aqua)
+        scroll.drawsBackground = true
+        scroll.backgroundColor = .white
+        // texte construit à l'ancienne (TextKit 1) : la recherche et le surlignage temporaire s'en servent,
+        // et un texte qui bascule de TextKit 2 à 1 en cours de route peut rester vide ou ne plus défiler
+        let size = scroll.contentSize
+        let container = NSTextContainer(containerSize: NSSize(width: max(size.width, 100), height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        let layout = NSLayoutManager()
+        layout.addTextContainer(container)
+        let storage = NSTextStorage()
+        storage.addLayoutManager(layout)
+        let tv = CopyingTextView(frame: NSRect(origin: .zero, size: size), textContainer: container)
         tv.isEditable = false
         tv.isSelectable = true
-        tv.drawsBackground = false
+        tv.drawsBackground = true
+        tv.backgroundColor = .white
         tv.isRichText = true
         tv.textContainerInset = NSSize(width: 24, height: 18)
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = [.width]
-        // sans taille maximale, le texte peut rester invisible jusqu'au premier défilement
-        tv.minSize = .zero
+        tv.minSize = NSSize(width: 0, height: size.height)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
-        tv.textContainer?.widthTracksTextView = true
         tv.maxWidth = maxWidth
         scroll.documentView = tv
         return scroll
@@ -851,6 +861,9 @@ final class CopyingTextView: NSTextView {
         let side = max(24, (newSize.width - maxWidth) / 2)
         if abs(textContainerInset.width - side) > 0.5 {
             textContainerInset = NSSize(width: side, height: 18)
+            // la hauteur suit la nouvelle largeur du texte (sinon la fin n'est plus atteignable en défilant)
+            if let lm = layoutManager, let tc = textContainer { lm.ensureLayout(for: tc) }
+            sizeToFit()
         }
     }
 

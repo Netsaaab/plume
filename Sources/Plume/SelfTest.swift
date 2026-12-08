@@ -495,6 +495,17 @@ extension SelfTest {
         if (try? NSAttributedString(data: Data(rtf.utf8), options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string.contains("Règle") != true {
             fails.append("RTF illisible")
         }
+        // les styles se cumulent : un passage surligné dans un exemple en italique
+        let nested = RichText.attributed("Ex. <r n=\"2\">un contrat <r n=\"1\">art. 1103</r> conclu</r>.", format: .defaults)
+        let ns2 = nested.string as NSString
+        func isItalic(_ i: Int) -> Bool {
+            ((nested.attribute(.font, at: i, effectiveRange: nil) as? NSFont)?.fontDescriptor.symbolicTraits.contains(.italic) ?? false)
+                || ((nested.attribute(.obliqueness, at: i, effectiveRange: nil) as? Double) ?? 0) > 0
+        }
+        let artAt = ns2.range(of: "1103").location, afterAt = ns2.range(of: "conclu").location
+        if nested.attribute(.backgroundColor, at: artAt, effectiveRange: nil) == nil || !isItalic(artAt) || !isItalic(afterAt) {
+            fails.append("styles non cumulés")
+        }
         // les anciennes rubriques deviennent des règles
         let old = ##"{"enabled":true,"highlights":[{"id":"8A0C5E2E-0000-0000-0000-000000000001","what":"les définitions","color":"#FDE68A"}],"underlines":["les mots importants"],"elements":[{"id":"8A0C5E2E-0000-0000-0000-000000000002","name":"Définitions","color":"#16181D","bold":true,"italic":false,"underline":false}],"levels":[],"bodyFont":"Helvetica Neue","bodySize":12}"##
         if let migrated = try? JSONDecoder().decode(FormatPrefs.self, from: Data(old.utf8)) {

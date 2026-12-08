@@ -177,6 +177,9 @@ struct FormatPrefs: Codable, Equatable {
             }
         }
         guard !lines.isEmpty else { return "" }
+        if activeRules.count > 1 {
+            lines.append("- Ces balises se cumulent : un passage peut en contenir un autre (ex. un article à repérer à l'intérieur d'un exemple). Imbrique-les et ferme-les dans l'ordre inverse.")
+        }
         return "\n\nMISE EN FORME À RESPECTER :\n" + lines.joined(separator: "\n")
             + "\nN'utilise ces balises que pour ces éléments, sans les expliquer ; pas d'autre balise HTML."
     }
@@ -879,16 +882,22 @@ enum UserFonts {
     static func importFont() -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.font]
-        panel.allowsMultipleSelection = false
-        panel.message = "Choisis une police (.ttf, .otf ou .ttc)"
-        guard panel.runModal() == .OK, let src = panel.url else { return nil }
+        panel.allowsMultipleSelection = true
+        panel.message = "Choisis les fichiers de la police (.ttf, .otf ou .ttc) : normal, gras, italique, gras italique… (⌘ pour en choisir plusieurs)"
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let dest = folder.appendingPathComponent(src.lastPathComponent)
-        if !FileManager.default.fileExists(atPath: dest.path) { try? FileManager.default.copyItem(at: src, to: dest) }
-        CTFontManagerRegisterFontsForURL(dest as CFURL, .process, nil)
-        guard let descs = CTFontManagerCreateFontDescriptorsFromURL(dest as CFURL) as? [CTFontDescriptor],
-              let d = descs.first else { return nil }
-        return CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String
+        var family: String?
+        for src in panel.urls {
+            let dest = folder.appendingPathComponent(src.lastPathComponent)
+            if !FileManager.default.fileExists(atPath: dest.path) {
+                try? FileManager.default.copyItem(at: src, to: dest)
+                CTFontManagerRegisterFontsForURL(dest as CFURL, .process, nil)
+            }
+            if family == nil, let descs = CTFontManagerCreateFontDescriptorsFromURL(dest as CFURL) as? [CTFontDescriptor], let d = descs.first {
+                family = CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String
+            }
+        }
+        return family
     }
 }
 

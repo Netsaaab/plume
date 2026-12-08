@@ -119,7 +119,7 @@ struct CourseView: View {
                         .uiPadding(.horizontal, 24)
                         .uiPadding(.top, 14)
                         // la mise en page descend jusqu'en bas de la fenêtre ; le site de l'IA garde sa marge
-                        .uiPadding(.bottom, aiWeb == nil ? 0 : 18)
+                        .uiPadding(.bottom, aiWeb == nil ? 10 : 18)
                         .frame(maxWidth: .infinity)
                         .transition(.opacity)
                 } else {

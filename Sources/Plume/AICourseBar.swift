@@ -221,7 +221,7 @@ struct AIWorkArea: View {
 
     /// Mise en page : arrondie en haut seulement, elle va jusqu'au bas de la fenêtre. Site de l'IA : carte arrondie.
     private var shape: UnevenRoundedRectangle {
-        let bottom: CGFloat = web == nil ? 0 : 14
+        let bottom: CGFloat = 14
         return UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: 14)
     }
 }
