@@ -96,6 +96,7 @@ struct RootView: View {
         case .live: LiveView()
         case .course(let id): CourseView(id: id).id(id)
         case .archive(let label): ArchiveView(label: label).id(label)
+        case .binder(let s, let k): BinderView(subject: s, kind: k).id("\(s)\(k)")
         case .ai(let p):
             AIWindowView(payload: p)
                 .uiPadding(.horizontal, 24)
@@ -115,7 +116,7 @@ struct TopBar: View {
     private var tab: Page? {
         switch state.page {
         case .home, .live, .browser: return .home
-        case .courses, .course, .archive, .ai: return .courses
+        case .courses, .course, .archive, .ai, .binder: return .courses
         case .calendar: return .calendar
         case .settings: return nil
         }

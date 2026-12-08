@@ -301,6 +301,20 @@ struct FolderSection: View {
 
             if !isCollapsed {
                 VStack(alignment: .leading, spacing: 2) {
+                    // en tête de la matière : un classeur par type (CM, TD…), dès qu'une séance est mise en page
+                    if folder.isRoot {
+                        let kinds = Binder.kinds(folder.id, library: library)
+                        if !kinds.isEmpty {
+                            HStack(spacing: 10) {
+                                ForEach(kinds, id: \.self) { k in BinderCard(subject: folder.id, kind: k) }
+                                if kinds.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                            }
+                            .padding(.leading, CGFloat(depth) * 22 + 28)
+                            .uiPadding(.trailing, 6)
+                            .uiPadding(.top, 2)
+                            .uiPadding(.bottom, 8)
+                        }
+                    }
                     ForEach(kids) { k in
                         AnyView(FolderSection(folder: k, depth: depth + 1, sort: sort, collapsed: collapsed,
                                               onToggle: onToggle, onDelete: onDelete))

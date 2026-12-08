@@ -9,6 +9,8 @@ enum Page: Hashable {
     case course(UUID)
     case archive(String)
     case ai(AIWindowPayload)
+    /// Classeur d'une matière pour un type de cours (CM, TD…).
+    case binder(UUID, String)
 
     var label: String {
         switch self {
@@ -21,6 +23,7 @@ enum Page: Hashable {
         case .course: return "Cours"
         case .archive(let y): return "Année \(y)"
         case .ai: return "Mise en page IA"
+        case .binder(_, let k): return "Classeur \(k)"
         }
     }
 }

@@ -315,6 +315,8 @@ struct RewritePanel: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @AppStorage(Pref.textSize) private var textSize = 1
+    /// Échelle de l'interface (plein écran, grande fenêtre) : le texte de la mise en page suit.
+    @Environment(\.uiScale) private var uiScale
     @State private var selected: UUID?
     @State private var confirmDelete = false
     @State private var copied = false
@@ -399,10 +401,10 @@ struct RewritePanel: View {
             if let c = current {
                 // un seul bloc de texte : on peut sélectionner plusieurs paragraphes et les copier
                 if pageScroll {
-                    RichTextBlock(markdown: c.text, size: TextSize.body(textSize),
+                    RichTextBlock(markdown: c.text, size: TextSize.body(textSize) * uiScale,
                                   find: isSearching ? find.trimmingCharacters(in: .whitespaces) : "", findIndex: findIndex)
                 } else {
-                    SelectableRichText(markdown: c.text, size: TextSize.body(textSize),
+                    SelectableRichText(markdown: c.text, size: TextSize.body(textSize) * uiScale, maxWidth: 720 * uiScale,
                                        find: isSearching ? find.trimmingCharacters(in: .whitespaces) : "", findIndex: findIndex)
                 }
             } else if pageScroll {
@@ -850,10 +852,17 @@ struct RichTextBlock: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: CopyingTextView, context: Context) -> CGSize? {
         let w = max(proposal.width ?? 680, 200)
-        guard let lm = tv.layoutManager, let tc = tv.textContainer else { return nil }
-        tc.containerSize = NSSize(width: max(w - tv.textContainerInset.width * 2, 50), height: CGFloat.greatestFiniteMagnitude)
+        guard let text = tv.textStorage else { return nil }
+        // hauteur mesurée sur une copie : le texte affiché, lui, suit toujours la largeur réelle de la page
+        let inset = tv.textContainerInset
+        let storage = NSTextStorage(attributedString: text)
+        let lm = NSLayoutManager()
+        let tc = NSTextContainer(containerSize: NSSize(width: max(w - inset.width * 2, 50), height: CGFloat.greatestFiniteMagnitude))
+        tc.lineFragmentPadding = tv.textContainer?.lineFragmentPadding ?? 5
+        lm.addTextContainer(tc)
+        storage.addLayoutManager(lm)
         lm.ensureLayout(for: tc)
-        let h = lm.usedRect(for: tc).height + tv.textContainerInset.height * 2
+        let h = lm.usedRect(for: tc).height + inset.height * 2
         return CGSize(width: w, height: ceil(max(h, 120)))
     }
 }
@@ -961,6 +970,7 @@ final class CopyingTextView: NSTextView {
     // (réglées quand la taille change, pas pendant la mise en page : sinon le défilement se bloque)
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        guard maxWidth < .greatestFiniteMagnitude else { return }   // page entière : marges fixes
         let side = max(24, (newSize.width - maxWidth) / 2)
         if abs(textContainerInset.width - side) > 0.5 {
             textContainerInset = NSSize(width: side, height: 18)
