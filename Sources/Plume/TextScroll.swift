@@ -26,7 +26,8 @@ enum TextScroll {
         while let v = view {
             if let tf = v as? NSTextField, tf.isEditable { field = tf; break }
             if let tv = v as? NSTextView, tv.isFieldEditor, let tf = tv.delegate as? NSTextField { field = tf; break }
-            if v is NSScrollView { return false }   // une vraie zone de texte défile déjà toute seule
+            // une vraie zone de texte (plusieurs lignes) défile déjà toute seule
+            if let tv = v as? NSTextView, !tv.isFieldEditor { return false }
             view = v.superview
         }
         guard let field else { return false }

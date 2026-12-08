@@ -82,6 +82,10 @@ enum RichText {
             buffer = ""
         }
         while let c = rest.first {
+            // caractère échappé par l'IA ou par le bouton « Copier » du site (« 1\. », « \* ») : on garde le caractère seul
+            if c == "\\", let n = rest.dropFirst().first, "\\`*_{}[]()#+-.!<>|~\"'".contains(n) {
+                buffer.append(n); rest = rest.dropFirst(2); continue
+            }
             if c == "<", let close = rest.firstIndex(of: ">") {
                 let tag = rest[rest.startIndex...close].lowercased()
                 let t = Substring(tag)
@@ -188,6 +192,10 @@ enum RichText {
                 out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: para(4, 4)]))
                 continue
             }
+            // un titre écrit en simple paragraphe, numérotation échappée (« 1\. François Gény ») : on le remet au bon niveau du plan
+            if !demoteFirstTitle, fmt.enabled, let lv = escapedTitleLevel(line, fmt) {
+                line = String(repeating: "#", count: lv) + " " + line.replacingOccurrences(of: #"^(\S+?)\\([.)])"#, with: "$1$2", options: .regularExpression)
+            }
             var text = line
             var attr: NSAttributedString
             let plain = Look(size: body, family: family)
@@ -258,6 +266,46 @@ enum RichText {
         return out
     }
 
+    /// « 1\. Titre », « A\. Titre », « II\. Titre » : une ligne courte qui commence par une numérotation échappée
+    /// (l'IA ou le site l'a protégée pour qu'elle ne devienne pas une liste). Renvoie le niveau du plan qui a cette numérotation.
+    private static func escapedTitleLevel(_ line: String, _ fmt: FormatPrefs) -> Int? {
+        guard line.count <= 120, !line.hasSuffix("."), !line.hasSuffix(":"),
+              let r = line.range(of: #"^(\d+|[IVX]+|[A-Z]|[a-z])\\[.)]\s+\S"#, options: .regularExpression) else { return nil }
+        let mark = String(line[r].prefix { $0 != "\\" })
+        func kind(_ s: String) -> String {
+            if s.range(of: #"^\d+$"#, options: .regularExpression) != nil { return "1" }
+            if s.range(of: #"^[IVX]+$"#, options: .regularExpression) != nil { return "I" }
+            if s.range(of: #"^[A-Z]$"#, options: .regularExpression) != nil { return "A" }
+            return "a"
+        }
+        let kinds: [String?] = fmt.levels.map { l in
+            let m = l.numbering.trimmingCharacters(in: .whitespaces)
+            guard let r2 = m.range(of: #"^(\d+|[IVX]+|[A-Z]|[a-z])[.)]"#, options: .regularExpression) else { return nil }
+            return kind(String(m[r2].dropLast()))
+        }
+        let k = kind(mark)
+        if let i = kinds.firstIndex(where: { $0 == k }) { return i + 1 }
+        // « I. », « V. », « X. » peuvent aussi être des lettres
+        if k == "I", mark.count == 1, let i = kinds.firstIndex(where: { $0 == "A" }) { return i + 1 }
+        return nil
+    }
+
+    /// Les passages qui contiennent `query` (sans tenir compte des majuscules ni des accents).
+    static func ranges(of query: String, in text: String) -> [NSRange] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        let ns = text as NSString
+        var out: [NSRange] = []
+        var from = 0
+        while from < ns.length {
+            let r = ns.range(of: q, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: from, length: ns.length - from))
+            if r.location == NSNotFound { break }
+            out.append(r)
+            from = NSMaxRange(r)
+        }
+        return out
+    }
+
     /// Applique à tout un paragraphe les styles d'une règle (pour le contenu d'un cadre).
     private static func restyle(_ a: NSAttributedString, _ rule: FormatPrefs.Rule) -> NSAttributedString {
         let m = NSMutableAttributedString(attributedString: a)
@@ -297,15 +345,91 @@ enum RichText {
         let doc = forDocument(a)
         let pb = NSPasteboard.general
         pb.clearContents()
-        if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]),
-           var text = String(data: rtf, encoding: .ascii) ?? String(data: rtf, encoding: .utf8) {
-            // espacement avant / après les paragraphes écrit explicitement à 0 (sinon Word ajoute le sien)
-            text = text.replacingOccurrences(of: #"\\pard(?![a-z]|\\sa0)"#, with: #"\\pard\\sa0\\sb0"#, options: .regularExpression)
-            pb.setData(text.data(using: .ascii) ?? rtf, forType: .rtf)
-        } else if let rtf = try? doc.data(from: NSRange(location: 0, length: doc.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) {
-            pb.setData(rtf, forType: .rtf)
-        }
+        pb.setData(Data(rtf(doc).utf8), forType: .rtf)
         pb.setString(doc.string, forType: .string)
+    }
+
+    /// Le RTF écrit par Plume plutôt que par macOS : Word y retrouve le surlignage (trame de caractère), les couleurs,
+    /// le souligné, les cadres (bordures de paragraphe), l'interligne, l'alignement et les retraits.
+    static func rtf(_ doc: NSAttributedString) -> String {
+        var fonts: [String] = []
+        var colors: [String] = []
+        func fontIndex(_ name: String) -> Int {
+            if let i = fonts.firstIndex(of: name) { return i }
+            fonts.append(name); return fonts.count - 1
+        }
+        func colorIndex(_ c: NSColor) -> Int {
+            let s = c.usingColorSpace(.sRGB) ?? .black
+            func v(_ x: CGFloat) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
+            let key = "\\red\(v(s.redComponent))\\green\(v(s.greenComponent))\\blue\(v(s.blueComponent));"
+            if let i = colors.firstIndex(of: key) { return i + 1 }
+            colors.append(key); return colors.count
+        }
+        func esc(_ s: String) -> String {
+            var o = ""
+            for u in s.unicodeScalars {
+                switch u {
+                case "\\": o += "\\\\"
+                case "{": o += "\\{"
+                case "}": o += "\\}"
+                case "\t": o += "\\tab "
+                case "\u{2028}": o += "\\line "
+                default:
+                    if u.value < 128 { o.unicodeScalars.append(u) }
+                    else { for cu in String(u).utf16 { o += "\\u\(Int16(bitPattern: cu))?" } }
+                }
+            }
+            return o
+        }
+        func tw(_ x: CGFloat) -> Int { Int((x * 20).rounded()) }
+        var body = ""
+        let ns = doc.string as NSString
+        var loc = 0
+        while loc < ns.length {
+            let pr = ns.paragraphRange(for: NSRange(location: loc, length: 0))
+            var content = pr
+            if content.length > 0, ns.character(at: NSMaxRange(content) - 1) == 10 { content.length -= 1 }
+            let ps = (doc.attribute(.paragraphStyle, at: pr.location, effectiveRange: nil) as? NSParagraphStyle) ?? .default
+            var p = "\\pard\\plain\\sb0\\sa0"
+            switch ps.alignment {
+            case .justified: p += "\\qj"
+            case .center: p += "\\qc"
+            case .right: p += "\\qr"
+            default: p += "\\ql"
+            }
+            if ps.headIndent > 0 || ps.firstLineHeadIndent > 0 {
+                p += "\\li\(tw(ps.headIndent))\\fi\(tw(ps.firstLineHeadIndent - ps.headIndent))"
+                if ps.headIndent > ps.firstLineHeadIndent { p += "\\tx\(tw(ps.headIndent))" }
+            }
+            if ps.lineHeightMultiple > 1.01 { p += "\\sl\(Int((240 * ps.lineHeightMultiple).rounded()))\\slmult1" }
+            if let block = ps.textBlocks.first {
+                let c = colorIndex(block.borderColor(for: .minY) ?? .gray)
+                for side in ["t", "l", "b", "r"] { p += "\\brdr\(side)\\brdrs\\brdrw10\\brsp100\\brdrcf\(c)" }
+            }
+            body += p
+            if content.length == 0, pr.location < doc.length, let f = doc.attribute(.font, at: pr.location, effectiveRange: nil) as? NSFont {
+                body += "\\fs\(Int((f.pointSize * 2).rounded()))"
+            }
+            body += " "
+            doc.enumerateAttributes(in: content) { a, r, _ in
+                let f = (a[.font] as? NSFont) ?? NSFont.systemFont(ofSize: 12)
+                let traits = f.fontDescriptor.symbolicTraits
+                var run = "{\\f\(fontIndex(f.familyName ?? "Helvetica"))\\fs\(Int((f.pointSize * 2).rounded()))"
+                if traits.contains(.bold) { run += "\\b" }
+                if traits.contains(.italic) { run += "\\i" }
+                if let u = a[.underlineStyle] as? Int, u != 0 { run += "\\ul" }
+                if let c = a[.foregroundColor] as? NSColor { run += "\\cf\(colorIndex(c))" }
+                if let bg = a[.backgroundColor] as? NSColor {
+                    let i = colorIndex(bg)
+                    run += "\\chshdng0\\chcfpat\(i)\\chcbpat\(i)\\cb\(i)"
+                }
+                body += run + " " + esc(ns.substring(with: r)) + "}"
+            }
+            body += "\\par\n"
+            loc = max(NSMaxRange(pr), loc + 1)
+        }
+        let fontTable = fonts.enumerated().map { "{\\f\($0.offset)\\fnil \(esc($0.element));}" }.joined()
+        return "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl\(fontTable)}{\\colortbl;\(colors.joined())}\n" + body + "}"
     }
 
     /// Mise en page pour un document : aucun espacement avant / après les paragraphes,

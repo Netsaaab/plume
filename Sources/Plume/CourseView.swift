@@ -80,6 +80,8 @@ struct CourseView: View {
     @State private var showMatches = false
     /// Onglet Mise en page IA : le site d'IA ouvert, le cas échéant.
     @State private var aiWeb: AIWebTarget?
+    /// Recherche dans la mise en page IA (⌘F dans cet onglet).
+    @State private var layoutSearching = false
     @AppStorage("ai.lastChoice") private var aiChoice = AIStyle.detailed.rawValue
     @AppStorage(Pref.showStamps) private var showStamps = false
 
@@ -112,7 +114,7 @@ struct CourseView: View {
             Group {
                 if tab == 1 {
                     // la mise en page IA, sous le même en-tête que le texte
-                    AIWorkArea(session: s, web: $aiWeb)
+                    AIWorkArea(session: s, web: $aiWeb, searching: $layoutSearching)
                         .uiMaxWidth(720)
                         .uiPadding(.horizontal, 24)
                         .uiPadding(.top, 14)
@@ -249,8 +251,8 @@ struct CourseView: View {
                 } else {
                     IconTool(symbol: "magnifyingglass", help: "Chercher dans ce cours (⌘F)") { tab = 0; searching = true }
                 }
-                Button("") { tab = 0; searching = true }.keyboardShortcut("f").hidden().uiFrame(width: 0)
-                Button("") { tab = 0; searching = true }.keyboardShortcut("f", modifiers: .control).hidden().uiFrame(width: 0)
+                Button("") { findShortcut() }.keyboardShortcut("f").hidden().uiFrame(width: 0)
+                Button("") { findShortcut() }.keyboardShortcut("f", modifiers: .control).hidden().uiFrame(width: 0)
                 if tab != 1 { moreMenu(s) }
             }
             .uiPadding(.top, 16)
@@ -259,6 +261,15 @@ struct CourseView: View {
                 AICustomField().uiPadding(.bottom, 10)
             }
             Rectangle().fill(Color.line).uiHeight(1)
+        }
+    }
+
+    /// ⌘F : chercher dans la mise en page IA si on y est (et qu'elle est affichée), sinon dans le texte.
+    private func findShortcut() {
+        if tab == 1 && aiWeb == nil {
+            layoutSearching = true
+        } else {
+            tab = 0; searching = true
         }
     }
 

@@ -165,7 +165,7 @@ struct FormatPrefs: Codable, Equatable {
             let plan = levels.prefix(6).enumerated().map { i, l in
                 "niveau \(i + 1) (titre « \(marks[i]) ») : \(l.numbering == "Sans numéro" || l.numbering.trimmingCharacters(in: .whitespaces).isEmpty ? "sans numérotation" : "numérotation sur le modèle « \(l.numbering) »")"
             }.joined(separator: " ; ")
-            lines.append("- Plan en titres Markdown, au plus \(levels.count) niveau\(levels.count > 1 ? "x" : "") : \(plan). Écris la numérotation au début de chaque titre.")
+            lines.append("- Plan en titres Markdown, au plus \(levels.count) niveau\(levels.count > 1 ? "x" : "") : \(plan). Écris la numérotation au début de chaque titre. Chaque titre est une ligne qui commence par des # (jamais un simple paragraphe ni du gras), sans antislash dans la numérotation.")
         }
         let d = details.trimmingCharacters(in: .whitespacesAndNewlines)
         if !d.isEmpty { lines.append("- Précisions sur le plan : \(d)") }
@@ -284,6 +284,8 @@ struct FormatSheet: View {
     @State private var renaming = false
     @State private var dragging: UUID?
     @State private var levelToDelete: UUID?
+    /// Le plan se replie (il prend de la place quand il a beaucoup de niveaux).
+    @AppStorage("ai.formatPlanOpen") private var planOpen = false
 
     private var name: Binding<String> {
         Binding(get: { profiles.first { $0.id == selected }?.name ?? "" },
@@ -443,7 +445,27 @@ struct FormatSheet: View {
 
     private var planSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            title("Plan", "glisse ≡ pour réordonner")
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { planOpen.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "chevron.right").uiFont(10.5, weight: .semibold).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(planOpen ? 90 : 0)).uiFrame(width: 12)
+                    Text("Plan").uiFont(13, weight: .semibold)
+                    Text(planOpen ? "glisse ≡ pour réordonner"
+                         : "\(f.levels.count) niveau\(f.levels.count > 1 ? "x" : "") · " + f.levels.map { $0.numbering }.joined(separator: "  "))
+                        .uiFont(11.5).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            if planOpen { planBody }
+        }
+    }
+
+    private var planBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Color.clear.uiFrame(width: 16, height: 1)
                 colHead("Numéro", 96)

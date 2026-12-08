@@ -279,6 +279,8 @@ struct RewriteSheet: View {
                         webMessage = err
                     } else {
                         state.rewriteTarget = nil
+                        state.courseTabRequest = 1
+                        state.go(.course(id))
                     }
                 }
                 .buttonStyle(PrimaryButton())
@@ -306,12 +308,52 @@ struct RewriteButton: View {
 /// Onglet « Mise en page » d'un cours : versions, lecture, copie, export.
 struct RewritePanel: View {
     let session: Session
+    /// Recherche ouverte (⌘F dans l'onglet).
+    var searching: Binding<Bool> = .constant(false)
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @AppStorage(Pref.textSize) private var textSize = 1
     @State private var selected: UUID?
     @State private var confirmDelete = false
     @State private var copied = false
+    @State private var find = ""
+    @State private var findIndex = 0
+    @State private var localSearch = false
+
+    private var isSearching: Bool { searching.wrappedValue || localSearch }
+    private func closeSearch() { find = ""; findIndex = 0; localSearch = false; searching.wrappedValue = false }
+
+    private func foundCount(_ c: Rewrite) -> Int {
+        find.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : RichText.ranges(of: find, in: RichText.attributed(c.text).string).count
+    }
+
+    @ViewBuilder private func searchBar(_ c: Rewrite) -> some View {
+        if isSearching {
+            let n = foundCount(c)
+            SearchField(prompt: "Chercher dans la mise en page", text: $find, autofocus: true)
+                .uiFrame(width: 200)
+                .onSubmit { if n > 0 { findIndex = (findIndex + 1) % n } }
+                .onExitCommand { closeSearch() }
+                .onChange(of: find) { _, _ in findIndex = 0 }
+            if !find.trimmingCharacters(in: .whitespaces).isEmpty {
+                HStack(spacing: 2) {
+                    Text(n == 0 ? "0" : "\(min(findIndex, n - 1) + 1) / \(n)")
+                        .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+                        .uiPadding(.horizontal, 4)
+                    Button { if n > 0 { findIndex = (findIndex - 1 + n) % n } } label: { Image(systemName: "chevron.up").uiFrame(width: 22, height: 28) }
+                        .buttonStyle(PressStyle()).disabled(n == 0).help("Passage précédent (⇧↩)")
+                        .keyboardShortcut(.return, modifiers: [.shift])
+                    Button { if n > 0 { findIndex = (findIndex + 1) % n } } label: { Image(systemName: "chevron.down").uiFrame(width: 22, height: 28) }
+                        .buttonStyle(PressStyle()).disabled(n == 0).help("Passage suivant (↩)")
+                }
+                .uiFont(11.5, weight: .semibold)
+            }
+            Button { closeSearch() } label: { Image(systemName: "xmark").uiFont(10.5, weight: .semibold).foregroundStyle(.secondary).uiFrame(width: 22, height: 28) }
+                .buttonStyle(PressStyle()).help("Fermer la recherche (Échap)")
+        } else {
+            IconTool(symbol: "magnifyingglass", help: "Chercher dans la mise en page (⌘F)") { localSearch = true }
+        }
+    }
 
     private var current: Rewrite? {
         session.rewrites.first { $0.id == selected } ?? session.rewrites.last
@@ -333,6 +375,7 @@ struct RewritePanel: View {
                 }
                 Spacer()
                 if let c = current {
+                    searchBar(c)
                     Button {
                         RichText.copy(c.text)
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { copied = true }
@@ -353,7 +396,8 @@ struct RewritePanel: View {
             .uiPadding(.vertical, 10)
             if let c = current {
                 // un seul bloc de texte : on peut sélectionner plusieurs paragraphes et les copier
-                SelectableRichText(markdown: c.text, size: TextSize.body(textSize))
+                SelectableRichText(markdown: c.text, size: TextSize.body(textSize),
+                                   find: isSearching ? find.trimmingCharacters(in: .whitespaces) : "", findIndex: findIndex)
             } else {
             ScrollView {
                     VStack(spacing: 10) {
@@ -722,8 +766,11 @@ struct SelectableRichText: NSViewRepresentable {
     var maxWidth: CGFloat = 720
     /// Mise en forme à appliquer (aperçu) ; sinon celle enregistrée.
     var format: FormatPrefs? = nil
+    /// Recherche : les passages trouvés sont surlignés, le passage n° `findIndex` est montré.
+    var find = ""
+    var findIndex = 0
 
-    final class Coordinator { var last = ""; var lastSize: CGFloat = 0; var lastFormat = "" }
+    final class Coordinator { var last = ""; var lastSize: CGFloat = 0; var lastFormat = ""; var lastFind = ""; var lastIndex = -1 }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -740,6 +787,10 @@ struct SelectableRichText: NSViewRepresentable {
         tv.isVerticallyResizable = true
         tv.isHorizontallyResizable = false
         tv.autoresizingMask = [.width]
+        // sans taille maximale, le texte peut rester invisible jusqu'au premier défilement
+        tv.minSize = .zero
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         tv.textContainer?.widthTracksTextView = true
         tv.maxWidth = maxWidth
         scroll.documentView = tv
@@ -750,16 +801,40 @@ struct SelectableRichText: NSViewRepresentable {
         guard let tv = scroll.documentView as? CopyingTextView else { return }
         let formatKey = format.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) }
             ?? (UserDefaults.standard.string(forKey: FormatPrefs.key) ?? "")
-        if context.coordinator.last != markdown || context.coordinator.lastSize != size || context.coordinator.lastFormat != formatKey {
-            context.coordinator.last = markdown
-            context.coordinator.lastSize = size
-            context.coordinator.lastFormat = formatKey
+        let c = context.coordinator
+        var changed = false
+        if c.last != markdown || c.lastSize != size || c.lastFormat != formatKey {
+            let isNew = c.last != markdown
+            c.last = markdown
+            c.lastSize = size
+            c.lastFormat = formatKey
             tv.markdown = markdown
             tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true, format: format))
+            if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
+            tv.sizeToFit()
+            if isNew { scroll.contentView.scroll(to: .zero); scroll.reflectScrolledClipView(scroll.contentView) }
+            tv.needsDisplay = true
+            changed = true
         }
         if tv.maxWidth != maxWidth {
             tv.maxWidth = maxWidth
-            tv.needsLayout = true
+            tv.setFrameSize(tv.frame.size)
+        }
+        if changed || c.lastFind != find || c.lastIndex != findIndex {
+            c.lastFind = find
+            c.lastIndex = findIndex
+            guard let lm = tv.layoutManager, let storage = tv.textStorage else { return }
+            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
+            let found = RichText.ranges(of: find, in: storage.string)
+            for (i, r) in found.enumerated() {
+                lm.addTemporaryAttribute(.backgroundColor,
+                                         value: i == findIndex ? NSColor.systemOrange.withAlphaComponent(0.55) : NSColor.systemYellow.withAlphaComponent(0.45),
+                                         forCharacterRange: r)
+            }
+            if findIndex >= 0, findIndex < found.count {
+                tv.scrollRangeToVisible(found[findIndex])
+                tv.showFindIndicator(for: found[findIndex])
+            }
         }
     }
 }
@@ -769,10 +844,11 @@ final class CopyingTextView: NSTextView {
     var markdown = ""
     var maxWidth: CGFloat = 720
 
-    override func layout() {
-        super.layout()
-        // largeur de lecture : marges qui centrent le texte quand la fenêtre est large
-        let side = max(24, (bounds.width - maxWidth) / 2)
+    // largeur de lecture : marges qui centrent le texte quand la fenêtre est large
+    // (réglées quand la taille change, pas pendant la mise en page : sinon le défilement se bloque)
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        let side = max(24, (newSize.width - maxWidth) / 2)
         if abs(textContainerInset.width - side) > 0.5 {
             textContainerInset = NSSize(width: side, height: 18)
         }

@@ -200,6 +200,7 @@ struct AICustomField: View {
 struct AIWorkArea: View {
     let session: Session
     @Binding var web: AIWebTarget?
+    var searching: Binding<Bool> = .constant(false)
 
     var body: some View {
         Group {
@@ -209,7 +210,7 @@ struct AIWorkArea: View {
                 }
                 .transition(.opacity)
             } else {
-                RewritePanel(session: session).transition(.opacity)
+                RewritePanel(session: session, searching: searching).transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

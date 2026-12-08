@@ -481,6 +481,20 @@ extension SelfTest {
         let titled = RichText.attributed("# I. Le principe\nTexte.", format: boxed)
         let tps = titled.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         if titled.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil || (tps?.textBlocks.isEmpty ?? true) { fails.append("titre surligné / encadré") }
+        // « 1\. Titre » (numérotation échappée par le site) : un titre du plan, sans antislash
+        var plan3 = FormatPrefs.defaults
+        plan3.levels[2].size = 13
+        let esc = RichText.attributed("## A. La critique\n1\\. François Gény\nTexte avec \\* étoile.", format: plan3)
+        if esc.string.contains("\\") { fails.append("antislash resté : \(esc.string)") }
+        if let f = esc.attribute(.font, at: (esc.string as NSString).range(of: "François").location, effectiveRange: nil) as? NSFont, abs(f.pointSize - 13) > 0.1 {
+            fails.append("« 1\\. » pas reconnu comme titre (\(f.pointSize) pt)")
+        }
+        // le RTF pour Word garde surlignage et cadre
+        let rtf = RichText.rtf(RichText.forDocument(framed))
+        if !rtf.contains("\\chcbpat") || !rtf.contains("\\brdrt") || !rtf.contains("1804") { fails.append("RTF pour Word incomplet") }
+        if (try? NSAttributedString(data: Data(rtf.utf8), options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil))?.string.contains("Règle") != true {
+            fails.append("RTF illisible")
+        }
         // les anciennes rubriques deviennent des règles
         let old = ##"{"enabled":true,"highlights":[{"id":"8A0C5E2E-0000-0000-0000-000000000001","what":"les définitions","color":"#FDE68A"}],"underlines":["les mots importants"],"elements":[{"id":"8A0C5E2E-0000-0000-0000-000000000002","name":"Définitions","color":"#16181D","bold":true,"italic":false,"underline":false}],"levels":[],"bodyFont":"Helvetica Neue","bodySize":12}"##
         if let migrated = try? JSONDecoder().decode(FormatPrefs.self, from: Data(old.utf8)) {

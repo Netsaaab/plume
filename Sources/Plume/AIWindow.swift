@@ -139,10 +139,12 @@ struct AIWebPane: View {
                     } else {
                         withAnimation { kept = true }
                         message = "Réponse gardée dans Plume."
+                        // on revient tout de suite à la mise en page collée
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onClose() }
                     }
                 } label: { Label(kept ? "Gardée" : "Garder la réponse", systemImage: kept ? "checkmark" : "tray.and.arrow.down") }
                 .buttonStyle(OutlineButton(compact: true))
-                .help("Après avoir cliqué sur « Copier » sous la réponse de \(site.name) : la garder dans Plume pour plus tard")
+                .help("Après avoir cliqué sur « Copier » sous la réponse de \(site.name) : la coller dans Plume et l'afficher")
                 Button { NSWorkspace.shared.open(site.url) } label: { Image(systemName: "safari") }
                     .buttonStyle(OutlineButton(compact: true))
                     .help("Ouvrir \(site.name) dans ton navigateur (si la connexion ne marche pas ici)")
