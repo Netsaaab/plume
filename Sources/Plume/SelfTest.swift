@@ -482,7 +482,7 @@ extension SelfTest {
         let tps = titled.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         if titled.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil || (tps?.textBlocks.isEmpty ?? true) { fails.append("titre surligné / encadré") }
         // les anciennes rubriques deviennent des règles
-        let old = #"{"enabled":true,"highlights":[{"id":"8A0C5E2E-0000-0000-0000-000000000001","what":"les définitions","color":"#FDE68A"}],"underlines":["les mots importants"],"elements":[{"id":"8A0C5E2E-0000-0000-0000-000000000002","name":"Définitions","color":"#16181D","bold":true,"italic":false,"underline":false}],"levels":[],"bodyFont":"Helvetica Neue","bodySize":12}"#
+        let old = ##"{"enabled":true,"highlights":[{"id":"8A0C5E2E-0000-0000-0000-000000000001","what":"les définitions","color":"#FDE68A"}],"underlines":["les mots importants"],"elements":[{"id":"8A0C5E2E-0000-0000-0000-000000000002","name":"Définitions","color":"#16181D","bold":true,"italic":false,"underline":false}],"levels":[],"bodyFont":"Helvetica Neue","bodySize":12}"##
         if let migrated = try? JSONDecoder().decode(FormatPrefs.self, from: Data(old.utf8)) {
             if migrated.rules.count != 2 || migrated.rules[0].highlight == nil || !migrated.rules[0].bold || !migrated.rules[1].underline {
                 fails.append("reprise des anciennes rubriques : \(migrated.rules)")
