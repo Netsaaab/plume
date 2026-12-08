@@ -310,6 +310,8 @@ struct RewritePanel: View {
     let session: Session
     /// Recherche ouverte (⌘F dans l'onglet).
     var searching: Binding<Bool> = .constant(false)
+    /// Dans la page du cours : la mise en page s'affiche en entier et c'est la page qui défile.
+    var pageScroll = false
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @AppStorage(Pref.textSize) private var textSize = 1
@@ -396,8 +398,15 @@ struct RewritePanel: View {
             .uiPadding(.vertical, 10)
             if let c = current {
                 // un seul bloc de texte : on peut sélectionner plusieurs paragraphes et les copier
-                SelectableRichText(markdown: c.text, size: TextSize.body(textSize),
-                                   find: isSearching ? find.trimmingCharacters(in: .whitespaces) : "", findIndex: findIndex)
+                if pageScroll {
+                    RichTextBlock(markdown: c.text, size: TextSize.body(textSize),
+                                  find: isSearching ? find.trimmingCharacters(in: .whitespaces) : "", findIndex: findIndex)
+                } else {
+                    SelectableRichText(markdown: c.text, size: TextSize.body(textSize),
+                                       find: isSearching ? find.trimmingCharacters(in: .whitespaces) : "", findIndex: findIndex)
+                }
+            } else if pageScroll {
+                emptyState.uiPadding(.bottom, 60)
             } else {
             ScrollView {
                     VStack(spacing: 10) {
@@ -422,6 +431,18 @@ struct RewritePanel: View {
         } message: {
             Text("La transcription du cours n'est pas touchée.")
         }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
+            Text(state.rewritingIDs.contains(session.id) ? "Mise en page en cours…" : "Pas encore de mise en page pour ce cours.")
+                .uiFont(15, weight: .semibold)
+            Text("Choisis la consigne et l'IA dans la barre au-dessus.")
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .uiPadding(.top, 60)
     }
 
     private func export(_ r: Rewrite, ext: String) {
@@ -752,6 +773,88 @@ struct PaidBadge: View {
             .uiPadding(.horizontal, 7).uiHeight(18)
             .foregroundStyle(Color.orange)
             .background(Color.orange.opacity(0.12), in: Capsule())
+    }
+}
+
+
+/// La mise en page affichée sur toute sa longueur, sans barre de défilement à elle :
+/// c'est la page du cours qui défile (en-tête compris). Page blanche, comme dans Word.
+struct RichTextBlock: NSViewRepresentable {
+    let markdown: String
+    @AppStorage(FormatPrefs.key) private var formatJSON = ""
+    var size: CGFloat = 16
+    var find = ""
+    var findIndex = 0
+
+    final class Coordinator { var last = ""; var lastSize: CGFloat = 0; var lastFormat = ""; var lastFind = ""; var lastIndex = -1 }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> CopyingTextView {
+        let container = NSTextContainer(containerSize: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        let layout = NSLayoutManager()
+        layout.addTextContainer(container)
+        let storage = NSTextStorage()
+        storage.addLayoutManager(layout)
+        let tv = CopyingTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 100), textContainer: container)
+        tv.maxWidth = .greatestFiniteMagnitude
+        tv.appearance = NSAppearance(named: .aqua)
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.drawsBackground = true
+        tv.backgroundColor = .white
+        tv.isRichText = true
+        tv.isVerticallyResizable = false
+        tv.isHorizontallyResizable = false
+        tv.textContainerInset = NSSize(width: 28, height: 22)
+        return tv
+    }
+
+    func updateNSView(_ tv: CopyingTextView, context: Context) {
+        let c = context.coordinator
+        var changed = false
+        if c.last != markdown || c.lastSize != size || c.lastFormat != formatJSON {
+            c.last = markdown
+            c.lastSize = size
+            c.lastFormat = formatJSON
+            tv.markdown = markdown
+            tv.textStorage?.setAttributedString(RichText.attributed(markdown, base: size, forScreen: true))
+            tv.needsDisplay = true
+            changed = true
+        }
+        if changed || c.lastFind != find || c.lastIndex != findIndex {
+            c.lastFind = find
+            c.lastIndex = findIndex
+            guard let lm = tv.layoutManager, let storage = tv.textStorage else { return }
+            lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
+            let found = RichText.ranges(of: find, in: storage.string)
+            for (i, r) in found.enumerated() {
+                lm.addTemporaryAttribute(.backgroundColor,
+                                         value: i == findIndex ? NSColor.systemOrange.withAlphaComponent(0.55) : NSColor.systemYellow.withAlphaComponent(0.45),
+                                         forCharacterRange: r)
+            }
+            if findIndex >= 0, findIndex < found.count {
+                let r = found[findIndex]
+                DispatchQueue.main.async {
+                    // la page du cours défile jusqu'au passage
+                    if let tc = tv.textContainer, let lm2 = tv.layoutManager {
+                        var rect = lm2.boundingRect(forGlyphRange: lm2.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: tc)
+                        rect = rect.offsetBy(dx: tv.textContainerOrigin.x, dy: tv.textContainerOrigin.y).insetBy(dx: 0, dy: -120)
+                        tv.scrollToVisible(rect)
+                    }
+                    tv.showFindIndicator(for: r)
+                }
+            }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: CopyingTextView, context: Context) -> CGSize? {
+        let w = max(proposal.width ?? 680, 200)
+        guard let lm = tv.layoutManager, let tc = tv.textContainer else { return nil }
+        tc.containerSize = NSSize(width: max(w - tv.textContainerInset.width * 2, 50), height: CGFloat.greatestFiniteMagnitude)
+        lm.ensureLayout(for: tc)
+        let h = lm.usedRect(for: tc).height + tv.textContainerInset.height * 2
+        return CGSize(width: w, height: ceil(max(h, 120)))
     }
 }
 

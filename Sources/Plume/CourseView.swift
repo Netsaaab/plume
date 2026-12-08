@@ -107,6 +107,25 @@ struct CourseView: View {
         let subj = library.root(of: s.subjectID)
         let color = subj?.color ?? Color(hex: "#57534e")
         return VStack(spacing: 0) {
+            if tab == 1 && aiWeb == nil {
+                // mise en page IA : en-tête et mise en page défilent ensemble, la mise en page s'affiche en entier
+                ScrollView {
+                    VStack(spacing: 0) {
+                        header(s, color: color)
+                            .uiMaxWidth(720)
+                            .uiPadding(.horizontal, 24)
+                            .uiPadding(.top, 22)
+                            .frame(maxWidth: .infinity)
+                        AIWorkArea(session: s, web: $aiWeb, searching: $layoutSearching, pageScroll: true)
+                            .uiMaxWidth(720)
+                            .uiPadding(.horizontal, 24)
+                            .uiPadding(.top, 14)
+                            .uiPadding(.bottom, 28)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .transition(.opacity)
+            } else {
             header(s, color: color)
                 .uiMaxWidth(720)
                 .uiPadding(.horizontal, 24)
@@ -132,6 +151,7 @@ struct CourseView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .animation(.easeInOut(duration: 0.2), value: tab)
         .onChange(of: state.courseTabRequest) { _, t in
@@ -318,14 +338,18 @@ struct CourseView: View {
             Divider()
             Button("Supprimer le cours…", role: .destructive) { confirmDelete = true }
         } label: {
+            // tout le carré est cliquable (avant, seuls les trois points l'étaient)
             Image(systemName: "ellipsis")
+                .uiFont(13)
+                .uiFrame(width: 28, height: 28)
+                .hoverFill(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(PressStyle())
         .menuIndicator(.hidden)
         .fixedSize()
-        .uiFrame(width: 28, height: 28)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-        .hoverFill(RoundedRectangle(cornerRadius: 8))
         .help("Copier, exporter, ranger, type, supprimer…")
     }
 
