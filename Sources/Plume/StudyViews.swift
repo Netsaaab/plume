@@ -166,156 +166,181 @@ struct StudyView: View {
     // MARK: accueil : deux cartes, puis ce qui a déjà été fait
 
     private var home: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             if case .course = scope, allSessions.first?.rewrites.isEmpty == true {
                 Label("Ce cours n'a pas encore de mise en page IA : le quiz et les cartes seront faits à partir de la transcription.",
                       systemImage: "info.circle")
                     .uiFont(12).foregroundStyle(.secondary)
             }
+            createBar
+            if case .binder = scope, createQuiz { seancePicker }
             if busy, let st = state.studyStatus {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text(st).uiFont(12.5).foregroundStyle(.secondary) }
             }
-            HStack(alignment: .top, spacing: 14) {
-                startCard(quiz: true)
-                startCard(quiz: false)
-            }
-            if !quizzes.isEmpty || !cardRefs.isEmpty {
-                Text("Déjà faits").uiFont(12).foregroundStyle(.secondary).uiPadding(.top, 4)
-                VStack(spacing: 8) {
-                    if !cardRefs.isEmpty { cardsRow }
-                    ForEach(quizzes) { q in quizRow(q) }
+            let rows = listRows
+            if rows.isEmpty {
+                Text(isBinder ? "Pas encore de quiz pour ce classeur. Les flashcards se font dans chaque cours."
+                              : "Rien pour l'instant : crée un quiz ou des flashcards avec la barre ci-dessus.")
+                    .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 6)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                        if i > 0 { Rectangle().fill(Color.line).frame(height: 1) }
+                        r
+                    }
                 }
+                .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
             }
         }
     }
 
-    private func startCard(quiz: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: quiz ? "questionmark.circle" : "rectangle.on.rectangle.angled").uiFont(15).foregroundStyle(.secondary)
-                Text(quiz ? (isBinder ? "Quiz du classeur" : "Quiz") : (isBinder ? "Flashcards du classeur" : "Flashcards"))
-                    .uiFont(15, weight: .semibold)
-                Spacer(minLength: 6)
-                Button("Personnaliser") { personalize = quiz ? "Quiz" : "Flashcards" }
-                    .buttonStyle(OutlineButton(compact: true))
+    // MARK: la barre « Créer » (proposition 142)
+
+    @State private var createQuiz = true
+    @AppStorage("ai.engine") private var engineRaw = ""
+    @AppStorage("ai.freeChat") private var siteRaw = FreeChat.gemini.rawValue
+
+    private var createBar: some View {
+        HStack(spacing: 8) {
+            Text("Créer").uiFont(12.5).foregroundStyle(.secondary)
+            if isBinder {
+                Text("Quiz du classeur").uiFont(12.5, weight: .semibold)
+            } else {
+                Segments(options: ["Quiz", "Flashcards"],
+                         selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
             }
-            Text(subtitle(quiz)).uiFont(12).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(summary(quiz), id: \.self) { Text($0).uiFont(12.5) }
-            }
-            .uiPadding(.top, 4)
-            if quiz, case .binder = scope { seancePicker }
-            HStack(spacing: 8) {
-                if !quiz, isBinder {
-                    let due = cardRefs.filter { $0.1.isDue }
-                    Button { open(due.map(\.0), title: title) } label: {
-                        Text(due.isEmpty ? "Aucune carte à revoir" : "Réviser les \(due.count) cartes →")
-                    }
-                    .buttonStyle(PrimaryButton(compact: true))
-                    .disabled(due.isEmpty)
-                } else {
-                    Button { create(quiz: quiz) } label: {
-                        HStack(spacing: 5) {
-                            Text(quiz ? "Créer le quiz avec \(StudyEngine.name)" : "Créer les cartes avec \(StudyEngine.name)")
-                            Image(systemName: "arrow.right").uiFont(10.5, weight: .bold)
-                        }
-                    }
-                    .buttonStyle(PrimaryButton(compact: true))
-                    .disabled(busy || sources.isEmpty)
+            ToolMenu(title: createQuiz ? "\(prefs.quizCount) questions" : "\(prefs.cardCount) cartes") {
+                ForEach(createQuiz ? [5, 10, 15, 20, 30] : [10, 20, 30, 50], id: \.self) { n in
+                    Button("\(n)") { setCount(n) }
                 }
             }
-            .uiPadding(.top, 8)
+            .fixedSize()
+            ToolMenu(title: "Profil : \(profileName)") {
+                ForEach(StudyProfiles.all()) { p in
+                    Button((p.name == profileName ? "✓ " : "") + p.name) {
+                        StudyProfiles.save(StudyProfiles.all(), active: p.id)
+                        prefs = p.prefs; profileName = p.name
+                    }
+                }
+                Divider()
+                Button("Personnaliser…") { personalize = createQuiz ? "Quiz" : "Flashcards" }
+            }
+            .fixedSize()
+            Spacer(minLength: 6)
+            ToolMenu(icon: "sparkles", title: StudyEngine.name) {
+                if !AIProvider.ready.isEmpty {
+                    Section("Prêtes") {
+                        ForEach(AIProvider.ready) { p in
+                            Button((StudyEngine.provider == p ? "✓ " : "") + p.label) { engineRaw = p.rawValue }
+                        }
+                    }
+                }
+                Section("Avec ton compte, gratuit ou avec abonnement") {
+                    ForEach(FreeChat.allCases) { f in
+                        Button((StudyEngine.isWeb && StudyEngine.site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
+                    }
+                }
+            }
+            .fixedSize()
+            .help("L'IA qui fait les quiz et les cartes (la même que pour la mise en page)")
+            Button { create(quiz: isBinder ? true : createQuiz) } label: {
+                HStack(spacing: 5) { Text("Créer"); Image(systemName: "arrow.right").uiFont(10.5, weight: .bold) }
+            }
+            .buttonStyle(PrimaryButton(compact: true))
+            .fixedSize()
+            .disabled(busy || sources.isEmpty)
         }
-        .uiPadding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.page, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+        .uiPadding(.horizontal, 12)
+        .uiPadding(.vertical, 10)
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
+        .onAppear { if isBinder { createQuiz = true } }
+    }
+
+    private func setCount(_ n: Int) {
+        var list = StudyProfiles.all()
+        let active = StudyProfiles.active().id
+        if let i = list.firstIndex(where: { $0.id == active }) {
+            if createQuiz { list[i].prefs.quizCount = n } else { list[i].prefs.cardCount = n }
+            StudyProfiles.save(list, active: active)
+            prefs = list[i].prefs
+        }
     }
 
     private var isBinder: Bool { if case .binder = scope { return true }; return false }
 
-    private func subtitle(_ quiz: Bool) -> String {
-        switch scope {
-        case .course: return quiz ? "Fait à partir de la mise en page IA de ce cours · profil « \(profileName) »"
-                                  : "Une notion par carte, à retourner · profil « \(profileName) »"
-        case .binder: return quiz ? "Les séances cochées, mélangées · profil « \(profileName) »"
-                                  : "Toutes les cartes faites dans les cours de ce classeur"
-        }
-    }
-
-    private func summary(_ quiz: Bool) -> [String] {
-        if quiz {
-            return ["\(prefs.quizCount) questions · difficulté \(StudyPrefs.levels[min(max(prefs.difficulty, 0), 2)].lowercased())",
-                    prefs.kinds.map(\.title).joined(separator: ", "),
-                    prefs.focus.isEmpty ? "Sur tout le cours" : "Cibler : " + prefs.focus.joined(separator: ", ").lowercased()]
-        }
-        if isBinder {
-            let due = cardRefs.filter { $0.1.isDue }.count
-            return ["\(cardRefs.count) carte\(cardRefs.count > 1 ? "s" : "") · \(due) à revoir aujourd'hui",
-                    "Les cartes se font dans chaque cours (onglet Réviser)"]
-        }
-        return ["\(prefs.cardCount) cartes · " + prefs.cardKinds.prefix(2).joined(separator: ", ").lowercased(),
-                "Révision espacée : les cartes à revoir reviennent",
-                "Export Anki ou PDF"]
-    }
-
     private var seancePicker: some View {
         let list = allSessions.filter { !$0.rewrites.isEmpty }
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("Séances").uiFont(11.5).foregroundStyle(.secondary)
+        return HStack(spacing: 8) {
+            Text("Séances").uiFont(12).foregroundStyle(.secondary)
             FlowChips(items: list.enumerated().map { i, s in (s.id, "\(allSessions.firstIndex(of: s).map { $0 + 1 } ?? i + 1)") },
                       selected: $chosen)
             if list.count < allSessions.count {
                 Text("Les séances pas encore mises en page ne comptent pas.").uiFont(11).foregroundStyle(.tertiary)
             }
         }
-        .uiPadding(.top, 6)
+        .uiPadding(.leading, 12)
+    }
+
+    // MARK: la liste : cartes, puis quiz
+
+    private var listRows: [AnyView] {
+        var out: [AnyView] = []
+        if !cardRefs.isEmpty { out.append(AnyView(cardsRow)) }
+        out += quizzes.map { AnyView(quizRow($0)) }
+        return out
+    }
+
+    private func rowShell<A: View>(_ icon: String, _ title: String, _ sub: String, @ViewBuilder actions: () -> A) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).uiFont(14).foregroundStyle(.secondary).uiFrame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).uiFont(13, weight: .semibold).lineLimit(1)
+                Text(sub).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            actions()
+        }
+        .uiPadding(.horizontal, 14)
+        .uiFrame(height: 54)
     }
 
     private var cardsRow: some View {
         let all = cardRefs
         let due = all.filter { $0.1.isDue }
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Flashcards · \(all.count) carte\(all.count > 1 ? "s" : "")").uiFont(13, weight: .semibold)
-                Text(due.isEmpty ? "Rien à revoir aujourd'hui" : "\(due.count) à revoir aujourd'hui").uiFont(12).foregroundStyle(.secondary)
-            }
-            Spacer()
+        return rowShell("rectangle.on.rectangle.angled", "Flashcards · \(all.count) carte\(all.count > 1 ? "s" : "")",
+                        due.isEmpty ? "Rien à revoir aujourd'hui" : "\(due.count) à revoir aujourd'hui") {
             ToolMenu(title: "Exporter") {
                 Button("Pour Anki (.txt)…") { CardExport.anki(all.map(\.1), name: title) }
                 Button("PDF / imprimer…") { CardExport.print(all.map(\.1), name: title) }
             }
+            .fixedSize()
             Button("Tout revoir") { open(all.map(\.0), title: title) }.buttonStyle(OutlineButton(compact: true))
             Button("Réviser\(due.isEmpty ? "" : " (\(due.count))")") { open(due.map(\.0), title: title) }
                 .buttonStyle(PrimaryButton(compact: true)).disabled(due.isEmpty)
         }
-        .uiPadding(.horizontal, 14).uiPadding(.vertical, 10)
-        .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
     }
 
     private func quizRow(_ q: Quiz) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Quiz · \(q.questions.count) questions" + (q.title.isEmpty ? "" : " · \(q.title)")).uiFont(13, weight: .semibold).lineLimit(1)
-                Text([q.best.map { "Meilleur score \($0)/\(q.questions.count)" } ?? "Pas encore fait",
-                      q.mistakes.isEmpty ? nil : "\(q.mistakes.count) erreur\(q.mistakes.count > 1 ? "s" : "") à refaire",
-                      "\(q.provider) · \(Fmt.dayShort.string(from: q.created))"].compactMap { $0 }.joined(separator: " · "))
-                    .uiFont(12).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
+        rowShell("questionmark.circle", "Quiz · \(q.questions.count) questions" + (q.title.isEmpty ? "" : " · \(q.title)"),
+                 [q.best.map { "Meilleur \($0)/\(q.questions.count)" } ?? "Pas encore fait",
+                  q.mistakes.isEmpty ? nil : "\(q.mistakes.count) erreur\(q.mistakes.count > 1 ? "s" : "") à refaire",
+                  "\(q.provider) · \(Fmt.dayShort.string(from: q.created))"].compactMap { $0 }.joined(separator: " · ")) {
             if !q.mistakes.isEmpty {
                 Button("Refaire les erreurs") { withAnimation(.easeInOut(duration: 0.2)) { mode = .quiz(q.id, onlyMistakes: true) } }
                     .buttonStyle(OutlineButton(compact: true))
             }
-            Button(q.best == nil ? "Commencer" : "Recommencer") { withAnimation(.easeInOut(duration: 0.2)) { mode = .quiz(q.id, onlyMistakes: false) } }
-                .buttonStyle(PrimaryButton(compact: true))
+            if q.best == nil {
+                Button("Commencer") { withAnimation(.easeInOut(duration: 0.2)) { mode = .quiz(q.id, onlyMistakes: false) } }
+                    .buttonStyle(PrimaryButton(compact: true))
+            } else {
+                Button("Recommencer") { withAnimation(.easeInOut(duration: 0.2)) { mode = .quiz(q.id, onlyMistakes: false) } }
+                    .buttonStyle(OutlineButton(compact: true))
+            }
             Button { quizToDelete = q } label: { Image(systemName: "trash").uiFont(11.5).foregroundStyle(.secondary).uiFrame(width: 24, height: 28) }
                 .buttonStyle(PressStyle()).help("Supprimer ce quiz")
         }
-        .uiPadding(.horizontal, 14).uiPadding(.vertical, 10)
-        .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
     }
 
     // MARK: actions

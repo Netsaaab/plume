@@ -116,7 +116,7 @@ struct BinderView: View {
                     Text("\(list.count) séance\(list.count > 1 ? "s" : "") · \(done) mise\(done > 1 ? "s" : "") en page")
                         .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
-                    if section == "Réviser" { StudyBar() } else {
+                    if section == "Réviser" { EmptyView() } else {
                     Button {
                         let doc = Binder.document(list)
                         RichText.put(doc, plain: doc.string)

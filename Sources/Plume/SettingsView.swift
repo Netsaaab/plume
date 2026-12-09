@@ -145,15 +145,15 @@ struct SettingsView: View {
                 Text(Kinds.all.joined(separator: ", ")).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                 Button("Gérer…") { managing = .kinds }.buttonStyle(OutlineButton(compact: true))
             }
-            SettingRow(title: "Fin d'année", detail: "Mets l'année de côté et repars de zéro. Rien n'est effacé.",
-                       info: "Tous les cours de l'année passent dans les archives, rangés comme aujourd'hui. Tu peux les rouvrir ou les remettre à tout moment.") {
+            SettingRow(title: "Fin de semestre ou d'année", detail: "Mets le semestre ou l'année de côté et repars de zéro. Rien n'est effacé.",
+                       info: "Tous les cours passent dans les archives, rangés comme aujourd'hui. Tu peux les rouvrir ou les remettre à tout moment.") {
                 if !library.archiveLabels.isEmpty {
                     Menu("Archives") {
                         ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
                     }
                     .menuStyle(.borderlessButton).fixedSize()
                 }
-                Button("Archiver l'année…") { archiving = true }.buttonStyle(OutlineButton(compact: true))
+                Button("Archiver…") { archiving = true }.buttonStyle(OutlineButton(compact: true))
             }
         }
         .sheet(isPresented: $archiving) { ArchiveYearSheet().environmentObject(library).environmentObject(state) }

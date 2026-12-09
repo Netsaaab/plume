@@ -281,7 +281,7 @@ struct CourseView: View {
                     // onglet Mise en page IA : la consigne, l'IA et le bouton prennent la place des outils du texte
                     AICourseBar(session: s, web: $aiWeb)
                 } else if tab == 2 {
-                    StudyBar()
+                    EmptyView()
                 } else if searching || !find.isEmpty {
                     let found = matches(s)
                     SearchField(prompt: "Chercher dans ce cours", text: $find, autofocus: true)
