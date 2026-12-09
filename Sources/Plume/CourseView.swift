@@ -83,6 +83,8 @@ struct CourseView: View {
     @State private var aiWeb: AIWebTarget?
     /// Recherche dans la mise en page IA (⌘F dans cet onglet).
     @State private var layoutSearching = false
+    /// Le site de l'IA ouvert pour un quiz ou des cartes (onglet Réviser).
+    @State private var studyWeb: StudyWebTarget?
     @AppStorage("ai.lastChoice") private var aiChoice = AIStyle.detailed.rawValue
     @AppStorage(Pref.showStamps) private var showStamps = false
 
@@ -107,8 +109,8 @@ struct CourseView: View {
         let subj = library.root(of: s.subjectID)
         let color = subj?.color ?? Color(hex: "#57534e")
         return VStack(spacing: 0) {
-            if tab == 1 && aiWeb == nil {
-                // mise en page IA : en-tête et mise en page défilent ensemble, la mise en page s'affiche en entier
+            if (tab == 1 && aiWeb == nil) || (tab == 2 && studyWeb == nil) {
+                // mise en page IA, réviser : en-tête et contenu défilent ensemble, le contenu s'affiche en entier
                 ScrollView {
                     VStack(spacing: 0) {
                         header(s, color: color)
@@ -116,12 +118,18 @@ struct CourseView: View {
                             .uiPadding(.horizontal, 24)
                             .uiPadding(.top, 22)
                             .frame(maxWidth: .infinity)
-                        AIWorkArea(session: s, web: $aiWeb, searching: $layoutSearching, pageScroll: true)
-                            .uiMaxWidth(720)
-                            .uiPadding(.horizontal, 24)
-                            .uiPadding(.top, 14)
-                            .uiPadding(.bottom, 28)
-                            .frame(maxWidth: .infinity)
+                        Group {
+                            if tab == 2 {
+                                StudyView(scope: .course(s.id), web: $studyWeb).id(s.id)
+                            } else {
+                                AIWorkArea(session: s, web: $aiWeb, searching: $layoutSearching, pageScroll: true)
+                            }
+                        }
+                        .uiMaxWidth(720)
+                        .uiPadding(.horizontal, 24)
+                        .uiPadding(.top, 14)
+                        .uiPadding(.bottom, 28)
+                        .frame(maxWidth: .infinity)
                     }
                 }
                 .transition(.opacity)
@@ -132,7 +140,24 @@ struct CourseView: View {
                 .uiPadding(.top, 22)
                 .frame(maxWidth: .infinity)
             Group {
-                if tab == 1 {
+                if tab == 2, let w = studyWeb {
+                    // le site de l'IA, pour un quiz ou des cartes
+                    AIWebPane(site: w.site, prompt: w.prompt, sessionID: s.id, topInset: 10, onKeep: { text in
+                        state.saveStudyWeb(quiz: w.quiz, text: text, sessions: w.sessions, binder: nil, site: w.site,
+                                           bothWays: StudyProfiles.active().prefs.bothWays)
+                    }) {
+                        withAnimation(.easeInOut(duration: 0.25)) { studyWeb = nil }
+                    }
+                    .background(Color.page)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+                    .uiMaxWidth(720)
+                    .uiPadding(.horizontal, 24)
+                    .uiPadding(.top, 14)
+                    .uiPadding(.bottom, 18)
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+                } else if tab == 1 {
                     // la mise en page IA, sous le même en-tête que le texte
                     AIWorkArea(session: s, web: $aiWeb, searching: $layoutSearching)
                         .uiMaxWidth(720)
@@ -178,9 +203,15 @@ struct CourseView: View {
             if abs(t - savedPosition) > 15 { savePosition(t) }
         }
         .onAppear {
-            spaceMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [player] e in
-                guard e.keyCode == 49, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                      player.available else { return e }
+            spaceMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [player, state] e in
+                guard e.keyCode == 49, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return e }
+                // une flashcard ouverte : l'espace la retourne
+                if let flip = state.spaceAction,
+                   !((NSApp.keyWindow?.firstResponder as? NSTextView)?.isEditable ?? false) {
+                    flip()
+                    return nil
+                }
+                guard player.available else { return e }
                 // on écrit dans un champ (recherche, consigne…) : l'espace reste une espace
                 if let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable { return e }
                 if NSApp.keyWindow?.firstResponder is NSTextField { return e }
@@ -235,7 +266,8 @@ struct CourseView: View {
                 proposal(s, sug).uiPadding(.top, 12)
             }
             HStack(spacing: 8) {
-                SegTabs(options: [(0, "Texte"), (1, "Mise en page IA" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)"))],
+                SegTabs(options: [(0, "Texte"), (1, "Mise en page IA" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)")),
+                                  (2, "Réviser")],
                         selection: $tab)
                 if state.rewritingIDs.contains(s.id), let st = state.rewriteStatus {
                     HStack(spacing: 6) {
@@ -248,6 +280,8 @@ struct CourseView: View {
                 if tab == 1 {
                     // onglet Mise en page IA : la consigne, l'IA et le bouton prennent la place des outils du texte
                     AICourseBar(session: s, web: $aiWeb)
+                } else if tab == 2 {
+                    StudyBar()
                 } else if searching || !find.isEmpty {
                     let found = matches(s)
                     SearchField(prompt: "Chercher dans ce cours", text: $find, autofocus: true)
@@ -283,7 +317,7 @@ struct CourseView: View {
                 }
                 Button("") { findShortcut() }.keyboardShortcut("f").hidden().uiFrame(width: 0)
                 Button("") { findShortcut() }.keyboardShortcut("f", modifiers: .control).hidden().uiFrame(width: 0)
-                if tab != 1 { moreMenu(s) }
+                if tab == 0 { moreMenu(s) }
             }
             .uiPadding(.top, 16)
             .uiPadding(.bottom, 12)

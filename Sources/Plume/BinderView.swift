@@ -95,6 +95,8 @@ struct BinderView: View {
     @AppStorage(Pref.textSize) private var textSize = 1
     @Environment(\.uiScale) private var uiScale
     @State private var copied = false
+    @State private var section = "Mise en page"
+    @State private var studyWeb: StudyWebTarget?
 
     var body: some View {
         let list = Binder.sessions(subject, kind, library: library)
@@ -110,9 +112,11 @@ struct BinderView: View {
                 Text("Classeur \(kind)").uiFont(26, weight: .bold).uiPadding(.top, 4)
                 HStack(spacing: 8) {
                     let done = list.filter { !$0.rewrites.isEmpty }.count
-                    Text("\(list.count) séance\(list.count > 1 ? "s" : "") à la suite · \(done) mise\(done > 1 ? "s" : "") en page")
-                        .uiFont(12.5).foregroundStyle(.secondary)
+                    Segments(options: ["Mise en page", "Réviser"], selection: $section)
+                    Text("\(list.count) séance\(list.count > 1 ? "s" : "") · \(done) mise\(done > 1 ? "s" : "") en page")
+                        .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
+                    if section == "Réviser" { StudyBar() } else {
                     Button {
                         let doc = Binder.document(list)
                         RichText.put(doc, plain: doc.string)
@@ -124,10 +128,28 @@ struct BinderView: View {
                     ToolMenu(title: "Exporter") {
                         Button("Markdown (.md)…") { export(list) }
                     }
+                    }
                 }
                 .uiPadding(.top, 10)
                 .uiPadding(.bottom, 14)
 
+                if section == "Réviser" {
+                    if let w = studyWeb {
+                        AIWebPane(site: w.site, prompt: w.prompt, sessionID: nil, topInset: 10, onKeep: { text in
+                            state.saveStudyWeb(quiz: w.quiz, text: text, sessions: w.sessions, binder: (subject, kind), site: w.site,
+                                               bothWays: StudyProfiles.active().prefs.bothWays)
+                        }) {
+                            withAnimation(.easeInOut(duration: 0.25)) { studyWeb = nil }
+                        }
+                        .uiFrame(height: 640)
+                        .background(Color.page)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
+                        .uiPadding(.bottom, 28)
+                    } else {
+                        StudyView(scope: .binder(subject, kind), web: $studyWeb).uiPadding(.bottom, 28)
+                    }
+                } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
                         seance(s, index: i + 1)
@@ -138,6 +160,7 @@ struct BinderView: View {
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
                 .environment(\.colorScheme, .light)
                 .uiPadding(.bottom, 28)
+                }
             }
             .uiMaxWidth(720)
             .uiPadding(.horizontal, 24)

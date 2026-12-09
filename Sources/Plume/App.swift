@@ -62,6 +62,15 @@ final class AppState: ObservableObject {
     @Published var courseTabRequest: Int?
     @Published private(set) var rewriteStatus: String?
     @Published private(set) var rewritingIDs: Set<UUID> = []
+    /// Quiz ou cartes en cours de fabrication (clé : le cours, ou la matière + le type pour un classeur).
+    @Published private(set) var studyBusy: Set<String> = []
+    @Published var studyStatus: String?
+    /// Change quand un quiz de classeur est enregistré (les vues le relisent).
+    @Published private(set) var studyRevision = 0
+    /// Passage à montrer dans la mise en page (« Voir dans le cours » d'un quiz).
+    @Published var layoutFind: String?
+    /// Ce que fait la touche espace à la place de lecture / pause (retourner une flashcard).
+    var spaceAction: (() -> Void)?
 
     private var pendingEvent: CourseEvent?
     private var resignedAt: Date?
@@ -430,6 +439,61 @@ final class AppState: ObservableObject {
             if done > 0 {
                 notice = done == 1 ? "Mise en page terminée : copie-la et colle-la à la suite de ton cours." : "\(done) cours mis en page."
             }
+        }
+    }
+
+    /// Quiz ou cartes demandés à l'IA configurée.
+    func startStudy(quiz: Bool, sessions ids: [UUID], binder: (UUID, String)?, provider: AIProvider, prefs: StudyPrefs, key: String, title: String) {
+        let list = ids.compactMap { library.session($0) }
+        guard !list.isEmpty else { return }
+        studyBusy.insert(key)
+        studyStatus = (quiz ? "Quiz" : "Flashcards") + " · \(provider.short)…"
+        Task {
+            do {
+                let r = try await StudyAI.generate(quiz: quiz, prefs: prefs, title: title, text: StudyAI.sources(list), provider: provider) { [weak self] step in
+                    Task { @MainActor in self?.studyStatus = (quiz ? "Quiz" : "Flashcards") + " · \(provider.short) · \(step)" }
+                }
+                keepStudy(quiz: quiz, questions: r.questions, cards: r.cards, sessions: ids, binder: binder, provider: provider.short)
+            } catch {
+                notice = (quiz ? "Quiz" : "Cartes") + " impossible\(quiz ? "" : "s") : \(error.localizedDescription)"
+            }
+            studyBusy.remove(key)
+            studyStatus = nil
+        }
+    }
+
+    /// Réponse d'un site d'IA (copiée) : un quiz ou des cartes. Renvoie un message d'erreur, ou nil si c'est enregistré.
+    func saveStudyWeb(quiz: Bool, text: String, sessions ids: [UUID], binder: (UUID, String)?, site: FreeChat, bothWays: Bool) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix(String(StudyAI.system.prefix(40))) {
+            return "C'est encore la consigne copiée par Plume. Colle-la dans \(site.name), attends la réponse, copie-la, puis réessaie."
+        }
+        let qs = quiz ? StudyAI.parseQuiz(t) : []
+        let cs = quiz ? [] : StudyAI.parseCards(t, bothWays: bothWays)
+        if qs.isEmpty && cs.isEmpty {
+            return "Je ne trouve pas \(quiz ? "le quiz" : "les cartes") dans le presse-papiers. Dans \(site.name), clique sur « Copier » sous la réponse (ou sous le bloc de code), puis réessaie."
+        }
+        keepStudy(quiz: quiz, questions: qs, cards: cs, sessions: ids, binder: binder, provider: site.name)
+        return nil
+    }
+
+    private func keepStudy(quiz: Bool, questions: [QuizQuestion], cards: [Flashcard], sessions ids: [UUID], binder: (UUID, String)?, provider: String) {
+        if quiz {
+            let q = Quiz(provider: provider, title: binder != nil ? "\(ids.count) séance\(ids.count > 1 ? "s" : "")" : "", questions: questions)
+            if let (sub, k) = binder {
+                var list = BinderStudy.quizzes(sub, k)
+                list.append(q)
+                BinderStudy.save(list, sub, k)
+                studyRevision += 1
+            } else if let id = ids.first, var s = library.session(id) {
+                s.quizzes.append(q)
+                library.save(s)
+            }
+            notice = "Quiz prêt : \(questions.count) questions."
+        } else if let id = ids.first, var s = library.session(id) {
+            s.decks.append(Deck(provider: provider, cards: cards))
+            library.save(s)
+            notice = "\(cards.count) flashcards prêtes."
         }
     }
 

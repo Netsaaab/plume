@@ -107,6 +107,8 @@ struct AIWebPane: View {
     let prompt: String
     let sessionID: UUID?
     var topInset: CGFloat = 30
+    /// Ce que fait « Garder la réponse » (quiz, cartes) ; sinon la réponse devient une mise en page du cours.
+    var onKeep: ((String) -> String?)? = nil
     var onClose: () -> Void
     @EnvironmentObject var state: AppState
     @StateObject private var model = AIWebModel()
@@ -130,11 +132,17 @@ struct AIWebPane: View {
                 } label: { Label("Coller le cours", systemImage: "arrow.down.doc") }
                 .buttonStyle(OutlineButton(compact: true))
                 Button {
-                    guard let id = sessionID else { return }
                     let text = NSPasteboard.general.string(forType: .string) ?? ""
-                    if let err = state.saveWebResult(id, choice: UserDefaults.standard.string(forKey: "ai.lastChoice") ?? "structured",
-                                                     custom: UserDefaults.standard.string(forKey: "ai.customPrompt") ?? "",
-                                                     site: site, text: text) {
+                    let failure: String?
+                    if let onKeep {
+                        failure = onKeep(text)
+                    } else {
+                        guard let id = sessionID else { return }
+                        failure = state.saveWebResult(id, choice: UserDefaults.standard.string(forKey: "ai.lastChoice") ?? "structured",
+                                                      custom: UserDefaults.standard.string(forKey: "ai.customPrompt") ?? "",
+                                                      site: site, text: text)
+                    }
+                    if let err = failure {
                         message = err
                     } else {
                         withAnimation { kept = true }

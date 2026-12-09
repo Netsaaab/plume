@@ -516,6 +516,40 @@ extension SelfTest {
         if nested.attribute(.backgroundColor, at: artAt, effectiveRange: nil) == nil || !isItalic(artAt) || !isItalic(afterAt) {
             fails.append("styles non cumulés")
         }
+        // quiz et flashcards : lecture de la réponse de l'IA (avec du texte et des ``` autour, comme copiée d'un site)
+        let quizReply = """
+        Voici le quiz :
+        ```json
+        {"questions":[
+         {"type":"qcm","question":"Le mandant peut-il révoquer ?","options":["Oui","Non","Jamais"],"correct":[0],"explanation":"Art. 2004.","passage":"révocation ad nutum"},
+         {"type":"vf","question":"La révocation exige un motif.","correct":[1],"explanation":"Non."},
+         {"type":"trous","question":"Selon l'article ___ du Code civil…","blanks":["2004"]},
+         {"type":"ouverte","question":"Sanction de l'abus ?","answer":"Des dommages-intérêts."},
+         {"type":"cas","question":"Paul révoque Marie sans préavis…","answer":"Révocation valable, mais indemnisation possible."}
+        ]}
+        ```
+        """
+        let qs = StudyAI.parseQuiz(quizReply)
+        if qs.count != 5 || qs[1].options != ["Vrai", "Faux"] || qs[1].correct != [1] || qs[2].blanks != ["2004"] {
+            fails.append("lecture du quiz : \(qs.count) questions")
+        }
+        if !StudyAI.blankOK("2004", "2004") || !StudyAI.blankOK("Révocation", "revocation") || StudyAI.blankOK("", "2004") || StudyAI.blankOK("12", "2004") {
+            fails.append("correction des textes à trous")
+        }
+        let cards = StudyAI.parseCards(#"{"cards":[{"type":"Arrêt → solution","front":"Cass. 1re civ. 2001","back":"Révocation libre"}]}"#, bothWays: true)
+        if cards.count != 2 || cards[1].front != "Révocation libre" { fails.append("lecture des cartes : \(cards.count)") }
+        var fc = Flashcard(front: "a", back: "b")
+        fc.grade(2)
+        if fc.isDue || fc.interval < 2.9 { fails.append("révision espacée (je savais)") }
+        fc.grade(0)
+        if fc.interval != 0 { fails.append("révision espacée (à revoir)") }
+        // un cours avec quiz et cartes se relit
+        var withStudy = Session(title: "Test", source: .file)
+        withStudy.quizzes = [Quiz(questions: qs)]
+        withStudy.decks = [Deck(cards: cards)]
+        if let d = try? JSONEncoder().encode(withStudy), let back = try? JSONDecoder().decode(Session.self, from: d) {
+            if back.quizzes.first?.questions.count != 5 || back.decks.first?.cards.count != 2 { fails.append("quiz non enregistrés") }
+        } else { fails.append("cours avec quiz illisible") }
         // les anciennes rubriques deviennent des règles
         let old = ##"{"enabled":true,"highlights":[{"id":"8A0C5E2E-0000-0000-0000-000000000001","what":"les définitions","color":"#FDE68A"}],"underlines":["les mots importants"],"elements":[{"id":"8A0C5E2E-0000-0000-0000-000000000002","name":"Définitions","color":"#16181D","bold":true,"italic":false,"underline":false}],"levels":[],"bodyFont":"Helvetica Neue","bodySize":12}"##
         if let migrated = try? JSONDecoder().decode(FormatPrefs.self, from: Data(old.utf8)) {

@@ -172,6 +172,9 @@ struct Session: Codable, Identifiable, Hashable {
     var lastPosition: Double = 0
     /// Mises en page par une IA (fiche condensée, cours structuré…)
     var rewrites: [Rewrite] = []
+    /// Quiz et flashcards faits par l'IA (onglet Réviser).
+    var quizzes: [Quiz] = []
+    var decks: [Deck] = []
     var archive: String?                // année archivée, nil = année en cours
 
     init(title: String, source: SourceKind, sourceName: String = "", speed: Double = 1,
@@ -187,6 +190,7 @@ struct Session: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, title, folder, created, source, sourceName, speed, locale, duration, segments, audioFile, status
         case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites, archive
+        case quizzes, decks
     }
 
     init(from d: Decoder) throws {
@@ -214,6 +218,8 @@ struct Session: Codable, Identifiable, Hashable {
         lastPosition = try c.decodeIfPresent(Double.self, forKey: .lastPosition) ?? 0
         rewrites = (try? c.decodeIfPresent([Rewrite].self, forKey: .rewrites)) ?? []
         archive = try? c.decodeIfPresent(String.self, forKey: .archive)
+        quizzes = (try? c.decodeIfPresent([Quiz].self, forKey: .quizzes)) ?? []
+        decks = (try? c.decodeIfPresent([Deck].self, forKey: .decks)) ?? []
     }
 
     /// Moment du cours : l'heure réelle si on la connaît, sinon la date de transcription.

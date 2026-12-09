@@ -325,6 +325,16 @@ struct RewritePanel: View {
     @State private var localSearch = false
 
     private var isSearching: Bool { searching.wrappedValue || localSearch }
+
+    /// Un quiz demande de montrer un passage : la recherche s'ouvre dessus.
+    private func takeLayoutFind() {
+        guard let f = state.layoutFind, !f.isEmpty else { return }
+        state.layoutFind = nil
+        // les premiers mots suffisent pour retrouver l'endroit
+        find = f.split(separator: " ").prefix(6).joined(separator: " ")
+        findIndex = 0
+        localSearch = true
+    }
     private func closeSearch() { find = ""; findIndex = 0; localSearch = false; searching.wrappedValue = false }
 
     private func foundCount(_ c: Rewrite) -> Int {
@@ -423,6 +433,8 @@ struct RewritePanel: View {
             }
             }
         }
+        .onAppear { takeLayoutFind() }
+        .onChange(of: state.layoutFind) { _, _ in takeLayoutFind() }
         .confirmationDialog("Supprimer cette mise en page ?", isPresented: $confirmDelete) {
             Button("Supprimer", role: .destructive) {
                 guard let c = current, var s = library.session(session.id) else { return }
