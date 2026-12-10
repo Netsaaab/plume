@@ -760,7 +760,8 @@ struct ReviseKindTag: View {
             .foregroundStyle(kind == .deck ? ReviseTile.cardInk : ReviseTile.quizInk)
             .uiPadding(.horizontal, 7).uiFrame(height: 20)
             .background(kind == .deck ? ReviseTile.cardBg : ReviseTile.quizBg, in: RoundedRectangle(cornerRadius: 5))
-            .frame(width: 58 * uiScale, alignment: .leading)
+            .fixedSize()
+            .frame(width: 66 * uiScale, alignment: .leading)
     }
 }
 

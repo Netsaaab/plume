@@ -46,7 +46,9 @@ struct CoursesView: View {
                 search = state.findText
                 state.findText = ""
             }
-            if Demo.page == "subject", let r = library.roots.first { selectedRaw = r.id.uuidString }
+            if Demo.page == "subject", let r = library.roots.max(by: { library.children(of: $0.id).count < library.children(of: $1.id).count }) {
+                selectedRaw = r.id.uuidString
+            }
         }
         // le bouton Précédent (et le geste du trackpad) savent qu'une matière est ouverte
         .onChange(of: selectedRaw) { _, _ in state.objectWillChange.send() }
@@ -126,7 +128,7 @@ struct CoursesView: View {
         let all = Binder.sessions(r.id, library: library)
         let done = all.filter { !$0.rewrites.isEmpty }.count
         let kids = library.children(of: r.id)
-        let parts = kids.map { k in "\(k.name) \(count(k))" }
+        let parts = kids.compactMap { k in count(k) > 0 ? "\(k.name) \(count(k))" : nil }
         let last = all.map(\.when).max()
         let detail = (parts.isEmpty ? ["\(all.count) cours"] : parts) + (last.map { ["dernier le \(Fmt.dayShort.string(from: $0))"] } ?? [])
         let hint = dropHint?.0 == r.id ? dropHint?.1 : nil
