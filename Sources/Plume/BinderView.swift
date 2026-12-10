@@ -207,7 +207,8 @@ struct SelectionPicker: View {
                     }
                 }
             }
-            .frame(maxHeight: 300)
+            // hauteur réelle de l'arbre (un ScrollView dans une fenêtre surgissante se réduit sinon à quelques lignes)
+            .uiFrame(height: min(treeHeight(gs), 460))
             Rectangle().fill(Color.line).frame(height: 1).uiPadding(.vertical, 8)
             HStack(spacing: 6) {
                 if naming {
@@ -224,7 +225,17 @@ struct SelectionPicker: View {
         }
         .uiPadding(12)
         .uiFrame(width: 360)
-        .onAppear { saved = BinderSelections.all(subject) }
+        .onAppear {
+            saved = BinderSelections.all(subject)
+            // petits classeurs : tout est déplié d'emblée ; sinon, les sous-dossiers qui ont des cours cochés
+            let gs = Binder.groups(subject, library: library)
+            if gs.reduce(0, { $0 + $1.1.count }) <= 14 { open = Set(gs.map(\.0.id)) }
+            else { open = Set(gs.filter { g in g.1.contains { chosen.contains($0.id) } && !g.1.allSatisfy { chosen.contains($0.id) } }.map(\.0.id)) }
+        }
+    }
+
+    private func treeHeight(_ gs: [(Subject, [Session])]) -> CGFloat {
+        gs.reduce(CGFloat(0)) { h, g in h + 30 + (open.contains(g.0.id) ? CGFloat(g.1.count) * 28 : 0) } + 2
     }
 
     private func saveSelection() {

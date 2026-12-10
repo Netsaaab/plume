@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var schedule: ScheduleStore
 
+    @AppStorage(NoiseMode.key) private var noiseRaw = NoiseMode.plume.rawValue
     @AppStorage(Pref.theme) private var theme = "system"
     @AppStorage(Pref.textSize) private var textSize = 1
     @AppStorage(Pref.uiScale) private var uiScale = "auto"
@@ -126,6 +127,14 @@ struct SettingsView: View {
                     }
                 }
                 .labelsHidden().uiFrame(width: 180)
+            }
+            SettingRow(title: "Réduction du bruit (micro)",
+                       detail: (NoiseMode(rawValue: noiseRaw) ?? .plume).detail,
+                       info: "S'applique au prochain enregistrement au micro. Le son des cours en ligne n'est pas touché. Le plus efficace reste de placer le Mac (ou un micro) près du prof.") {
+                Picker("", selection: $noiseRaw) {
+                    ForEach(NoiseMode.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                .labelsHidden().fixedSize()
             }
             UpdatesRow()
         }

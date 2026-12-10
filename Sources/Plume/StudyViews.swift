@@ -249,15 +249,6 @@ struct StudyView: View {
                 }
                 .help("Choisir les sous-dossiers et les cours à réviser")
             }
-            ToolMenu(title: (createQuiz ? prefs.quizAll : prefs.cardsAll) ? "Nombre : tout couvrir"
-                     : (createQuiz ? "Nombre : \(prefs.quizCount)" : "Nombre : \(prefs.cardCount)")) {
-                Button(((createQuiz ? prefs.quizAll : prefs.cardsAll) ? "✓ " : "") + "Tout couvrir (autant qu'il faut)") { setCount(nil) }
-                Divider()
-                ForEach(createQuiz ? [5, 10, 15, 20, 30] : [10, 20, 30, 50], id: \.self) { n in
-                    Button("\(n)") { setCount(n) }
-                }
-            }
-            .fixedSize()
             ToolMenu(title: "Profil : \(profileName)") {
                 ForEach(StudyProfiles.all()) { p in
                     Button((p.name == profileName ? "✓ " : "") + p.name) {

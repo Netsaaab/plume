@@ -295,22 +295,58 @@ final class ProcessTapCapture: @unchecked Sendable {
 final class MicCapture {
     private let engine = AVAudioEngine()
     private let booster = MicBoost()
+    private var denoiser: Denoiser?
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onGain: ((Double) -> Void)?
+    /// Réduction du bruit réellement appliquée (l'isolement d'Apple peut être refusé par le micro).
+    private(set) var mode: NoiseMode = .off
 
-    func start() throws {
+    func start(mode wanted: NoiseMode = NoiseMode.current) throws {
         let input = engine.inputNode
+        mode = wanted
+        if wanted == .apple {
+            do {
+                try input.setVoiceProcessingEnabled(true)
+                // ne pas baisser le son des autres apps pendant l'enregistrement
+                input.voiceProcessingOtherAudioDuckingConfiguration =
+                    AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+                _ = engine.mainMixerNode          // le traitement d'Apple a besoin d'une sortie branchée
+                engine.mainMixerNode.outputVolume = 0
+            } catch {
+                NSLog("Plume: isolement de la voix indisponible (\(error.localizedDescription)), filtre Plume à la place")
+                mode = .plume
+            }
+        }
         let fmt = input.outputFormat(forBus: 0)
+        if mode == .plume { denoiser = Denoiser(sampleRate: fmt.sampleRate) }
         input.installTap(onBus: 0, bufferSize: 4096, format: fmt) { [weak self] buf, _ in
             guard let self, let c = copyPCMBuffer(buf) else { return }
+            self.denoiser?.process(c)
             if let g = self.booster.process(c) { self.onGain?(g) }
             self.onBuffer?(c)
         }
-        try engine.start()
+        do {
+            try engine.start()
+        } catch where mode == .apple {
+            // repli : micro sans traitement d'Apple, avec le filtre Plume
+            input.removeTap(onBus: 0)
+            try? input.setVoiceProcessingEnabled(false)
+            mode = .plume
+            let f = input.outputFormat(forBus: 0)
+            denoiser = Denoiser(sampleRate: f.sampleRate)
+            input.installTap(onBus: 0, bufferSize: 4096, format: f) { [weak self] buf, _ in
+                guard let self, let c = copyPCMBuffer(buf) else { return }
+                self.denoiser?.process(c)
+                if let g = self.booster.process(c) { self.onGain?(g) }
+                self.onBuffer?(c)
+            }
+            try engine.start()
+        }
     }
 
     func stop() {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        if mode == .apple { try? engine.inputNode.setVoiceProcessingEnabled(false) }
     }
 }

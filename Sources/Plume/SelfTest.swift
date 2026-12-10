@@ -385,6 +385,40 @@ extension SelfTest {
         let hot = run(MicBoost(), [(3, 1.3, 0, 0)])
         if hot.peak > 1.0 { fails.append("crête > 1 sur signal saturé") }
 
+        // 9. filtre Plume : bruit de fond retiré, voix (son de 1 kHz par bouffées) conservée
+        do {
+            let r = 48000.0
+            let d = Denoiser(sampleRate: r)
+            let fmt = AVAudioFormat(standardFormatWithSampleRate: r, channels: 1)!
+            var t = 0.0
+            var noiseIn: Float = 0, noiseOut: Float = 0, toneOut: Float = 0, cnt1 = 0, cnt2 = 0
+            while t < 8 {
+                let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 4096)!
+                b.frameLength = 4096
+                let p = b.floatChannelData![0]
+                var src = [Float](repeating: 0, count: 4096)
+                for i in 0..<4096 {
+                    let tt = t + Double(i) / r
+                    let tone: Float = tt >= 5 && tt.truncatingRemainder(dividingBy: 0.5) < 0.35 ? 0.05 * Float(sin(2 * Double.pi * 1000 * tt)) : 0
+                    src[i] = 0.01 * rnd() + tone
+                    p[i] = src[i]
+                }
+                d.process(b)
+                for i in 0..<4096 {
+                    let tt = t + Double(i) / r - 0.05   // décalage du filtre
+                    if tt > 3.5 && tt < 4.8 { noiseIn += src[i] * src[i]; noiseOut += p[i] * p[i]; cnt1 += 1 }
+                    if tt > 5.5 && tt < 7.5 && tt.truncatingRemainder(dividingBy: 0.5) > 0.05 && tt.truncatingRemainder(dividingBy: 0.5) < 0.3 { toneOut += p[i] * p[i]; cnt2 += 1 }
+                }
+                t += 4096 / r
+            }
+            let nIn = (noiseIn / Float(max(cnt1, 1))).squareRoot(), nOut = (noiseOut / Float(max(cnt1, 1))).squareRoot()
+            let tOut = (toneOut / Float(max(cnt2, 1))).squareRoot()
+            let clean: Float = 0.05 / 2.squareRoot()
+            print("filtre Plume → bruit \(db(nIn)) → \(db(nOut)) ; voix \(db(clean)) → \(db(tOut))")
+            if nOut > nIn * 0.4 { fails.append("filtre : bruit pas assez réduit") }
+            if tOut < clean * 0.7 || tOut > clean * 1.3 { fails.append("filtre : voix abîmée") }
+        }
+
         print(fails.isEmpty ? "AMPLIFICATION OK" : "AMPLIFICATION ÉCHEC : \(fails.joined(separator: " ; "))")
     }
 
