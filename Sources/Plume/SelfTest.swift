@@ -413,7 +413,7 @@ extension SelfTest {
             }
             let nIn = (noiseIn / Float(max(cnt1, 1))).squareRoot(), nOut = (noiseOut / Float(max(cnt1, 1))).squareRoot()
             let tOut = (toneOut / Float(max(cnt2, 1))).squareRoot()
-            let clean: Float = 0.05 / 2.squareRoot()
+            let clean = Float(0.05 / 2.0.squareRoot())
             print("filtre Plume → bruit \(db(nIn)) → \(db(nOut)) ; voix \(db(clean)) → \(db(tOut))")
             if nOut > nIn * 0.4 { fails.append("filtre : bruit pas assez réduit") }
             if tOut < clean * 0.7 || tOut > clean * 1.3 { fails.append("filtre : voix abîmée") }
