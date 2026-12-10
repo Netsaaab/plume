@@ -753,13 +753,14 @@ struct ReviseKindIcon: View {
 /// L'étiquette CARTES / QUIZ en tête de ligne.
 struct ReviseKindTag: View {
     let kind: ReviseItem.Kind
+    @Environment(\.uiScale) private var uiScale
     var body: some View {
         Text(kind == .deck ? "CARTES" : "QUIZ")
             .uiFont(10, weight: .bold).tracking(0.4)
             .foregroundStyle(kind == .deck ? ReviseTile.cardInk : ReviseTile.quizInk)
             .uiPadding(.horizontal, 7).uiFrame(height: 20)
             .background(kind == .deck ? ReviseTile.cardBg : ReviseTile.quizBg, in: RoundedRectangle(cornerRadius: 5))
-            .uiFrame(width: 58, alignment: .leading)
+            .frame(width: 58 * uiScale, alignment: .leading)
     }
 }
 
