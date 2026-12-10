@@ -138,9 +138,9 @@ struct TopBar: View {
                     .onTapGesture(count: 2) { Self.titleDoubleClick() }
                 HStack(spacing: 2) {
                     Color.clear.frame(width: 74, height: 1)
-                    navIcon("chevron.left", enabled: !state.history.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.back() } }
+                    navIcon("chevron.left", enabled: state.canGoBack) { withAnimation(.easeInOut(duration: 0.2)) { state.back() } }
                         .keyboardShortcut("[", modifiers: .command)
-                        .help(state.history.isEmpty ? "Précédent (⌘[)" : "Retour à « \(state.backLabel) » (⌘[)")
+                        .help(state.history.isEmpty ? "Précédent (⌘[ ou deux doigts vers la droite)" : "Retour à « \(state.backLabel) » (⌘[ ou deux doigts vers la droite)")
                     navIcon("chevron.right", enabled: !state.forwardStack.isEmpty) { withAnimation(.easeInOut(duration: 0.2)) { state.forward() } }
                         .keyboardShortcut("]", modifiers: .command)
                         .help(state.forwardStack.isEmpty ? "Suivant (⌘])" : "Aller à « \(state.forwardLabel) » (⌘])")

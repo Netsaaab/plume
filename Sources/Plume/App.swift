@@ -97,6 +97,7 @@ final class AppState: ObservableObject {
             MainActor.assumeIsolated { self?.becameActive() }
         })
         if Demo.isOn { Demo.seed(self) }
+        SwipeNav.install(self)
         Task { await schedule.sync() }
         Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.schedule.sync() }
@@ -121,8 +122,17 @@ final class AppState: ObservableObject {
         page = p
     }
 
+    /// Une matière ouverte dans Mes cours : le retour revient d'abord à la liste (ou au dossier parent).
+    private var openFolder: String { UserDefaults.standard.string(forKey: "courses.open") ?? "" }
+    var canGoBack: Bool { !history.isEmpty || (page == .courses && !openFolder.isEmpty) }
+
     /// Retour à la page précédente ; arrivé à l'accueil, l'historique repart de zéro.
     func back() {
+        if page == .courses, !openFolder.isEmpty {
+            let parent = UUID(uuidString: openFolder).flatMap { library.subject($0)?.parentID }
+            UserDefaults.standard.set(parent?.uuidString ?? "", forKey: "courses.open")
+            return
+        }
         guard let prev = history.popLast() else { return }
         forwardStack.append(page)
         page = prev

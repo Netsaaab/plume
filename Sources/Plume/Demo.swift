@@ -102,6 +102,20 @@ enum Demo {
 
         > À retenir : autorisation préalable, vote sans l'intéressé, rapport spécial du commissaire aux comptes, approbation par l'assemblée.
         """)]
+        // de quoi réviser : un paquet de cartes (dont certaines à revoir) et un quiz avec des erreurs
+        var due = Flashcard(front: "Qui autorise une convention réglementée ?", back: "Le conseil d'administration, avant sa conclusion.")
+        due.due = Date().addingTimeInterval(-3600)
+        var later = Flashcard(front: "Délai de prescription de l'action en nullité ?", back: "Trois ans, à compter de la convention ou de sa révélation.")
+        later.due = Date().addingTimeInterval(86400 * 3); later.interval = 3; later.reviews = 1
+        s7.decks = [Deck(provider: "Claude", cards: [due, later,
+                                                     Flashcard(front: "Conventions libres ?", back: "Opérations courantes conclues à des conditions normales.")])]
+        var q1 = QuizQuestion(kind: .vf, question: "Le dirigeant intéressé prend part au vote.")
+        q1.options = ["Vrai", "Faux"]; q1.correct = [1]
+        var q2 = QuizQuestion(kind: .qcm, question: "Qui établit le rapport spécial ?")
+        q2.options = ["Le commissaire aux comptes", "Le président", "L'assemblée"]; q2.correct = [0]
+        var quiz = Quiz(provider: "Claude", questions: [q1, q2])
+        quiz.best = 1; quiz.mistakes = [q2.id]
+        s7.quizzes = [quiz]
         lib.save(s7)
         lib.save(course("TD 3 · Abus de majorité", socTD, "TD", at(-6, 8, 30), 5400))
         lib.save(course("L'Ancien Régime", hist, "CM", at(1, 14), 6900, read: 6900))
@@ -125,7 +139,7 @@ enum Demo {
 
     private static func apply(_ state: AppState) {
         switch page {
-        case "courses": state.page = .courses
+        case "courses", "subject": state.page = .courses
         case "calendar": state.page = .calendar
         case "revise": state.page = .revise
         case "settings": state.page = .settings
