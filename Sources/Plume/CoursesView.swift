@@ -206,7 +206,7 @@ struct CoursesView: View {
                 Text("Mes cours").uiFont(24, weight: .bold)
             }
             Spacer(minLength: 12)
-            SearchField(prompt: "Chercher dans tous les cours", text: $search).uiFrame(width: 210)
+            SearchField(prompt: "Chercher un cours", text: $search).uiFrame(width: 210)
             ToolMenu(title: "Trier") {
                 Button((sort == "recent" ? "✓ " : "") + "Plus récents") { sort = "recent" }
                 Button((sort == "oldest" ? "✓ " : "") + "Plus anciens") { sort = "oldest" }
