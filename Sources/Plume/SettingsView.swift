@@ -502,7 +502,7 @@ struct UpdatesRow: View {
                    info: "Plume vérifie sur GitHub s'il y a une nouvelle version, la télécharge et l'installe quand tu la quittes. Seul GitHub est contacté ; rien d'autre n'est envoyé. Décoche « Auto » pour ne le faire qu'à la demande.") {
             switch updater.phase {
             case .ready:
-                Button("Redémarrer") { updater.install(relaunch: true) }.buttonStyle(PrimaryButton(compact: true))
+                Button("Redémarrer") { updater.installLatest(relaunch: true) }.buttonStyle(PrimaryButton(compact: true))
             case .checking, .downloading:
                 ProgressView().controlSize(.small)
             default:

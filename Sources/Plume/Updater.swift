@@ -24,6 +24,8 @@ final class Updater: ObservableObject {
     @Published private(set) var release: Release?
     @Published private(set) var lastCheck: Date?
     private var preparedApp: URL?
+    /// Le numéro de la version téléchargée et prête.
+    private var preparedBuild = 0
     private var timer: Timer?
 
     var currentBuild: Int { Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0 }
@@ -41,8 +43,15 @@ final class Updater: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
             Task { await self?.check(manual: false) }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+        // toutes les heures, et quand on revient sur l'app : une version prête est remplacée par une plus récente
+        timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.check(manual: false) }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, (self.lastCheck.map { Date().timeIntervalSince($0) > 1800 } ?? true) else { return }
+                Task { await self.check(manual: false) }
+            }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.installOnQuit() }
@@ -54,7 +63,7 @@ final class Updater: ObservableObject {
     func check(manual: Bool) async {
         if !manual && !enabled { return }
         if phase == .downloading || phase == .checking { return }
-        if phase == .ready, !manual { return }
+        let wasReady = phase == .ready
         phase = .checking
         do {
             // les dernières versions publiées : on prend le plus grand numéro (« latest » de GitHub
@@ -78,14 +87,19 @@ final class Updater: ObservableObject {
                 phase = .upToDate
                 return
             }
+            // déjà prête : rien à refaire
+            if wasReady, preparedApp != nil, r.build <= preparedBuild {
+                phase = .ready
+                return
+            }
             release = r
-            if enabled || manual {
+            if enabled || manual || wasReady {
                 await download(r)
             } else {
                 phase = .idle
             }
         } catch {
-            phase = manual ? .failed(Self.describe(error)) : .idle
+            phase = wasReady && preparedApp != nil ? .ready : (manual ? .failed(Self.describe(error)) : .idle)
         }
     }
 
@@ -139,7 +153,10 @@ final class Updater: ObservableObject {
                 }
             }
             _ = Self.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
+            // une version plus ancienne déjà prête est remplacée
+            if let old = preparedApp, old != app { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
             preparedApp = app
+            preparedBuild = r.build
             phase = .ready
         } catch {
             phase = .failed(Self.describe(error))
@@ -147,6 +164,14 @@ final class Updater: ObservableObject {
     }
 
     // MARK: Installation
+
+    /// « Redémarrer » : on vérifie d'abord qu'il n'y a pas plus récent (on passe alors directement à la dernière version).
+    func installLatest(relaunch: Bool) {
+        Task {
+            await check(manual: true)
+            if phase == .ready { install(relaunch: relaunch) }
+        }
+    }
 
     /// Remplace l'app par la nouvelle version ; `relaunch` : la rouvrir ensuite.
     func install(relaunch: Bool) {

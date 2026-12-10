@@ -350,7 +350,7 @@ struct UpdateBanner: View {
                     HStack {
                         Button("Notes de version") { NSWorkspace.shared.open(r.page) }.buttonStyle(.link).uiFont(12.5)
                         Spacer()
-                        Button("Redémarrer") { updater.install(relaunch: true) }
+                        Button("Redémarrer") { updater.installLatest(relaunch: true) }
                             .buttonStyle(PrimaryButton(compact: true))
                             .disabled(controller.isActive)
                     }
@@ -431,7 +431,7 @@ struct QuickSettings: View {
                 switch updater.phase {
                 case .ready:
                     // même taille que le reste du menu (qui ne suit pas l'échelle de l'interface)
-                    Button { updater.install(relaunch: true) } label: {
+                    Button { updater.installLatest(relaunch: true) } label: {
                         Text("Redémarrer")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color.page)
