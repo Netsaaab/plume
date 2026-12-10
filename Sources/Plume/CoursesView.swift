@@ -150,7 +150,7 @@ struct CoursesView: View {
                 .uiFrame(width: 70, height: 4)
                 .help("\(done) cours mis en page sur \(all.count)")
                 Text("\(Int((Double(done) / Double(max(all.count, 1)) * 100).rounded())) %").uiFont(11).foregroundStyle(.secondary).monospacedDigit()
-                    .uiFrame(width: 36, alignment: .trailing)
+                    .frame(width: 36 * uiScale, alignment: .trailing)
             }
             Button { state.go(.binder(r.id, "")) } label: {
                 Label("Classeur", systemImage: "books.vertical")
