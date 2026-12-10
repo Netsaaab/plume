@@ -98,22 +98,43 @@ struct StudyView: View {
         case .binder(let s, let k): return Binder.sessions(s, k, library: library)
         }
     }
-    /// Les séances qui servent à faire le quiz (classeur : celles cochées, mises en page).
+    /// Les cours qui servent (classeur : ceux de la sélection).
     private var sources: [Session] {
         switch scope {
         case .course: return allSessions
-        case .binder: return allSessions.filter { !$0.rewrites.isEmpty && chosen.contains($0.id) }
+        case .binder: return allSessions.filter { chosen.contains($0.id) }
         }
     }
-    private var quizzes: [Quiz] {
+    /// Les quiz : ceux du cours ; dans le classeur, ceux faits sur plusieurs cours puis ceux de chaque cours choisi.
+    /// Le second élément : le cours qui porte le quiz (nil = quiz du classeur).
+    private var quizItems: [(Quiz, UUID?)] {
         switch scope {
-        case .course: return (allSessions.first?.quizzes ?? []).reversed()
-        case .binder: return binderQuizzes.reversed()
+        case .course: return (allSessions.first?.quizzes ?? []).reversed().map { ($0, allSessions.first?.id) }
+        case .binder:
+            let own = binderQuizzes.map { ($0, Optional<UUID>.none) }
+            let fromCourses = sources.flatMap { s in s.quizzes.map { ($0, Optional(s.id)) } }
+            return (own + fromCourses).sorted { $0.0.created > $1.0.created }
         }
     }
+    private var quizzes: [Quiz] { quizItems.map(\.0) }
+    private func owner(_ q: Quiz) -> UUID? { quizItems.first { $0.0.id == q.id }?.1 }
     private var cardRefs: [(CardRef, Flashcard)] {
-        allSessions.flatMap { s in s.decks.flatMap { d in d.cards.map { (CardRef(session: s.id, deck: d.id, card: $0.id), $0) } } }
+        sources.flatMap { s in s.decks.flatMap { d in d.cards.map { (CardRef(session: s.id, deck: d.id, card: $0.id), $0) } } }
     }
+    /// Ce que contient la sélection, en quelques mots (repère 1 et bandeau « Tu révises »).
+    private var selectionLabel: String {
+        switch scope {
+        case .course: return Binder.short(allSessions.first?.title ?? "Ce cours")
+        case .binder(let s, _): return Binder.label(chosen, subject: s, library: library)
+        }
+    }
+    /// L'étiquette d'un quiz : les cours sur lesquels il porte.
+    private func quizLabel(_ q: Quiz) -> String? {
+        guard case .binder(let s, _) = scope else { return nil }
+        if let c = owner(q), let sess = library.session(c) { return Binder.short(sess.title) }
+        return q.courses.map { Binder.label(Set($0), subject: s, library: library) }
+    }
+    @State private var picking = false
     private var busyKey: String {
         switch scope {
         case .course(let id): return id.uuidString
@@ -135,18 +156,18 @@ struct StudyView: View {
                 home
             case .quiz(let id, let only):
                 if let q = quizzes.first(where: { $0.id == id }) {
-                    QuizPlayer(quiz: q, only: only ? Set(q.mistakes) : nil, showPassage: showPassage) { score, mistakes in
+                    QuizPlayer(quiz: q, only: only ? Set(q.mistakes) : nil, scopeLabel: quizLabel(q) ?? selectionLabel, showPassage: showPassage) { score, mistakes in
                         saveResult(q.id, score: score, mistakes: mistakes, partial: only)
                     } onQuit: { withAnimation(.easeInOut(duration: 0.2)) { mode = .home } }
                 }
             case .cards(let refs, let t):
-                CardsPlayer(refs: refs, title: t) { withAnimation(.easeInOut(duration: 0.2)) { mode = .home } }
+                CardsPlayer(refs: refs, title: t, scopeLabel: selectionLabel) { withAnimation(.easeInOut(duration: 0.2)) { mode = .home } }
             }
         }
         .onAppear {
             if case .binder(let s, let k) = scope {
                 binderQuizzes = BinderStudy.quizzes(s, k)
-                chosen = Set(allSessions.filter { !$0.rewrites.isEmpty }.map(\.id))
+                chosen = Set(allSessions.map(\.id))
             }
         }
         .onChange(of: state.studyRevision) { _, _ in
@@ -173,13 +194,12 @@ struct StudyView: View {
                     .uiFont(12).foregroundStyle(.secondary)
             }
             createBar
-            if case .binder = scope, createQuiz { seancePicker }
             if busy, let st = state.studyStatus {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text(st).uiFont(12.5).foregroundStyle(.secondary) }
             }
             let rows = listRows
             if rows.isEmpty {
-                Text(isBinder ? "Pas encore de quiz pour ce classeur. Les flashcards se font dans chaque cours."
+                Text(isBinder ? "Rien pour « \(selectionLabel) » : crée un quiz ou des flashcards avec la barre ci-dessus."
                               : "Rien pour l'instant : crée un quiz ou des flashcards avec la barre ci-dessus.")
                     .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 6)
             } else {
@@ -204,15 +224,34 @@ struct StudyView: View {
     private var createBar: some View {
         HStack(spacing: 8) {
             Text("Créer").uiFont(12.5).foregroundStyle(.secondary)
-            if isBinder {
-                Text("Quiz du classeur").uiFont(12.5, weight: .semibold)
-            } else {
-                Segments(options: ["Quiz", "Flashcards"],
-                         selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
+            Segments(options: ["Quiz", "Flashcards"],
+                     selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
+            if case .binder(let s, _) = scope {
+                // sur quoi : sélections enregistrées et arbre, dans une fenêtre qui s'ouvre sous le bouton
+                Button { picking = true } label: {
+                    HStack(spacing: 5) {
+                        Text("Sur : ").foregroundColor(.secondary) + Text(selectionLabel)
+                        Text("(\(sources.count))").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.down").uiFont(9, weight: .semibold).foregroundStyle(.secondary)
+                    }
+                    .uiFont(12.5).lineLimit(1)
+                    .uiPadding(.horizontal, 10).uiFrame(height: 28)
+                    .background(Color.page, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .uiMaxWidth(230, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .popover(isPresented: $picking, arrowEdge: .bottom) {
+                    SelectionPicker(subject: s, chosen: $chosen) { picking = false }
+                        .environmentObject(library)
+                }
+                .help("Choisir les sous-dossiers et les cours à réviser")
             }
-            ToolMenu(title: (createQuiz ? prefs.quizAll : prefs.cardsAll) ? "Tout le cours"
-                     : (createQuiz ? "\(prefs.quizCount) questions" : "\(prefs.cardCount) cartes")) {
-                Button(((createQuiz ? prefs.quizAll : prefs.cardsAll) ? "✓ " : "") + "Tout le cours") { setCount(nil) }
+            ToolMenu(title: (createQuiz ? prefs.quizAll : prefs.cardsAll) ? "Nombre : tout couvrir"
+                     : (createQuiz ? "Nombre : \(prefs.quizCount)" : "Nombre : \(prefs.cardCount)")) {
+                Button(((createQuiz ? prefs.quizAll : prefs.cardsAll) ? "✓ " : "") + "Tout couvrir (autant qu'il faut)") { setCount(nil) }
                 Divider()
                 ForEach(createQuiz ? [5, 10, 15, 20, 30] : [10, 20, 30, 50], id: \.self) { n in
                     Button("\(n)") { setCount(n) }
@@ -247,7 +286,7 @@ struct StudyView: View {
             }
             .fixedSize()
             .help("L'IA qui fait les quiz et les cartes (la même que pour la mise en page)")
-            Button { create(quiz: isBinder ? true : createQuiz) } label: {
+            Button { create(quiz: createQuiz) } label: {
                 HStack(spacing: 5) { Text("Créer"); Image(systemName: "arrow.right").uiFont(10.5, weight: .bold) }
             }
             .buttonStyle(PrimaryButton(compact: true))
@@ -258,7 +297,6 @@ struct StudyView: View {
         .uiPadding(.vertical, 10)
         .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
-        .onAppear { if isBinder { createQuiz = true } }
     }
 
     /// nil : tout le cours.
@@ -280,19 +318,6 @@ struct StudyView: View {
 
     private var isBinder: Bool { if case .binder = scope { return true }; return false }
 
-    private var seancePicker: some View {
-        let list = allSessions.filter { !$0.rewrites.isEmpty }
-        return HStack(spacing: 8) {
-            Text("Séances").uiFont(12).foregroundStyle(.secondary)
-            FlowChips(items: list.enumerated().map { i, s in (s.id, "\(allSessions.firstIndex(of: s).map { $0 + 1 } ?? i + 1)") },
-                      selected: $chosen)
-            if list.count < allSessions.count {
-                Text("Les séances pas encore mises en page ne comptent pas.").uiFont(11).foregroundStyle(.tertiary)
-            }
-        }
-        .uiPadding(.leading, 12)
-    }
-
     // MARK: la liste : cartes, puis quiz
 
     private var listRows: [AnyView] {
@@ -302,11 +327,18 @@ struct StudyView: View {
         return out
     }
 
-    private func rowShell<A: View>(_ icon: String, _ title: String, _ sub: String, @ViewBuilder actions: () -> A) -> some View {
+    private func rowShell<A: View>(_ icon: String, _ title: String, _ sub: String, tag: String? = nil, @ViewBuilder actions: () -> A) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).uiFont(14).foregroundStyle(.secondary).uiFrame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).uiFont(13, weight: .semibold).lineLimit(1)
+                HStack(spacing: 7) {
+                    Text(title).uiFont(13, weight: .semibold).lineLimit(1)
+                    if let tag, !tag.isEmpty {
+                        Text(tag).uiFont(11).lineLimit(1)
+                            .uiPadding(.horizontal, 7).uiFrame(height: 20)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
+                    }
+                }
                 Text(sub).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -320,7 +352,8 @@ struct StudyView: View {
         let all = cardRefs
         let due = all.filter { $0.1.isDue }
         return rowShell("rectangle.on.rectangle.angled", "Flashcards · \(all.count) carte\(all.count > 1 ? "s" : "")",
-                        due.isEmpty ? "Rien à revoir aujourd'hui" : "\(due.count) à revoir aujourd'hui") {
+                        due.isEmpty ? "Rien à revoir aujourd'hui" : "\(due.count) à revoir aujourd'hui",
+                        tag: isBinder ? selectionLabel : nil) {
             ToolMenu(title: "Exporter") {
                 Button("Pour Anki (.txt)…") { CardExport.anki(all.map(\.1), name: title) }
                 Button("PDF / imprimer…") { CardExport.print(all.map(\.1), name: title) }
@@ -333,10 +366,11 @@ struct StudyView: View {
     }
 
     private func quizRow(_ q: Quiz) -> some View {
-        rowShell("questionmark.circle", "Quiz · \(q.questions.count) questions" + (q.title.isEmpty ? "" : " · \(q.title)"),
+        rowShell("questionmark.circle", "Quiz · \(q.questions.count) questions",
                  [q.best.map { "Meilleur \($0)/\(q.questions.count)" } ?? "Pas encore fait",
                   q.mistakes.isEmpty ? nil : "\(q.mistakes.count) erreur\(q.mistakes.count > 1 ? "s" : "") à refaire",
-                  "\(q.provider) · \(Fmt.dayShort.string(from: q.created))"].compactMap { $0 }.joined(separator: " · ")) {
+                  "\(q.provider) · \(Fmt.dayShort.string(from: q.created))"].compactMap { $0 }.joined(separator: " · "),
+                 tag: quizLabel(q)) {
             if !q.mistakes.isEmpty {
                 Button("Refaire les erreurs") { withAnimation(.easeInOut(duration: 0.2)) { mode = .quiz(q.id, onlyMistakes: true) } }
                     .buttonStyle(OutlineButton(compact: true))
@@ -393,11 +427,10 @@ struct StudyView: View {
                 q.mistakes = mistakes
             }
         }
-        switch scope {
-        case .course(let sid):
+        if let q = quizzes.first(where: { $0.id == id }), let sid = owner(q) {
             guard var s = library.session(sid), let i = s.quizzes.firstIndex(where: { $0.id == id }) else { return }
             update(&s.quizzes[i]); library.save(s)
-        case .binder(let sub, let k):
+        } else if case .binder(let sub, let k) = scope {
             var list = BinderStudy.quizzes(sub, k)
             guard let i = list.firstIndex(where: { $0.id == id }) else { return }
             update(&list[i]); BinderStudy.save(list, sub, k); binderQuizzes = list
@@ -405,11 +438,10 @@ struct StudyView: View {
     }
 
     private func deleteQuiz(_ q: Quiz) {
-        switch scope {
-        case .course(let sid):
+        if let sid = owner(q) {
             guard var s = library.session(sid) else { return }
             s.quizzes.removeAll { $0.id == q.id }; library.save(s)
-        case .binder(let sub, let k):
+        } else if case .binder(let sub, let k) = scope {
             var list = BinderStudy.quizzes(sub, k)
             list.removeAll { $0.id == q.id }; BinderStudy.save(list, sub, k); binderQuizzes = list
         }
@@ -452,6 +484,8 @@ struct QuizPlayer: View {
     let quiz: Quiz
     /// Ne refaire que ces questions (les erreurs).
     var only: Set<UUID>?
+    /// Ce qu'on révise (bandeau en haut).
+    var scopeLabel: String? = nil
     var showPassage: (String) -> Void
     var onFinish: (_ score: Int, _ mistakes: [UUID]) -> Void
     var onQuit: () -> Void
@@ -469,6 +503,7 @@ struct QuizPlayer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let scopeLabel { RevisingBanner(label: scopeLabel, detail: only != nil ? "erreurs à refaire" : nil) }
             HStack {
                 Text(finished ? "Résultat" : "Question \(index + 1) / \(list.count)" + (q.map { " · " + $0.title } ?? ""))
                     .uiFont(12).foregroundStyle(.secondary)
@@ -659,6 +694,7 @@ struct QuizPlayer: View {
 struct CardsPlayer: View {
     let refs: [CardRef]
     let title: String
+    var scopeLabel: String? = nil
     var onQuit: () -> Void
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
@@ -673,6 +709,7 @@ struct CardsPlayer: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if let scopeLabel { RevisingBanner(label: scopeLabel, detail: "\(refs.count) carte\(refs.count > 1 ? "s" : "")") }
             HStack {
                 Text("Flashcards · \(title)").uiFont(12).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
@@ -1027,5 +1064,23 @@ struct WrapLayout: Layout {
             x += s.width + spacing
             line = max(line, s.height)
         }
+    }
+}
+
+/// « Tu révises : CM + TD · 104 cartes » en haut du quiz ou des cartes.
+struct RevisingBanner: View {
+    let label: String
+    var detail: String?
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Tu révises :").foregroundStyle(.secondary)
+            Text(label).fontWeight(.semibold).lineLimit(1)
+            if let detail { Text("· " + detail).foregroundStyle(.secondary) }
+            Spacer(minLength: 0)
+        }
+        .uiFont(12.5)
+        .uiPadding(.horizontal, 12)
+        .uiFrame(height: 34)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 9))
     }
 }

@@ -479,7 +479,8 @@ final class AppState: ObservableObject {
 
     private func keepStudy(quiz: Bool, questions: [QuizQuestion], cards: [Flashcard], sessions ids: [UUID], binder: (UUID, String)?, provider: String) {
         if quiz {
-            let q = Quiz(provider: provider, title: binder != nil ? "\(ids.count) séance\(ids.count > 1 ? "s" : "")" : "", questions: questions)
+            var q = Quiz(provider: provider, title: "", questions: questions)
+            if binder != nil { q.courses = ids }
             if let (sub, k) = binder {
                 var list = BinderStudy.quizzes(sub, k)
                 list.append(q)
@@ -490,9 +491,20 @@ final class AppState: ObservableObject {
                 library.save(s)
             }
             notice = "Quiz prêt : \(questions.count) questions."
-        } else if let id = ids.first, var s = library.session(id) {
-            s.decks.append(Deck(provider: provider, cards: cards))
-            library.save(s)
+        } else {
+            // chaque carte va dans le cours d'où elle vient (classeur : plusieurs cours à la fois)
+            var byCourse: [UUID: [Flashcard]] = [:]
+            for var c in cards {
+                let i = (c.source ?? 1) - 1
+                let id = i >= 0 && i < ids.count ? ids[i] : ids.first
+                c.source = nil
+                if let id { byCourse[id, default: []].append(c) }
+            }
+            for (id, list) in byCourse {
+                guard var s = library.session(id) else { continue }
+                s.decks.append(Deck(provider: provider, cards: list))
+                library.save(s)
+            }
             notice = "\(cards.count) flashcards prêtes."
         }
     }

@@ -47,6 +47,8 @@ struct Quiz: Codable, Identifiable, Hashable {
     var best: Int?
     /// Questions ratées la dernière fois, à refaire.
     var mistakes: [UUID] = []
+    /// Classeur : les cours sur lesquels porte le quiz.
+    var courses: [UUID]?
 }
 
 /// Une flashcard, avec son calendrier de révision.
@@ -60,6 +62,8 @@ struct Flashcard: Codable, Identifiable, Hashable {
     /// Écart en jours avant la suivante (0 : encore jamais sue).
     var interval: Double = 0
     var reviews = 0
+    /// Pendant la fabrication seulement : le n° du cours d'où vient la carte (classeur).
+    var source: Int?
 
     var isDue: Bool { due <= Date() }
 
@@ -238,7 +242,8 @@ enum StudyAI {
         if !c.isEmpty { lines.append("Consigne de l'étudiant : \(c)") }
         lines.append("""
         Forme attendue :
-        {"cards":[{"type":"Arrêt → solution et portée","front":"…","back":"…"}]}
+        {"cards":[{"type":"Arrêt → solution et portée","front":"…","back":"…","source":1}]}
+        Si le texte contient plusieurs cours (=== Séance n : … ===), « source » est le numéro n du cours d'où vient la carte ; sinon mets 1.
         """)
         return lines.joined(separator: "\n")
     }
@@ -319,10 +324,15 @@ enum StudyAI {
         guard let o = json(text), let list = (o["cards"] ?? o["flashcards"]) as? [[String: Any]] else { return [] }
         var out: [Flashcard] = list.compactMap { c in
             let f = str(c["front"] ?? c["recto"]), b = str(c["back"] ?? c["verso"])
-            return f.isEmpty || b.isEmpty ? nil : Flashcard(kind: str(c["type"]), front: f, back: b)
+            guard !f.isEmpty, !b.isEmpty else { return nil }
+            var card = Flashcard(kind: str(c["type"]), front: f, back: b)
+            card.source = (c["source"] as? Int) ?? Int(str(c["source"]))
+            return card
         }
         if bothWays {
-            out += out.filter { $0.back.count < 160 }.map { Flashcard(kind: "Réponse → question", front: $0.back, back: $0.front) }
+            out += out.filter { $0.back.count < 160 }.map {
+                var r = Flashcard(kind: "Réponse → question", front: $0.back, back: $0.front); r.source = $0.source; return r
+            }
         }
         return out
     }
@@ -359,7 +369,9 @@ enum StudyAI {
         }
         if quiz && qs.isEmpty || !quiz && cs.isEmpty { throw AIError.badFormat }
         if !quiz && prefs.bothWays {
-            cs += cs.filter { $0.back.count < 160 }.map { Flashcard(kind: "Réponse → question", front: $0.back, back: $0.front) }
+            cs += cs.filter { $0.back.count < 160 }.map {
+                var r = Flashcard(kind: "Réponse → question", front: $0.back, back: $0.front); r.source = $0.source; return r
+            }
         }
         return (all ? qs : Array(qs.prefix(total)), cs)
     }
