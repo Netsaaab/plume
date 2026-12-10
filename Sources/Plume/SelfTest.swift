@@ -539,9 +539,9 @@ extension SelfTest {
         let cards = StudyAI.parseCards(#"{"cards":[{"type":"Arrêt → solution","front":"Cass. 1re civ. 2001","back":"Révocation libre"}]}"#, bothWays: true)
         if cards.count != 2 || cards[1].front != "Révocation libre" { fails.append("lecture des cartes : \(cards.count)") }
         var fc = Flashcard(front: "a", back: "b")
-        fc.grade(2)
+        fc.grade(2, StudyPrefs())
         if fc.isDue || fc.interval < 2.9 { fails.append("révision espacée (je savais)") }
-        fc.grade(0)
+        fc.grade(0, StudyPrefs())
         if fc.interval != 0 { fails.append("révision espacée (à revoir)") }
         // un cours avec quiz et cartes se relit
         var withStudy = Session(title: "Test", source: .file)

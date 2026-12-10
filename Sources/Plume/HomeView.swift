@@ -227,6 +227,7 @@ struct HomeView: View {
                         Text(statusText).uiFont(12.5).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer()
+                    PauseButton()
                     MuteButton()
                     Button("Voir le texte") { state.go(.live) }.buttonStyle(OutlineButton(compact: true))
                     Button("Arrêter") { controller.stop() }.buttonStyle(OutlineButton(compact: true))

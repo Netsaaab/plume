@@ -87,6 +87,8 @@ struct CourseView: View {
     @State private var studyWeb: StudyWebTarget?
     @AppStorage("ai.lastChoice") private var aiChoice = AIStyle.detailed.rawValue
     @AppStorage(Pref.showStamps) private var showStamps = false
+    /// Lecture : le texte à la suite, en paragraphes, sans découpage par l'heure des passages.
+    @AppStorage("reader.continuous") private var continuous = false
 
     private var session: Session? {
         if let s = controller.session, s.id == id, s.status == .running { return s }
@@ -367,7 +369,8 @@ struct CourseView: View {
                 ForEach(Kinds.all, id: \.self) { k in Button((s.kind == k ? "✓ " : "") + k) { state.setKind(s.id, k) } }
             }
             Divider()
-            Toggle("Afficher l'heure des passages", isOn: $showStamps)
+            Toggle("Texte à la suite (sans découpage)", isOn: $continuous)
+            Toggle("Afficher l'heure des passages", isOn: $showStamps).disabled(continuous)
             if player.available { Toggle("Suivre la lecture", isOn: $follow) }
             Divider()
             Button("Supprimer le cours…", role: .destructive) { confirmDelete = true }
@@ -482,6 +485,9 @@ struct CourseView: View {
                         Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "« \(q) » : \(occurrences(s, q)) fois, dans \(matches.count) passage\(matches.count > 1 ? "s" : ""). ↩ pour passer au suivant.")
                             .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.bottom, 6)
                     }
+                    if continuous {
+                        continuousText(s, cur: cur, q: q, currentMatch: currentMatch, color: color)
+                    } else {
                     ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
                         if q.isEmpty, startsBlock(s, i) {
                             Text(blockLabel(seg.start))
@@ -529,6 +535,7 @@ struct CourseView: View {
                         }
                         .id(seg.id)
                     }
+                    }
                     if s.segments.isEmpty {
                         Text("Aucun texte.").foregroundStyle(.secondary)
                     }
@@ -542,11 +549,11 @@ struct CourseView: View {
             }
             .onChange(of: cur) { _, new in
                 if follow, player.playing, let i = new, i < s.segments.count {
-                    withAnimation { proxy.scrollTo(s.segments[i].id, anchor: .center) }
+                    withAnimation { proxy.scrollTo(scrollID(s, s.segments[i].id), anchor: .center) }
                 }
             }
             .onChange(of: currentMatch) { _, m in
-                if let m { withAnimation { proxy.scrollTo(m, anchor: .center) } }
+                if let m { withAnimation { proxy.scrollTo(scrollID(s, m), anchor: .center) } }
             }
         }
     }
@@ -613,6 +620,59 @@ struct CourseView: View {
         let start = text.index(r.lowerBound, offsetBy: -50, limitedBy: text.startIndex) ?? text.startIndex
         let end = text.index(r.upperBound, offsetBy: 90, limitedBy: text.endIndex) ?? text.endIndex
         return (start > text.startIndex ? "…" : "") + text[start..<end] + (end < text.endIndex ? "…" : "")
+    }
+
+    // MARK: - Texte à la suite
+
+    /// Les passages regroupés en paragraphes : on coupe sur un long silence ou quand le paragraphe devient long.
+    private func paragraphs(_ s: Session) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var start = 0, chars = 0
+        for i in s.segments.indices {
+            if i > start {
+                let gap = s.segments[i].start - s.segments[i - 1].end
+                if gap > 3 || chars > 700 {
+                    out.append(start..<i)
+                    start = i; chars = 0
+                }
+            }
+            chars += s.segments[i].text.count
+        }
+        if start < s.segments.count { out.append(start..<s.segments.count) }
+        return out
+    }
+
+    /// En texte à la suite, on fait défiler jusqu'au paragraphe qui contient le passage.
+    private func scrollID(_ s: Session, _ seg: UUID) -> UUID {
+        guard continuous, let i = s.segments.firstIndex(where: { $0.id == seg }) else { return seg }
+        return paragraphs(s).first { $0.contains(i) }.map { s.segments[$0.lowerBound].id } ?? seg
+    }
+
+    @ViewBuilder private func continuousText(_ s: Session, cur: Int?, q: String, currentMatch: UUID?, color: Color) -> some View {
+        ForEach(paragraphs(s), id: \.lowerBound) { r in
+            let first = s.segments[r.lowerBound]
+            let isCur = cur.map { r.contains($0) } ?? false
+            let hasMatch = currentMatch.map { m in s.segments[r].contains { $0.id == m } } ?? false
+            Text(highlighted(s.segments[r].map { $0.text.trimmingCharacters(in: .whitespaces) }.joined(separator: " "), q))
+                .uiFont(TextSize.body(textSize) + 0.5)
+                .lineSpacing(6)
+                .foregroundStyle(Color.primary.opacity(0.9))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .uiPadding(.vertical, 7)
+                .uiPadding(.horizontal, 10)
+                .background(hasMatch ? Color.yellow.opacity(0.16) : (isCur ? color.opacity(0.08) : Color.clear),
+                            in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+                .onTapGesture { if player.available { player.seek(first.start) } }
+                .contextMenu {
+                    if player.available { Button("Écouter à partir d'ici") { player.seek(first.start) } }
+                    Button("Copier ce paragraphe") { CourseExport.copyText(s.segments[r].map(\.text).joined(separator: " ")) }
+                    Button("Copier tout le texte") {
+                        CourseExport.copyText(paragraphs(s).map { p in s.segments[p].map(\.text).joined(separator: " ") }.joined(separator: "\n\n"))
+                    }
+                }
+                .id(first.id)
+        }
     }
 
     /// Un repère toutes les 5 minutes, à la place de l'heure de chaque passage.

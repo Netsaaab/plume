@@ -43,6 +43,7 @@ struct LiveView: View {
                 Spacer()
                 switch controller.phase {
                 case .running, .preparing(_):
+                    PauseButton(compact: false)
                     MuteButton(compact: false)
                     Button("Arrêter") { controller.stop() }.buttonStyle(OutlineButton()).keyboardShortcut(".", modifiers: .command)
                 case .done:
@@ -99,6 +100,21 @@ struct SegmentLine: View {
     }
 }
 
+
+/// Mettre en pause la transcription (pause du cours) et la reprendre.
+struct PauseButton: View {
+    @EnvironmentObject var controller: SessionController
+    var compact = true
+    var body: some View {
+        if controller.canPause || controller.paused {
+            Button { controller.togglePause() } label: {
+                Label(controller.paused ? "Reprendre" : "Pause", systemImage: controller.paused ? "play.fill" : "pause.fill")
+            }
+            .buttonStyle(OutlineButton(compact: compact))
+            .help(controller.paused ? "Reprendre la transcription" : "Pause du cours : rien n'est enregistré ni transcrit jusqu'à la reprise")
+        }
+    }
+}
 
 /// Couper / réactiver le son de ce qu'on transcrit (visio, vidéo), sans arrêter la transcription.
 struct MuteButton: View {

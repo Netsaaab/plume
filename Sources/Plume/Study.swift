@@ -31,6 +31,10 @@ struct QuizQuestion: Codable, Identifiable, Hashable {
     var explanation = ""
     /// Quelques mots du cours, pour retrouver le passage.
     var passage = ""
+    /// Type ajouté par l'étudiant (« Commentaire d'arrêt »…), rédigé comme une question ouverte.
+    var label: String?
+
+    var title: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? kind.title }
 }
 
 struct Quiz: Codable, Identifiable, Hashable {
@@ -59,20 +63,29 @@ struct Flashcard: Codable, Identifiable, Hashable {
 
     var isDue: Bool { due <= Date() }
 
-    /// « À revoir » (0), « Difficile » (1), « Je savais » (2).
-    mutating func grade(_ g: Int) {
-        reviews += 1
+    /// Le prochain écart (en jours ; 0 = dans la séance) pour « À revoir » (0), « Difficile » (1), « Moyen » (2), « Facile » (3).
+    func nextInterval(_ g: Int, _ p: StudyPrefs) -> Double {
         switch g {
-        case 0:
-            interval = 0
-            due = Date().addingTimeInterval(60)               // revient dans la séance
-        case 1:
-            interval = max(1, interval * 1.2)
-            due = Date().addingTimeInterval(interval * 86400)  // demain environ
-        default:
-            interval = interval < 1 ? 3 : interval * 2.5
-            due = Date().addingTimeInterval(interval * 86400)  // dans quelques jours
+        case 0: return 0
+        case 1: return max(p.hardDays, interval * 1.2)
+        case 2: return interval < p.goodDays ? p.goodDays : interval * p.growth
+        default: return interval < p.easyDays ? p.easyDays : interval * p.growth * 1.3
         }
+    }
+
+    mutating func grade(_ g: Int, _ p: StudyPrefs) {
+        reviews += 1
+        interval = nextInterval(g, p)
+        due = Date().addingTimeInterval(g == 0 ? p.againMinutes * 60 : interval * 86400)
+    }
+
+    /// « 10 min », « 1 j », « 2 sem. », « 3 mois »
+    static func delayText(_ g: Int, _ days: Double, _ p: StudyPrefs) -> String {
+        if g == 0 { return "\(Int(p.againMinutes)) min" }
+        if days < 1.5 { return "1 j" }
+        if days < 14 { return "\(Int(days.rounded())) j" }
+        if days < 60 { return "\(Int((days / 7).rounded())) sem." }
+        return "\(Int((days / 30).rounded())) mois"
     }
 }
 
@@ -92,7 +105,22 @@ struct StudyPrefs: Codable, Equatable {
     var kinds: [QuizQuestion.Kind] = [.qcm, .vf, .trous, .ouverte]
     var focus: [String] = ["Définitions", "Arrêts", "Articles"]
     var quizCustom = ""
+    /// Assez de questions pour couvrir tout le cours (au lieu d'un nombre fixe).
+    var quizAll = true
+    /// Types de questions ajoutés par l'étudiant (disponibles) et ceux choisis.
+    var extraKinds: [String] = []
+    var extraKindsOn: [String] = []
+    /// Ciblages ajoutés par l'étudiant.
+    var extraFocus: [String] = []
     // flashcards
+    var cardsAll = true
+    var extraCardKinds: [String] = []
+    // révision espacée : délais réglables
+    var againMinutes: Double = 1
+    var hardDays: Double = 1
+    var goodDays: Double = 3
+    var easyDays: Double = 7
+    var growth: Double = 2.5
     var cardCount = 20
     var cardKinds: [String] = ["Notion → définition", "Arrêt → solution et portée", "Article → contenu"]
     var bothWays = false
@@ -118,6 +146,17 @@ struct StudyPrefs: Codable, Equatable {
         bothWays = (try? c.decodeIfPresent(Bool.self, forKey: .bothWays)) ?? false
         detailed = (try? c.decodeIfPresent(Bool.self, forKey: .detailed)) ?? false
         cardCustom = (try? c.decodeIfPresent(String.self, forKey: .cardCustom)) ?? ""
+        quizAll = (try? c.decodeIfPresent(Bool.self, forKey: .quizAll)) ?? true
+        cardsAll = (try? c.decodeIfPresent(Bool.self, forKey: .cardsAll)) ?? true
+        extraKinds = (try? c.decodeIfPresent([String].self, forKey: .extraKinds)) ?? []
+        extraKindsOn = (try? c.decodeIfPresent([String].self, forKey: .extraKindsOn)) ?? []
+        extraFocus = (try? c.decodeIfPresent([String].self, forKey: .extraFocus)) ?? []
+        extraCardKinds = (try? c.decodeIfPresent([String].self, forKey: .extraCardKinds)) ?? []
+        againMinutes = (try? c.decodeIfPresent(Double.self, forKey: .againMinutes)) ?? 1
+        hardDays = (try? c.decodeIfPresent(Double.self, forKey: .hardDays)) ?? 1
+        goodDays = (try? c.decodeIfPresent(Double.self, forKey: .goodDays)) ?? 3
+        easyDays = (try? c.decodeIfPresent(Double.self, forKey: .easyDays)) ?? 7
+        growth = (try? c.decodeIfPresent(Double.self, forKey: .growth)) ?? 2.5
     }
 }
 
@@ -157,12 +196,17 @@ enum StudyAI {
     Tu réponds en français, uniquement avec du JSON valide, sans texte autour ni explication. Tu n'inventes rien qui ne soit pas dans le cours.
     """
 
-    static func quizInstruction(_ p: StudyPrefs, count: Int) -> String {
-        let kinds = (p.kinds.isEmpty ? [.qcm] : p.kinds).map(\.title).joined(separator: ", ")
+    static func quizInstruction(_ p: StudyPrefs, count: Int?) -> String {
+        let kinds = ((p.kinds.isEmpty && p.extraKindsOn.isEmpty ? [.qcm] : p.kinds).map(\.title) + p.extraKindsOn).joined(separator: ", ")
         var lines = [
-            "Fais un quiz de exactement \(count) questions, difficulté : \(StudyPrefs.levels[min(max(p.difficulty, 0), 2)].lowercased()).",
+            (count.map { "Fais un quiz de exactement \($0) questions" }
+                ?? "Fais un quiz qui couvre TOUT le cours : autant de questions qu'il faut pour que chaque notion, règle, définition, arrêt ou article important soit interrogé au moins une fois")
+                + ", difficulté : \(StudyPrefs.levels[min(max(p.difficulty, 0), 2)].lowercased()).",
             "Types de questions, à répartir : \(kinds).",
         ]
+        if !p.extraKindsOn.isEmpty {
+            lines.append("Pour \(p.extraKindsOn.map { "« \($0) »" }.joined(separator: ", ")) : type \"autre\", avec \"label\" (le nom du type), la question et une réponse modèle dans \"answer\".")
+        }
         if !p.focus.isEmpty { lines.append("Vise surtout : \(p.focus.joined(separator: ", ").lowercased()).") }
         let c = p.quizCustom.trimmingCharacters(in: .whitespacesAndNewlines)
         if !c.isEmpty { lines.append("Consigne de l'étudiant : \(c)") }
@@ -174,16 +218,19 @@ enum StudyAI {
          {"type":"vf","question":"affirmation à juger","correct":[0],"explanation":"…","passage":"…"},
          {"type":"trous","question":"phrase du cours avec ___ à la place de chaque mot manquant","blanks":["mot 1"],"explanation":"…","passage":"…"},
          {"type":"ouverte","question":"…","answer":"réponse modèle en 2 ou 3 phrases","explanation":"…","passage":"…"},
-         {"type":"cas","question":"énoncé court d'un cas, puis la question","answer":"solution modèle","explanation":"…","passage":"…"}
+         {"type":"cas","question":"énoncé court d'un cas, puis la question","answer":"solution modèle","explanation":"…","passage":"…"},
+         {"type":"autre","label":"nom du type","question":"…","answer":"réponse modèle","explanation":"…","passage":"…"}
         ]}
         Pour « vf », correct vaut [0] si c'est vrai, [1] si c'est faux. Pour « qcm », correct liste les numéros (à partir de 0) de toutes les bonnes réponses.
         """)
         return lines.joined(separator: "\n")
     }
 
-    static func cardsInstruction(_ p: StudyPrefs, count: Int) -> String {
+    static func cardsInstruction(_ p: StudyPrefs, count: Int?) -> String {
         var lines = [
-            "Fais exactement \(count) flashcards : une notion par carte, une question courte au recto, la réponse au verso.",
+            (count.map { "Fais exactement \($0) flashcards" }
+                ?? "Fais des flashcards qui couvrent TOUT le cours : autant qu'il faut pour que chaque notion importante ait sa carte")
+                + " : une notion par carte, une question courte au recto, la réponse au verso.",
             "Types de cartes, à répartir : \((p.cardKinds.isEmpty ? ["Question → réponse"] : p.cardKinds).joined(separator: ", ")).",
             p.detailed ? "Le verso peut être détaillé (3 ou 4 lignes)." : "Le verso est court (une ou deux lignes).",
         ]
@@ -238,6 +285,8 @@ enum StudyAI {
             let kind: QuizQuestion.Kind = raw.hasPrefix("q") ? .qcm : raw.hasPrefix("v") ? .vf : raw.hasPrefix("t") ? .trous
                 : raw.hasPrefix("c") ? .cas : .ouverte
             var item = QuizQuestion(kind: kind, question: str(q["question"]))
+            let label = str(q["label"])
+            if raw == "autre", !label.isEmpty { item.label = label }
             guard !item.question.isEmpty else { return nil }
             item.explanation = str(q["explanation"] ?? q["correction"])
             item.passage = str(q["passage"])
@@ -294,24 +343,25 @@ enum StudyAI {
     /// Demande à l'IA configurée (pas le site) : un quiz ou des cartes.
     static func generate(quiz: Bool, prefs: StudyPrefs, title: String, text: String, provider: AIProvider,
                          progress: @escaping (String) -> Void) async throws -> (questions: [QuizQuestion], cards: [Flashcard]) {
-        let total = quiz ? prefs.quizCount : prefs.cardCount
+        let all = quiz ? prefs.quizAll : prefs.cardsAll
+        let total = all ? Int.max : (quiz ? prefs.quizCount : prefs.cardCount)
         let parts = chunks(text, provider: provider)
         var qs: [QuizQuestion] = [], cs: [Flashcard] = []
         for (i, part) in parts.enumerated() {
             let have = quiz ? qs.count : cs.count
             let left = total - have
             if left <= 0 { break }
-            let n = max(1, Int((Double(left) / Double(parts.count - i)).rounded(.up)))
+            let n: Int? = all ? nil : max(1, Int((Double(left) / Double(parts.count - i)).rounded(.up)))
             if parts.count > 1 { progress("partie \(i + 1)/\(parts.count)") }
             let ins = quiz ? quizInstruction(prefs, count: n) : cardsInstruction(prefs, count: n)
-            let reply = try await AIClient.complete(provider, system: system, user: "\(ins)\n\nCours « \(title) » :\n\(part)", maxTokens: 12000)
+            let reply = try await AIClient.complete(provider, system: system, user: "\(ins)\n\nCours « \(title) » :\n\(part)", maxTokens: 16000)
             if quiz { qs += parseQuiz(reply) } else { cs += parseCards(reply, bothWays: false) }
         }
         if quiz && qs.isEmpty || !quiz && cs.isEmpty { throw AIError.badFormat }
         if !quiz && prefs.bothWays {
             cs += cs.filter { $0.back.count < 160 }.map { Flashcard(kind: "Réponse → question", front: $0.back, back: $0.front) }
         }
-        return (Array(qs.prefix(total)), cs)
+        return (all ? qs : Array(qs.prefix(total)), cs)
     }
 
     // corrections

@@ -30,6 +30,10 @@ final class SessionController: ObservableObject {
     @Published var muted = false
     /// Vrai quand la source peut être rendue muette ou audible (application, navigateur intégré).
     var canMute: Bool { tap != nil && isActive }
+    /// Transcription mise en pause (pause du cours) : le son reçu n'est ni enregistré ni transcrit.
+    @Published private(set) var paused = false
+    /// Pause possible pour ce qui se passe en direct (micro, application) ; une vidéo se met en pause elle-même.
+    var canPause: Bool { phase == .running && (mic != nil || (tap != nil && browser == nil)) }
     /// Appelé quand une transcription se termine (pour l'analyse et le rangement).
     var onFinished: ((Session) -> Void)?
 
@@ -51,6 +55,7 @@ final class SessionController: ObservableObject {
     private nonisolated(unsafe) var heardSomething = false
     private nonisolated(unsafe) var framesSinceMark: Double = 0
     private nonisolated(unsafe) var tapRate: Double = 48000
+    private nonisolated(unsafe) var pausedAudio = false
 
     // Correspondance « temps de l'enregistrement » → position vidéo / heure réelle
     private var anchors: [(rec: Double, media: Double?, clock: Date)] = []
@@ -260,6 +265,19 @@ final class SessionController: ObservableObject {
             : "")
     }
 
+    func togglePause() {
+        guard canPause || paused else { return }
+        paused.toggle()
+        let p = paused
+        if !p {
+            // reprise : l'heure réelle des passages suivants repart de maintenant
+            let rec = audioQueue.sync { self.fedSeconds }
+            anchors.append((rec, nil, Date()))
+        }
+        audioQueue.async { self.pausedAudio = p }
+        detail = p ? "En pause : rien n'est enregistré ni transcrit." : ""
+    }
+
     func toggleMute() {
         guard let tap else { return }
         muted.toggle()
@@ -329,6 +347,8 @@ final class SessionController: ObservableObject {
     }
 
     private func reset() {
+        paused = false
+        audioQueue.sync { self.pausedAudio = false }
         phaseBeforeStop = nil
         session = nil
         volatileText = ""
@@ -354,6 +374,7 @@ final class SessionController: ObservableObject {
 
     nonisolated private func ingest(_ buffer: AVAudioPCMBuffer) {
         audioQueue.async { [self] in
+            if pausedAudio { return }
             let secs = Double(buffer.frameLength) / buffer.format.sampleRate
             tapRate = buffer.format.sampleRate
             // silence numérique = rien ne joue (pause, chargement) : on ne l'enregistre pas

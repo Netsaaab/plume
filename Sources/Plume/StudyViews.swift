@@ -210,7 +210,10 @@ struct StudyView: View {
                 Segments(options: ["Quiz", "Flashcards"],
                          selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
             }
-            ToolMenu(title: createQuiz ? "\(prefs.quizCount) questions" : "\(prefs.cardCount) cartes") {
+            ToolMenu(title: (createQuiz ? prefs.quizAll : prefs.cardsAll) ? "Tout le cours"
+                     : (createQuiz ? "\(prefs.quizCount) questions" : "\(prefs.cardCount) cartes")) {
+                Button(((createQuiz ? prefs.quizAll : prefs.cardsAll) ? "✓ " : "") + "Tout le cours") { setCount(nil) }
+                Divider()
                 ForEach(createQuiz ? [5, 10, 15, 20, 30] : [10, 20, 30, 50], id: \.self) { n in
                     Button("\(n)") { setCount(n) }
                 }
@@ -258,11 +261,18 @@ struct StudyView: View {
         .onAppear { if isBinder { createQuiz = true } }
     }
 
-    private func setCount(_ n: Int) {
+    /// nil : tout le cours.
+    private func setCount(_ n: Int?) {
         var list = StudyProfiles.all()
         let active = StudyProfiles.active().id
         if let i = list.firstIndex(where: { $0.id == active }) {
-            if createQuiz { list[i].prefs.quizCount = n } else { list[i].prefs.cardCount = n }
+            if createQuiz {
+                list[i].prefs.quizAll = n == nil
+                if let n { list[i].prefs.quizCount = n }
+            } else {
+                list[i].prefs.cardsAll = n == nil
+                if let n { list[i].prefs.cardCount = n }
+            }
             StudyProfiles.save(list, active: active)
             prefs = list[i].prefs
         }
@@ -354,7 +364,7 @@ struct StudyView: View {
         let list = sources
         guard !list.isEmpty else { return }
         let text = StudyAI.sources(list)
-        let count = quiz ? prefs.quizCount : prefs.cardCount
+        let count: Int? = quiz ? (prefs.quizAll ? nil : prefs.quizCount) : (prefs.cardsAll ? nil : prefs.cardCount)
         if StudyEngine.isWeb {
             let ins = quiz ? StudyAI.quizInstruction(prefs, count: count) : StudyAI.cardsInstruction(prefs, count: count)
             let prompt = StudyAI.webPrompt(ins, title: title, text: text)
@@ -460,7 +470,7 @@ struct QuizPlayer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(finished ? "Résultat" : "Question \(index + 1) / \(list.count)" + (q.map { " · " + $0.kind.title } ?? ""))
+                Text(finished ? "Résultat" : "Question \(index + 1) / \(list.count)" + (q.map { " · " + $0.title } ?? ""))
                     .uiFont(12).foregroundStyle(.secondary)
                 Spacer()
                 if let q, q.kind == .qcm, q.correct.count > 1, !finished {
@@ -653,6 +663,7 @@ struct CardsPlayer: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var library: LibraryStore
     @State private var queue: [CardRef] = []
+    private var prefs: StudyPrefs { StudyProfiles.active().prefs }
     @State private var flipped = false
     @State private var done = 0
 
@@ -694,13 +705,25 @@ struct CardsPlayer: View {
                 }
                 .buttonStyle(PressStyle())
                 HStack(spacing: 8) {
-                    Button("↺ À revoir") { grade(0) }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut("1", modifiers: [])
-                    Button("Difficile") { grade(1) }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut("2", modifiers: [])
-                    Button("Je savais ✓") { grade(2) }.buttonStyle(PrimaryButton(compact: true)).keyboardShortcut("3", modifiers: [])
+                    ForEach(0..<4, id: \.self) { g in
+                        Button { grade(g) } label: {
+                            VStack(spacing: 1) {
+                                Text(["À revoir", "Difficile", "Moyen", "Facile"][g]).uiFont(12.5, weight: .semibold)
+                                Text(Flashcard.delayText(g, c.nextInterval(g, prefs), prefs)).uiFont(10.5).foregroundStyle(.secondary)
+                            }
+                            .uiFrame(width: 96, height: 40)
+                            .background(g == 2 ? Color.primary.opacity(0.08) : Color.page, in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .keyboardShortcut(KeyEquivalent(Character("\(g + 1)")), modifiers: [])
+                        .help("Touche \(g + 1)")
+                    }
                 }
                 .disabled(!flipped)
                 .opacity(flipped ? 1 : 0.45)
-                Text("« À revoir » revient tout de suite ; « difficile » demain ; « je savais » dans quelques jours.  (1, 2, 3 au clavier)")
+                Text("Sous chaque bouton : quand la carte reviendra. Touches 1 à 4. Les délais se règlent dans Personnaliser › Flashcards.")
                     .uiFont(11.5).foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 8) {
@@ -725,7 +748,7 @@ struct CardsPlayer: View {
         guard let r = queue.first, var s = library.session(r.session),
               let d = s.decks.firstIndex(where: { $0.id == r.deck }),
               let i = s.decks[d].cards.firstIndex(where: { $0.id == r.card }) else { queue.removeFirst(); return }
-        s.decks[d].cards[i].grade(g)
+        s.decks[d].cards[i].grade(g, prefs)
         library.save(s)
         withAnimation(.easeInOut(duration: 0.2)) {
             queue.removeFirst()
@@ -806,17 +829,21 @@ struct StudySheet: View {
     }
 
     private func row<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             Text(label).uiFont(12).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).uiFrame(width: 110)
+                .uiPadding(.top, 6)
             content()
             Spacer(minLength: 0)
         }
     }
 
-    private func chips(_ all: [String], _ on: Binding<[String]>) -> some View {
-        HStack(spacing: 6) {
-            ForEach(all, id: \.self) { c in
+    /// Pastilles à cocher, qui passent à la ligne ; `extra` : celles ajoutées par l'étudiant (clic droit pour supprimer),
+    /// avec « + » pour en ajouter.
+    private func chips(_ all: [String], _ on: Binding<[String]>, extra: Binding<[String]>? = nil, addKey: String = "") -> some View {
+        WrapLayout(spacing: 6, lineSpacing: 6) {
+            ForEach(all + (extra?.wrappedValue ?? []), id: \.self) { c in
                 let sel = on.wrappedValue.contains(c)
+                let mine = extra?.wrappedValue.contains(c) ?? false
                 Button {
                     if sel { on.wrappedValue.removeAll { $0 == c } } else { on.wrappedValue.append(c) }
                 } label: {
@@ -824,27 +851,100 @@ struct StudySheet: View {
                         .foregroundStyle(sel ? Color.page : Color.primary)
                         .uiPadding(.horizontal, 10).uiFrame(height: 26)
                         .background(sel ? Color.primary : Color.page, in: Capsule())
-                        .overlay(Capsule().stroke(Color.line))
+                        .overlay(Capsule().stroke(Color.line, style: StrokeStyle(lineWidth: 1, dash: mine && !sel ? [3, 2] : [])))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(PressStyle())
+                .contextMenu {
+                    if mine, let extra {
+                        Button("Supprimer « \(c) »", role: .destructive) {
+                            extra.wrappedValue.removeAll { $0 == c }
+                            on.wrappedValue.removeAll { $0 == c }
+                        }
+                    }
+                }
             }
+            if let extra {
+                if adding == addKey {
+                    TextField("Nouveau…", text: $newChip)
+                        .textFieldStyle(.plain).uiFont(12)
+                        .uiPadding(.horizontal, 10).uiFrame(width: 150, height: 26)
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.5)))
+                        .onSubmit {
+                            let t = newChip.trimmingCharacters(in: .whitespaces)
+                            if !t.isEmpty, !(all + extra.wrappedValue).contains(t) {
+                                extra.wrappedValue.append(t)
+                                on.wrappedValue.append(t)
+                            }
+                            newChip = ""; adding = nil
+                        }
+                        .onExitCommand { newChip = ""; adding = nil }
+                } else {
+                    Button { newChip = ""; adding = addKey } label: {
+                        Image(systemName: "plus").uiFont(11, weight: .semibold)
+                            .uiFrame(width: 28, height: 26)
+                            .overlay(Capsule().stroke(Color.line))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                    .help("Ajouter le tien")
+                }
+            }
+        }
+    }
+
+    @State private var adding: String?
+    @State private var newChip = ""
+
+    private func countRow(all: Binding<Bool>, count: Binding<Int>, range: ClosedRange<Int>, unit: String) -> some View {
+        row("Nombre") {
+            HStack(spacing: 10) {
+                Segments(options: ["Tout le cours", "Nombre fixe"],
+                         selection: Binding(get: { all.wrappedValue ? "Tout le cours" : "Nombre fixe" },
+                                            set: { all.wrappedValue = $0 == "Tout le cours" }))
+                if all.wrappedValue {
+                    Text("autant de \(unit) qu'il faut pour couvrir tout le cours").uiFont(12).foregroundStyle(.secondary)
+                } else {
+                    CountField(value: count, range: range)
+                }
+            }
+        }
+    }
+
+    private func delay(_ label: String, _ value: Binding<Double>, unit: String, step: Double, range: ClosedRange<Double>) -> some View {
+        HStack(spacing: 6) {
+            Text(label).uiFont(12)
+            HStack(spacing: 0) {
+                Button { value.wrappedValue = max(range.lowerBound, value.wrappedValue - step) } label: { Text("−").uiFrame(width: 20, height: 26) }
+                    .buttonStyle(PressStyle())
+                Text(value.wrappedValue.formatted(.number.precision(.fractionLength(0...1))) + " " + unit)
+                    .font(.system(size: 12).monospacedDigit()).lineLimit(1).uiFrame(width: 50)
+                Button { value.wrappedValue = min(range.upperBound, value.wrappedValue + step) } label: { Text("+").uiFrame(width: 20, height: 26) }
+                    .buttonStyle(PressStyle())
+            }
+            .uiFont(13)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
         }
         .fixedSize()
     }
 
     @ViewBuilder private var quizRows: some View {
-        row("Nombre") { CountField(value: $p.quizCount, range: 3...60) }
+        countRow(all: $p.quizAll, count: $p.quizCount, range: 3...60, unit: "questions")
         row("Difficulté") {
             Segments(options: StudyPrefs.levels, selection: Binding(get: { StudyPrefs.levels[min(max(p.difficulty, 0), 2)] },
                                                                      set: { p.difficulty = StudyPrefs.levels.firstIndex(of: $0) ?? 1 }))
         }
         row("Types") {
             chips(QuizQuestion.Kind.allCases.map(\.title),
-                  Binding(get: { p.kinds.map(\.title) },
-                          set: { t in p.kinds = QuizQuestion.Kind.allCases.filter { t.contains($0.title) } }))
+                  Binding(get: { p.kinds.map(\.title) + p.extraKindsOn },
+                          set: { t in
+                              p.kinds = QuizQuestion.Kind.allCases.filter { t.contains($0.title) }
+                              p.extraKindsOn = t.filter { x in !QuizQuestion.Kind.allCases.contains { $0.title == x } }
+                          }),
+                  extra: $p.extraKinds, addKey: "kinds")
         }
-        row("Cibler") { chips(StudyPrefs.focusChoices, $p.focus) }
+        row("Cibler") { chips(StudyPrefs.focusChoices, $p.focus, extra: $p.extraFocus, addKey: "focus") }
         row("Consigne") {
             TextField("ex. « des questions comme à l'examen de L2 »", text: $p.quizCustom).modifier(FieldBox())
         }
@@ -853,13 +953,8 @@ struct StudySheet: View {
     }
 
     @ViewBuilder private var cardRows: some View {
-        row("Nombre") { CountField(value: $p.cardCount, range: 5...100) }
-        row("Cartes") {
-            VStack(alignment: .leading, spacing: 6) {
-                chips(Array(StudyPrefs.cardChoices.prefix(3)), $p.cardKinds)
-                chips(Array(StudyPrefs.cardChoices.dropFirst(3)), $p.cardKinds)
-            }
-        }
+        countRow(all: $p.cardsAll, count: $p.cardCount, range: 5...200, unit: "cartes")
+        row("Cartes") { chips(StudyPrefs.cardChoices, $p.cardKinds, extra: $p.extraCardKinds, addKey: "cards") }
         row("Recto / verso") { Toggle("Aussi dans l'autre sens (la réponse au recto)", isOn: $p.bothWays).toggleStyle(.checkbox).uiFont(12.5) }
         row("Une carte") {
             Segments(options: ["Courte", "Détaillée"], selection: Binding(get: { p.detailed ? "Détaillée" : "Courte" },
@@ -867,6 +962,21 @@ struct StudySheet: View {
         }
         row("Consigne") {
             TextField("ex. « toujours citer l'article »", text: $p.cardCustom).modifier(FieldBox())
+        }
+        row("Espacement") {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 14) {
+                    delay("À revoir", $p.againMinutes, unit: "min", step: 1, range: 1...60)
+                    delay("Difficile", $p.hardDays, unit: "j", step: 1, range: 1...30)
+                }
+                HStack(spacing: 14) {
+                    delay("Moyen", $p.goodDays, unit: "j", step: 1, range: 1...60)
+                    delay("Facile", $p.easyDays, unit: "j", step: 1, range: 1...120)
+                    delay("puis ×", $p.growth, unit: "", step: 0.5, range: 1.5...5)
+                }
+                Text("Première fois : ces délais. Ensuite, chaque « Moyen » multiplie l'écart (×\(p.growth.formatted(.number.precision(.fractionLength(0...1))))) ; « Facile » un peu plus ; « À revoir » fait revenir la carte dans la séance.")
+                    .uiFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
@@ -887,5 +997,35 @@ struct CountField: View {
         .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
         .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
         .fixedSize()
+    }
+}
+
+/// Des éléments côte à côte qui passent à la ligne quand la place manque.
+struct WrapLayout: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .greatestFiniteMagnitude
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, width: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > maxW { y += line + lineSpacing; x = 0; line = 0 }
+            x += s.width + spacing
+            line = max(line, s.height)
+            width = max(width, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? width, height: y + line)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, line: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + s.width > bounds.maxX { y += line + lineSpacing; x = bounds.minX; line = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            line = max(line, s.height)
+        }
     }
 }

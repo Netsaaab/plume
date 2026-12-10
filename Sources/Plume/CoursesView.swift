@@ -23,8 +23,9 @@ struct CoursesView: View {
     }
 
     private var showingToFile: Bool { selectedRaw == "toFile" && !toFile.isEmpty }
+    /// Toujours une matière (pas un sous-dossier comme CM ou TD : les types se choisissent à droite).
     private var selected: Subject? {
-        if let id = UUID(uuidString: selectedRaw), let s = library.subject(id) { return s }
+        if let id = UUID(uuidString: selectedRaw), let s = library.root(of: id) { return s }
         return library.roots.first
     }
 
@@ -121,10 +122,7 @@ struct CoursesView: View {
                 for i in items { DropPayload.handle(i, into: f.id, state: state, library: library) }
                 return true
             } isTargeted: { t in dropOn = t ? f.id : (dropOn == f.id ? nil : dropOn) }
-            // les sous-dossiers de la matière ouverte
-            if let sel = selected, sel.id == f.id || library.descendants(of: f.id).contains(where: { $0.id == sel.id }) {
-                ForEach(library.children(of: f.id)) { k in folderItem(k, depth: depth + 1) }
-            }
+
         })
     }
 
