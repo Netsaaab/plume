@@ -91,6 +91,7 @@ struct RootView: View {
         case .home: HomeView()
         case .courses: CoursesView()
         case .calendar: CalendarView()
+        case .revise: ReviseView()
         case .settings: SettingsView()
         case .browser: BrowserView()
         case .live: LiveView()
@@ -118,6 +119,7 @@ struct TopBar: View {
         case .home, .live, .browser: return .home
         case .courses, .course, .archive, .ai, .binder: return .courses
         case .calendar: return .calendar
+        case .revise: return .revise
         case .settings: return nil
         }
     }
@@ -171,7 +173,7 @@ struct TopBar: View {
     @State private var barWidth: CGFloat = 1200
 
     /// Place libre de chaque côté des onglets centrés.
-    private var sideRoom: CGFloat { barWidth / 2 - 225 * scale }
+    private var sideRoom: CGFloat { barWidth / 2 - 280 * scale }
 
     /// Précédent, suivant et réglages : de simples icônes à la taille des boutons de la fenêtre,
     /// toutes de la même couleur, qui s'allument au survol.
@@ -201,6 +203,7 @@ struct TopBar: View {
                 tabButton("Mes cours", "list.bullet", .courses)
                 tabButton("Accueil", "house", .home)
                 tabButton("Emploi du temps", "calendar", .calendar)
+                tabButton("Réviser", "rectangle.on.rectangle.angled", .revise)
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: tab)
             .uiPadding(3)

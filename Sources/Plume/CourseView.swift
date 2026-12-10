@@ -268,8 +268,8 @@ struct CourseView: View {
                 proposal(s, sug).uiPadding(.top, 12)
             }
             HStack(spacing: 8) {
-                SegTabs(options: [(0, "Texte"), (1, "Mise en page IA" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)")),
-                                  (2, "Réviser")],
+                // réviser se fait dans l'onglet Réviser du menu, plus dans le cours
+                SegTabs(options: [(0, "Texte"), (1, "Mise en page IA" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)"))],
                         selection: $tab)
                 if state.rewritingIDs.contains(s.id), let st = state.rewriteStatus {
                     HStack(spacing: 6) {

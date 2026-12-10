@@ -303,7 +303,7 @@ struct BinderView: View {
                 .uiPadding(.top, 22)
                 Text("Classeur").uiFont(26, weight: .bold).uiPadding(.top, 4).uiPadding(.bottom, 12)
                 HStack(spacing: 8) {
-                    SegTabs(options: [(0, "Mise en page · \(done)"), (1, "Réviser")], selection: $section)
+                    // réviser se fait dans l'onglet Réviser du menu : le classeur sert à lire et exporter
                     Spacer(minLength: 8)
                     if section == 0 {
                         let parts = gs.filter { $0.0.id != subject }

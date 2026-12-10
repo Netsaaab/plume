@@ -98,6 +98,10 @@ struct Deck: Codable, Identifiable, Hashable {
     var created = Date()
     var provider = ""
     var cards: [Flashcard]
+    /// Nom donné à un paquet fusionné.
+    var title: String?
+    /// Paquet fusionné : les cours d'où viennent ses cartes.
+    var courses: [UUID]?
 }
 
 // MARK: - Réglages (« Personnaliser ») et profils
@@ -407,6 +411,16 @@ enum BinderStudy {
     static func quizzes(_ subject: UUID, _ kind: String) -> [Quiz] {
         guard let d = try? Data(contentsOf: file(subject, kind)) else { return [] }
         return (try? JSONDecoder().decode([Quiz].self, from: d)) ?? []
+    }
+    /// Tous les quiz rangés dans le classeur d'une matière (y compris ceux des anciens types : CM, TD…), par fichier.
+    static func all(_ subject: UUID) -> [(String, [Quiz])] {
+        let prefix = subject.uuidString + "-"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".json") }.sorted().compactMap { n in
+            let kind = String(n.dropFirst(prefix.count).dropLast(5))
+            let list = quizzes(subject, kind)
+            return list.isEmpty ? nil : (kind, list)
+        }
     }
     static func save(_ list: [Quiz], _ subject: UUID, _ kind: String) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

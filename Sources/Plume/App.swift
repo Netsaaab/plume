@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Page: Hashable {
-    case home, courses, calendar, settings, browser, live
+    case home, courses, calendar, settings, browser, live, revise
     case course(UUID)
     case archive(String)
     case ai(AIWindowPayload)
@@ -17,6 +17,7 @@ enum Page: Hashable {
         case .home: return "Transcrire"
         case .courses: return "Mes cours"
         case .calendar: return "Emploi du temps"
+        case .revise: return "Réviser"
         case .settings: return "Réglages"
         case .browser: return "Navigateur"
         case .live: return "Transcription"
@@ -628,6 +629,7 @@ struct PlumeApp: App {
                 Button("Transcrire") { state.home() }.keyboardShortcut("n")
                 Button("Mes cours") { state.go(.courses) }.keyboardShortcut("1")
                 Button("Emploi du temps") { state.go(.calendar) }.keyboardShortcut("2")
+                Button("Réviser") { state.go(.revise) }.keyboardShortcut("3")
                 Button("Navigateur intégré") { state.go(.browser) }.keyboardShortcut("b", modifiers: [.command, .shift])
             }
             CommandGroup(replacing: .appSettings) {
