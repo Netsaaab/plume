@@ -23,7 +23,7 @@ enum Page: Hashable {
         case .course: return "Cours"
         case .archive(let y): return "Année \(y)"
         case .ai: return "Mise en page IA"
-        case .binder(_, let k): return "Classeur \(k)"
+        case .binder: return "Classeur"
         }
     }
 }

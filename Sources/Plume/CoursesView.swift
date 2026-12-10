@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct CoursesView: View {
     @EnvironmentObject var state: AppState
@@ -8,12 +9,13 @@ struct CoursesView: View {
     @AppStorage(Pref.sort) private var sort = "recent"
     /// Matière (ou dossier) affichée à droite ; « toFile » pour les cours à ranger.
     @AppStorage("courses.selected") private var selectedRaw = ""
-    @State private var kindFilter: String?
     @State private var search = ""
     @State private var toDelete: Subject?
     @State private var kindForm: KindFormMode?
     @State private var archiving = false
-    @State private var dropOn: UUID?
+    /// Glisser sur une matière : (matière, 0 avant / 1 dedans / 2 après).
+    @State private var dropHint: (UUID, Int)?
+    @Environment(\.uiScale) private var uiScale
 
     private var toFile: [Session] {
         library.sessions.filter { s in
@@ -23,9 +25,9 @@ struct CoursesView: View {
     }
 
     private var showingToFile: Bool { selectedRaw == "toFile" && !toFile.isEmpty }
-    /// Toujours une matière (pas un sous-dossier comme CM ou TD : les types se choisissent à droite).
+    /// La matière ou le sous-dossier ouvert à droite.
     private var selected: Subject? {
-        if let id = UUID(uuidString: selectedRaw), let s = library.root(of: id) { return s }
+        if let id = UUID(uuidString: selectedRaw), let s = library.subject(id) { return s }
         return library.roots.first
     }
 
@@ -93,10 +95,10 @@ struct CoursesView: View {
     private func folderItem(_ f: Subject, depth: Int) -> AnyView {
         let on = !showingToFile && selected?.id == f.id
         let color = Color(hex: library.color(of: f.id) ?? f.colorHex)
+        let hint = dropHint?.0 == f.id ? dropHint?.1 : nil
         return AnyView(VStack(alignment: .leading, spacing: 2) {
             Button {
                 selectedRaw = f.id.uuidString
-                kindFilter = nil
             } label: {
                 HStack(spacing: 9) {
                     if depth == 0 {
@@ -104,25 +106,46 @@ struct CoursesView: View {
                     } else {
                         Image(systemName: "folder").uiFont(11).foregroundStyle(.secondary).uiFrame(width: 14)
                     }
-                    Text(f.name).uiFont(13, weight: on ? .semibold : .regular).lineLimit(1)
+                    Text(f.name).uiFont(depth == 0 ? 13 : 12.5, weight: on ? .semibold : .regular).lineLimit(1)
                     Spacer(minLength: 4)
                     Text("\(count(f))").uiFont(11.5).foregroundStyle(.secondary)
                 }
                 .uiPadding(.horizontal, 10)
-                .padding(.leading, CGFloat(depth) * 14)
-                .uiFrame(height: 32)
-                .background(on ? Color.primary.opacity(0.07) : (dropOn == f.id ? color.opacity(0.16) : Color.clear),
+                .padding(.leading, CGFloat(depth) * 16)
+                .uiFrame(height: depth == 0 ? 32 : 30)
+                .background(on ? Color.primary.opacity(0.07) : (hint == 1 ? color.opacity(0.16) : Color.clear),
                             in: RoundedRectangle(cornerRadius: 8))
+                // glisser une matière : un trait montre où elle va se placer
+                .overlay(alignment: hint == 0 ? .top : .bottom) {
+                    if hint == 0 || hint == 2 { Capsule().fill(Color.accentColor).frame(height: 2).offset(y: hint == 0 ? -1 : 1) }
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .contextMenu { FolderContextMenu(folder: f, onDelete: { toDelete = $0 }) }
+            .contextMenu {
+                if depth == 0, let i = library.roots.firstIndex(where: { $0.id == f.id }) {
+                    let roots = library.roots
+                    if i > 0 {
+                        Button("Mettre en haut de la liste") { library.moveRoot(f.id, before: roots.first?.id) }
+                        Button("Monter") { library.moveRoot(f.id, before: roots[i - 1].id) }
+                    }
+                    if i + 1 < roots.count {
+                        Button("Descendre") { library.moveRoot(f.id, before: i + 2 < roots.count ? roots[i + 2].id : nil) }
+                    }
+                    Divider()
+                }
+                FolderContextMenu(folder: f, onDelete: { toDelete = $0 })
+            }
             .draggable("f:" + f.id.uuidString)
-            .dropDestination(for: String.self) { items, _ in
-                for i in items { DropPayload.handle(i, into: f.id, state: state, library: library) }
-                return true
-            } isTargeted: { t in dropOn = t ? f.id : (dropOn == f.id ? nil : dropOn) }
-
+            .onDrop(of: [.utf8PlainText, .plainText, .text],
+                    delegate: FolderDrop(target: f, isRoot: depth == 0, rowHeight: (depth == 0 ? 32 : 30) * uiScale,
+                                         library: library, state: state, hint: $dropHint))
+            // les sous-dossiers, sous la matière ouverte
+            if depth == 0, let sel = selected, library.root(of: sel.id)?.id == f.id {
+                ForEach(library.children(of: f.id)) { k in folderItem(k, depth: 1) }
+            } else if depth > 0 {
+                ForEach(library.children(of: f.id)) { k in folderItem(k, depth: depth + 1) }
+            }
         })
     }
 
@@ -192,8 +215,11 @@ struct CoursesView: View {
             } else if let f = selected {
                 let list = sessions(in: f)
                 HStack(alignment: .center, spacing: 10) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: library.color(of: f.id) ?? f.colorHex)).uiFrame(width: 3, height: 24)
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: library.color(of: f.id) ?? f.colorHex)).uiFrame(width: 3, height: 26)
                     VStack(alignment: .leading, spacing: 3) {
+                        if !f.isRoot, let r = library.root(of: f.id) {
+                            Text(r.name).uiFont(12).foregroundStyle(.secondary).lineLimit(1)
+                        }
                         Text(f.name).uiFont(24, weight: .bold).lineLimit(1)
                         Text("\(list.count) cours" + (list.map(\.when).max().map { " · dernier le \(Fmt.dayShort.string(from: $0))" } ?? ""))
                             .uiFont(12.5).foregroundStyle(.secondary)
@@ -214,14 +240,11 @@ struct CoursesView: View {
             .fixedSize()
             ToolMenu(icon: "plus", title: "Nouveau") {
                 Button("Nouvelle matière…") { state.newSubject() }
-                Menu("Nouveau dossier dans") {
+                if let f = selected { Button("Nouveau sous-dossier dans « \(f.name) »…") { state.newSubject(parent: f.id) } }
+                Menu("Nouveau sous-dossier dans") {
                     FolderMenuItems { state.newSubject(parent: $0) }
                 }
                 Divider()
-                Button("Nouveau type de séance…") { kindForm = .new }
-                if !library.roots.isEmpty {
-                    Button("Sous-dossiers par type dans les matières…") { kindForm = .folders }
-                }
                 if schedule.isConfigured {
                     Divider()
                     Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
@@ -250,63 +273,97 @@ struct CoursesView: View {
         }
     }
 
+    /// Les cours d'un seul dossier (sans ses sous-dossiers), dans l'ordre choisi.
+    private func own(_ f: Subject) -> [Session] {
+        let list = library.sessions.filter { $0.subjectID == f.id && !$0.needsFiling }
+        switch sort {
+        case "oldest": return list.sorted { $0.when < $1.when }
+        case "title": return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case "longest": return list.sorted { $0.duration > $1.duration }
+        default: return list.sorted { $0.when > $1.when }
+        }
+    }
+
     @ViewBuilder private func subjectPage(_ f: Subject) -> some View {
         let all = sessions(in: f)
-        let kinds: [String] = {
-            let used = Set(all.map { $0.kind ?? "CM" })
-            let ordered = Kinds.all.filter(used.contains)
-            return ordered + used.subtracting(ordered).sorted()
-        }()
-        let kind = kindFilter.flatMap { kinds.contains($0) ? $0 : nil }
-        let shown = kind.map { k in all.filter { ($0.kind ?? "CM") == k } } ?? all
-        if kinds.count > 1 || !all.isEmpty {
-            Segments(options: ["Tous · \(all.count)"] + kinds.map { k in "\(k) · \(all.filter { ($0.kind ?? "CM") == k }.count)" },
-                     selection: Binding(get: { kind.map { k in "\(k) · \(all.filter { ($0.kind ?? "CM") == k }.count)" } ?? "Tous · \(all.count)" },
-                                        set: { v in
-                                            let k = String(v.split(separator: "·").first ?? "").trimmingCharacters(in: .whitespaces)
-                                            withAnimation(.easeInOut(duration: 0.15)) { kindFilter = k == "Tous" ? nil : k }
-                                        }))
-                .uiPadding(.bottom, 10)
-        }
-        // un type choisi : son classeur en tête de la liste
-        if let k = kind, let root = library.root(of: f.id) {
-            let list = Binder.sessions(root.id, k, library: library)
+        // le classeur de la matière, en bandeau (proposition 163)
+        if let root = library.root(of: f.id) {
+            let list = Binder.sessions(root.id, "", library: library)
             let done = list.filter { !$0.rewrites.isEmpty }.count
-            Button { state.go(.binder(root.id, k)) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "books.vertical").uiFont(13).foregroundStyle(.secondary)
-                    Text("Classeur \(k)").uiFont(13, weight: .semibold)
-                    Spacer()
-                    Text("\(list.count) cours · \(done) mis en page").uiFont(12).foregroundStyle(.secondary)
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.line)
-                            Capsule().fill(Color.primary.opacity(0.8)).frame(width: g.size.width * CGFloat(done) / CGFloat(max(list.count, 1)))
+            let parts = library.children(of: root.id).map(\.name)
+            if done > 0 {
+                Button { state.go(.binder(root.id, "")) } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "books.vertical").uiFont(14).foregroundStyle(.secondary)
+                        Text("Classeur").uiFont(13.5, weight: .semibold)
+                        Text((parts.isEmpty ? "" : parts.joined(separator: ", ") + " · ") + "\(done) cours mis en page sur \(list.count)")
+                            .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 8)
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.line)
+                                Capsule().fill(Color.primary.opacity(0.8)).frame(width: g.size.width * CGFloat(done) / CGFloat(max(list.count, 1)))
+                            }
                         }
+                        .uiFrame(width: 70, height: 4)
+                        Text("Ouvrir").uiFont(12.5)
+                            .uiPadding(.horizontal, 11).uiFrame(height: 28)
+                            .background(Color.page, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
                     }
-                    .uiFrame(width: 60, height: 4)
-                    Text("Ouvrir").uiFont(12)
-                        .uiPadding(.horizontal, 10).uiFrame(height: 26)
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+                    .uiPadding(.horizontal, 14)
+                    .uiFrame(height: 48)
+                    .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
+                    .contentShape(Rectangle())
                 }
-                .uiPadding(.horizontal, 12)
-                .uiFrame(height: 44)
-                .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
-                .contentShape(Rectangle())
+                .buttonStyle(PressStyle())
+                .help("Toutes les mises en page de la matière, rassemblées")
+                .uiPadding(.bottom, 6)
             }
-            .buttonStyle(PressStyle())
-            .help("Tous les \(k) de la matière mis en page, à la suite")
-            .uiPadding(.bottom, 8)
         }
-        if shown.isEmpty {
-            Text(all.isEmpty ? "Vide. Glisse un cours sur la matière, à gauche." : "Aucun cours de ce type.")
+        if all.isEmpty {
+            Text("Vide. Glisse un cours sur la matière, à gauche.")
                 .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 6)
         } else {
-            VStack(spacing: 0) {
-                ForEach(shown) { s in CourseLine(session: s) }
+            // les cours rangés sous le nom de leur sous-dossier (proposition 162)
+            let groups: [(Subject, [Session])] = ([f] + library.descendants(of: f.id)).map { ($0, own($0)) }.filter { !$0.1.isEmpty }
+            let labelled = groups.count > 1 || groups.first?.0.id != f.id
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(groups, id: \.0.id) { g in
+                    if labelled {
+                        Button { selectedRaw = g.0.id.uuidString } label: {
+                            HStack(spacing: 8) {
+                                Text((g.0.id == f.id ? "Dans « \(f.name) »" : relativeName(g.0, from: f)).uppercased())
+                                    .uiFont(11, weight: .bold).tracking(0.6).foregroundStyle(.tertiary).lineLimit(1)
+                                Text("\(g.1.count)").uiFont(11).foregroundStyle(.tertiary)
+                                Rectangle().fill(Color.line).frame(height: 1)
+                            }
+                            .uiPadding(.horizontal, 12)
+                            .uiPadding(.top, 18).uiPadding(.bottom, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                        .dropDestination(for: String.self) { items, _ in
+                            for i in items { DropPayload.handle(i, into: g.0.id, state: state, library: library) }
+                            return true
+                        }
+                    }
+                    ForEach(g.1) { s in CourseLine(session: s) }
+                }
             }
         }
+    }
+
+    /// « CM », ou « CM › Exercices » pour un dossier plus profond.
+    private func relativeName(_ d: Subject, from top: Subject) -> String {
+        var names: [String] = []
+        var cur: Subject? = d
+        while let c = cur, c.id != top.id {
+            names.insert(c.name, at: 0)
+            cur = library.subject(c.parentID)
+        }
+        return names.joined(separator: " › ")
     }
 }
 
@@ -321,11 +378,10 @@ struct CourseLine: View {
             HStack(spacing: 12) {
                 Text(Fmt.dayShort.string(from: session.when)).uiFont(12).foregroundStyle(.secondary).monospacedDigit()
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).uiFrame(width: 56)
-                Text(session.title).uiFont(13).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(session.title).uiFont(13.5).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 if session.status == .running {
                     Text("en cours").uiFont(11.5, weight: .semibold).foregroundStyle(.orange)
                 }
-                Text(session.kind ?? "CM").uiFont(11).foregroundStyle(.secondary).lineLimit(1).uiFrame(width: 30)
                 Text(Fmt.long(session.duration)).uiFont(12).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing).uiFrame(width: 52)
                 Image(systemName: "sparkle").uiFont(10.5)
@@ -334,7 +390,7 @@ struct CourseLine: View {
                     .help(session.rewrites.isEmpty ? "Pas encore de mise en page IA" : "Mis en page par l'IA")
             }
             .uiPadding(.horizontal, 12)
-            .uiFrame(height: 38)
+            .uiFrame(height: 40)
             .background(hover ? Color.primary.opacity(0.04) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
             .overlay(alignment: .bottom) { Rectangle().fill(Color.line.opacity(0.6)).frame(height: 1).uiPadding(.horizontal, 12) }
             .contentShape(Rectangle())
@@ -626,11 +682,6 @@ struct CourseContextMenu: View {
             if let f = session.subjectID { Button("Nouveau dossier ici…") { state.newSubject(for: session.id, parent: f) } }
             Button("À ranger") { state.move(session.id, to: nil) }
         }
-        Menu("Type") {
-            ForEach(Kinds.all, id: \.self) { k in
-                Button(session.kind == k ? "✓ \(k)" : k) { state.setKind(session.id, k) }
-            }
-        }
         Button("Proposer un nom et un rangement") { state.analyze(session, force: true) }
         Button("Mise en page IA…") { state.askRewrite([session.id], label: session.title) }
         Divider()
@@ -813,5 +864,54 @@ struct SearchResults: View {
             a[r].foregroundColor = Color.primary
         }
         return a
+    }
+}
+
+/// Lâcher sur une matière : un cours ou un dossier y entre ; une matière lâchée en haut ou en bas d'une autre change de place.
+struct FolderDrop: DropDelegate {
+    let target: Subject
+    let isRoot: Bool
+    let rowHeight: CGFloat
+    let library: LibraryStore
+    let state: AppState
+    @Binding var hint: (UUID, Int)?
+
+    private func zone(_ info: DropInfo) -> Int {
+        guard isRoot else { return 1 }
+        let y = info.location.y
+        return y < rowHeight * 0.3 ? 0 : (y > rowHeight * 0.7 ? 2 : 1)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        hint = (target.id, zone(info))
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) { if hint?.0 == target.id { hint = nil } }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let z = zone(info)
+        hint = nil
+        guard let p = info.itemProviders(for: [.utf8PlainText, .plainText, .text]).first else { return false }
+        let target = target, library = library, state = state
+        _ = p.loadObject(ofClass: NSString.self) { obj, _ in
+            guard let raw = obj as? String else { return }
+            Task { @MainActor in
+                if z != 1, raw.hasPrefix("f:"), let id = UUID(uuidString: String(raw.dropFirst(2))),
+                   library.roots.contains(where: { $0.id == id }) {
+                    let roots = library.roots
+                    if z == 0 {
+                        library.moveRoot(id, before: target.id)
+                    } else {
+                        let i = roots.firstIndex { $0.id == target.id } ?? roots.count
+                        let next = roots.dropFirst(i + 1).first { $0.id != id }
+                        library.moveRoot(id, before: next?.id)
+                    }
+                } else {
+                    DropPayload.handle(raw, into: target.id, state: state, library: library)
+                }
+            }
+        }
+        return true
     }
 }

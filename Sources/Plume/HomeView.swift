@@ -457,12 +457,8 @@ struct SuggestionCard: View {
                 }
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Matière").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+                        Text("Ranger dans").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
                         SubjectMenu(choice: $choice, proposedNew: suggestion.newSubjectName)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Type").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
-                        KindPicker(kind: $kind)
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {

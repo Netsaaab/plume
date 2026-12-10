@@ -141,10 +141,6 @@ struct SettingsView: View {
                     .uiFont(12.5).foregroundStyle(.secondary)
                 Button("Gérer…") { managing = .subjects }.buttonStyle(OutlineButton(compact: true))
             }
-            SettingRow(title: "Types de séances", info: "CM, TD, TP… Les dossiers d'une matière qui portent le nom d'un type reçoivent automatiquement ses cours.") {
-                Text(Kinds.all.joined(separator: ", ")).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
-                Button("Gérer…") { managing = .kinds }.buttonStyle(OutlineButton(compact: true))
-            }
             SettingRow(title: "Fin de semestre ou d'année", detail: "Mets le semestre ou l'année de côté et repars de zéro. Rien n'est effacé.",
                        info: "Tous les cours passent dans les archives, rangés comme aujourd'hui. Tu peux les rouvrir ou les remettre à tout moment.") {
                 if !library.archiveLabels.isEmpty {

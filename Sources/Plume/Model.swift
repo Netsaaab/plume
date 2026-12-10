@@ -57,6 +57,8 @@ struct Subject: Codable, Identifiable, Hashable {
     var layout: Layout = .list
     var parentID: UUID?
     var archive: String?         // année archivée (« 2025-2026 »), nil = année en cours
+    /// Place de la matière dans Mes cours (glisser pour la changer) ; nil = par ordre alphabétique, après les autres.
+    var order: Int?
 
     var isRoot: Bool { parentID == nil }
 
@@ -67,12 +69,13 @@ struct Subject: Codable, Identifiable, Hashable {
         self.semester = semester
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, colorHex, icon, semester, keywords, layout, parentID, archive }
+    enum CodingKeys: String, CodingKey { case id, name, colorHex, icon, semester, keywords, layout, parentID, archive, order }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Matière"
+        order = try? c.decodeIfPresent(Int.self, forKey: .order)
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#3b82f6"
         icon = try c.decodeIfPresent(String.self, forKey: .icon) ?? "book.closed"
         semester = try c.decodeIfPresent(String.self, forKey: .semester) ?? "S1"

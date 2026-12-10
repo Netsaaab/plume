@@ -341,8 +341,7 @@ struct CourseView: View {
 
     private func crumb(_ s: Session) -> String {
         let path = library.path(of: s.subjectID) ?? "À ranger"
-        let kind = s.kind.flatMap { k in library.subject(s.subjectID).map { Kinds.matches(folder: $0.name, kind: k) } == true ? nil : k }
-        return ([path] + (kind.map { [$0] } ?? []) + [Fmt.dayShort.string(from: s.when), Fmt.long(s.duration)]).joined(separator: " · ")
+        return ([path, Fmt.dayShort.string(from: s.when), Fmt.long(s.duration)]).joined(separator: " · ")
     }
 
     /// Tout le reste : copier, exporter, ranger, type, affichage, supprimer.
@@ -364,9 +363,6 @@ struct CourseView: View {
                 Divider()
                 Button("Nouvelle matière…") { state.newSubject(for: s.id) }
                 Button("À ranger") { state.move(s.id, to: nil) }
-            }
-            Menu("Type : \(s.kind ?? "aucun")") {
-                ForEach(Kinds.all, id: \.self) { k in Button((s.kind == k ? "✓ " : "") + k) { state.setKind(s.id, k) } }
             }
             Divider()
             Toggle("Texte à la suite (sans découpage)", isOn: $continuous)
@@ -446,7 +442,6 @@ struct CourseView: View {
             }
             HStack(spacing: 10) {
                 SubjectMenu(choice: $propChoice, proposedNew: sug.newSubjectName)
-                KindPicker(kind: $propKind)
                 Spacer()
                 Button("Ranger") {
                     let (sid, newName) = SubjectMenu.parse(propChoice)

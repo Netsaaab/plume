@@ -728,7 +728,27 @@ final class LibraryStore: ObservableObject {
 
     var roots: [Subject] {
         subjects.filter { $0.parentID == nil || subject($0.parentID) == nil }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            .sorted {
+                switch ($0.order, $1.order) {
+                case let (a?, b?) where a != b: return a < b
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+                }
+            }
+    }
+
+    /// Déplace une matière dans la liste de Mes cours : juste avant `target` (nil : à la fin).
+    func moveRoot(_ id: UUID, before target: UUID?) {
+        var list = roots.map(\.id)
+        guard list.contains(id), id != target else { return }
+        list.removeAll { $0 == id }
+        let at = target.flatMap { t in list.firstIndex(of: t) } ?? list.count
+        list.insert(id, at: at)
+        for (n, rid) in list.enumerated() {
+            if let i = subjects.firstIndex(where: { $0.id == rid }) { subjects[i].order = n }
+        }
+        saveSubjects()
     }
 
     func children(of id: UUID) -> [Subject] {

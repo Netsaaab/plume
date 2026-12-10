@@ -4,12 +4,12 @@ import UniformTypeIdentifiers
 
 /// Classeur : toutes les séances d'un même type (CM, TD…) d'une matière, mises en page, à la suite.
 enum Binder {
-    /// Les cours de la matière (sous-dossiers compris) de ce type, du plus ancien au plus récent.
-    @MainActor static func sessions(_ subject: UUID, _ kind: String, library: LibraryStore) -> [Session] {
-        let ids = Set([subject] + library.descendants(of: subject).map(\.id))
-        return library.sessions
-            .filter { $0.subjectID.map(ids.contains) == true && !$0.needsFiling && ($0.kind ?? "CM") == kind }
-            .sorted { $0.when < $1.when }
+    /// Les cours de la matière : ceux du dossier, puis chaque sous-dossier à son tour, du plus ancien au plus récent.
+    @MainActor static func sessions(_ subject: UUID, _ kind: String = "", library: LibraryStore) -> [Session] {
+        let folders = [subject] + library.descendants(of: subject).map(\.id)
+        return folders.flatMap { f in
+            library.sessions.filter { $0.subjectID == f && !$0.needsFiling }.sorted { $0.when < $1.when }
+        }
     }
 
     /// Les types présents dans la matière qui ont au moins une mise en page, dans l'ordre des réglages.
@@ -105,7 +105,7 @@ struct BinderView: View {
                     Text("Mes cours › \(name)").uiFont(12.5).foregroundStyle(.secondary)
                 }
                 .uiPadding(.top, 22)
-                Text("Classeur \(kind)").uiFont(26, weight: .bold).uiPadding(.top, 4)
+                Text("Classeur").uiFont(26, weight: .bold).uiPadding(.top, 4)
                 HStack(spacing: 8) {
                     let done = list.filter { !$0.rewrites.isEmpty }.count
                     Segments(options: ["Mise en page", "Réviser"], selection: $section)
@@ -231,7 +231,7 @@ struct BinderView: View {
     private func export(_ list: [Session]) {
         let name = library.root(of: subject)?.name ?? "Classeur"
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(name) – Classeur \(kind).md".replacingOccurrences(of: "/", with: "-")
+        panel.nameFieldStringValue = "\(name) – Classeur.md".replacingOccurrences(of: "/", with: "-")
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? Binder.markdown(list).write(to: url, atomically: true, encoding: .utf8)
