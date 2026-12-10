@@ -25,20 +25,16 @@ enum Binder {
         "Séance \(index) · \(s.title) · \(Fmt.dayShort.string(from: s.when))"
     }
 
-    /// Le classeur entier, pour Word : chaque séance précédée de son intitulé.
+    /// Les mises en page à la suite, comme un seul cours (sans le nom des séances).
+    static func markdown(_ list: [Session]) -> String {
+        list.compactMap { $0.rewrites.last?.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
+    /// Le classeur entier, pour Word : un seul document.
     static func document(_ list: [Session]) -> NSAttributedString {
-        let out = NSMutableAttributedString()
-        for (i, s) in list.enumerated() {
-            guard let r = s.rewrites.last else { continue }
-            let head = NSMutableParagraphStyle()
-            head.paragraphSpacingBefore = out.length == 0 ? 0 : 18
-            head.paragraphSpacing = 6
-            if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
-            out.append(NSAttributedString(string: heading(s, index: i + 1).uppercased() + "\n", attributes: [
-                .font: NSFont.boldSystemFont(ofSize: 10), .foregroundColor: NSColor.gray, RichText.keepColor: true, .paragraphStyle: head]))
-            out.append(RichText.attributed(r.text))
-        }
-        return out
+        RichText.attributed(markdown(list))
     }
 }
 
@@ -113,7 +109,7 @@ struct BinderView: View {
                 HStack(spacing: 8) {
                     let done = list.filter { !$0.rewrites.isEmpty }.count
                     Segments(options: ["Mise en page", "Réviser"], selection: $section)
-                    Text("\(list.count) séance\(list.count > 1 ? "s" : "") · \(done) mise\(done > 1 ? "s" : "") en page")
+                    Text("\(list.count) cours à la suite" + (done < list.count ? " · \(done) mis en page" : ""))
                         .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
                     if section == "Réviser" { EmptyView() } else {
@@ -150,22 +146,55 @@ struct BinderView: View {
                         StudyView(scope: .binder(subject, kind), web: $studyWeb).uiPadding(.bottom, 28)
                     }
                 } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
-                        seance(s, index: i + 1)
+                    // proposition 149 : un seul document ; les cours pas encore mis en page sont signalés au-dessus
+                    let missing = list.filter { $0.rewrites.isEmpty }
+                    if !missing.isEmpty { missingBanner(missing) }
+                    let text = Binder.markdown(list)
+                    if text.isEmpty {
+                        Text("Aucun cours de ce classeur n'est encore mis en page.")
+                            .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.vertical, 20)
+                    } else {
+                        RichTextBlock(markdown: text, size: TextSize.body(textSize) * uiScale)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
+                            .uiPadding(.bottom, 28)
                     }
-                }
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.line))
-                .environment(\.colorScheme, .light)
-                .uiPadding(.bottom, 28)
                 }
             }
             .uiMaxWidth(720)
             .uiPadding(.horizontal, 24)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// « Le cours du 8 déc. n'est pas encore mis en page : il manque à la suite. »
+    private func missingBanner(_ missing: [Session]) -> some View {
+        HStack(spacing: 10) {
+            Circle().fill(Color.orange).uiFrame(width: 7, height: 7)
+            Text(missing.count == 1
+                 ? "Le cours du \(Fmt.dayShort.string(from: missing[0].when)) n'est pas encore mis en page : il manque à la suite."
+                 : "\(missing.count) cours ne sont pas encore mis en page : ils manquent à la suite.")
+                .uiFont(12.5).lineLimit(2)
+            Spacer(minLength: 8)
+            if missing.count == 1 {
+                Button("Mettre en page") { state.askRewrite([missing[0].id], label: missing[0].title) }
+                    .buttonStyle(OutlineButton(compact: true))
+            } else {
+                ToolMenu(title: "Mettre en page") {
+                    Button("Les \(missing.count) cours") { state.askRewrite(missing.map(\.id), label: "\(missing.count) cours") }
+                    Divider()
+                    ForEach(missing) { s in
+                        Button("\(Fmt.dayShort.string(from: s.when)) · \(s.title)") { state.askRewrite([s.id], label: s.title) }
+                    }
+                }
+                .fixedSize()
+            }
+        }
+        .uiPadding(.horizontal, 12)
+        .uiFrame(height: 44)
+        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.orange.opacity(0.3)))
+        .uiPadding(.bottom, 12)
     }
 
     @ViewBuilder private func seance(_ s: Session, index: Int) -> some View {
@@ -205,9 +234,6 @@ struct BinderView: View {
         panel.nameFieldStringValue = "\(name) – Classeur \(kind).md".replacingOccurrences(of: "/", with: "-")
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let text = list.enumerated().compactMap { i, s in
-            s.rewrites.last.map { "**\(Binder.heading(s, index: i + 1))**\n\n" + $0.text }
-        }.joined(separator: "\n\n---\n\n")
-        try? text.write(to: url, atomically: true, encoding: .utf8)
+        try? Binder.markdown(list).write(to: url, atomically: true, encoding: .utf8)
     }
 }

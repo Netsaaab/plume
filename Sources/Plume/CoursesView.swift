@@ -6,21 +6,14 @@ struct CoursesView: View {
     @EnvironmentObject var schedule: ScheduleStore
 
     @AppStorage(Pref.sort) private var sort = "recent"
-    @AppStorage("collapsedSubjects") private var collapsedRaw = ""
+    /// Matière (ou dossier) affichée à droite ; « toFile » pour les cours à ranger.
+    @AppStorage("courses.selected") private var selectedRaw = ""
+    @State private var kindFilter: String?
     @State private var search = ""
     @State private var toDelete: Subject?
     @State private var kindForm: KindFormMode?
     @State private var archiving = false
-
-    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
-
-    private func toggle(_ id: UUID) {
-        var c = collapsed
-        if c.contains(id.uuidString) { c.remove(id.uuidString) } else { c.insert(id.uuidString) }
-        collapsedRaw = c.joined(separator: ",")
-    }
-
-    private var visibleSubjects: [Subject] { library.roots }
+    @State private var dropOn: UUID?
 
     private var toFile: [Session] {
         library.sessions.filter { s in
@@ -29,110 +22,17 @@ struct CoursesView: View {
         .sorted { $0.created > $1.created }
     }
 
+    private var showingToFile: Bool { selectedRaw == "toFile" && !toFile.isEmpty }
+    private var selected: Subject? {
+        if let id = UUID(uuidString: selectedRaw), let s = library.subject(id) { return s }
+        return library.roots.first
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 8) {
-                    Text("Mes cours").uiFont(26, weight: .bold)
-                    Spacer()
-                    SearchField(prompt: "Rechercher un mot", text: $search).uiFrame(width: 220)
-                    Menu {
-                        Picker("Trier", selection: $sort) {
-                            Text("Plus récents").tag("recent")
-                            Text("Plus anciens").tag("oldest")
-                            Text("Titre (A → Z)").tag("title")
-                            Text("Plus longs").tag("longest")
-                        }
-                        .pickerStyle(.inline)
-                    } label: {
-                        Text("Trier")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .uiPadding(.horizontal, 12)
-                    .uiHeight(30)
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-                    Menu {
-                        Button("Nouvelle matière…") { state.newSubject() }
-                        Menu("Nouveau dossier dans") {
-                            FolderMenuItems { state.newSubject(parent: $0) }
-                        }
-                        Divider()
-                        Button("Nouveau type de séance…") { kindForm = .new }
-                        if !library.roots.isEmpty {
-                            Button("Sous-dossiers par type dans les matières…") { kindForm = .folders }
-                        }
-                        if schedule.isConfigured {
-                            Divider()
-                            Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
-                        }
-                        Divider()
-                        if !library.archiveLabels.isEmpty {
-                            Menu("Années archivées") {
-                                ForEach(library.archiveLabels, id: \.self) { y in Button("Année \(y)") { state.go(.archive(y)) } }
-                            }
-                        }
-                        Button("Archiver l'année…") { archiving = true }
-                    } label: {
-                        Text("+ Nouveau")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .uiPadding(.horizontal, 12)
-                    .uiHeight(30)
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
-                }
-                if !search.trimmingCharacters(in: .whitespaces).isEmpty {
-                    SearchResults(query: search)
-                } else {
-                    if !toFile.isEmpty { toFileBox }
-                    ForEach(visibleSubjects) { subj in
-                        FolderSection(folder: subj, depth: 0, sort: sort, collapsed: collapsed,
-                                      onToggle: { toggle($0) }, onDelete: { toDelete = $0 })
-                    }
-                    if library.sessions.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Aucun cours pour l'instant.").uiFont(15, weight: .semibold)
-                            Text("Dépose un enregistrement sur l'accueil, colle un lien ou écoute une application : le cours sera transcrit puis rangé ici.")
-                                .foregroundStyle(.secondary)
-                            Button("Transcrire un cours") { state.home() }.buttonStyle(PrimaryButton()).uiPadding(.top, 6)
-                        }
-                        .uiPadding(.top, 20)
-                    } else if library.roots.isEmpty {
-                        HStack {
-                            Text("Crée tes matières (« + Matière ») : chaque cours y sera rangé, avec sa couleur.")
-                                .foregroundStyle(.secondary)
-                            if schedule.isConfigured {
-                                Button("Les créer depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
-                                    .buttonStyle(OutlineButton(compact: true))
-                            }
-                        }
-                        .uiPadding(.top, 8)
-                    }
-                }
-            }
-            .uiMaxWidth(880)
-            .frame(maxWidth: .infinity)
-            .uiPadding(.horizontal, 24)
-            .uiPadding(.top, 6)
-            .uiPadding(.bottom, 30)
-            .frame(maxWidth: .infinity, minHeight: 500, alignment: .top)
-            .contentShape(Rectangle())
-            .contextMenu {
-                Button("Nouvelle matière…") { state.newSubject() }
-                if schedule.isConfigured {
-                    Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
-                }
-                Divider()
-                Button("Tout déplier") { collapsedRaw = "" }
-                Button("Tout replier") { collapsedRaw = library.subjects.map(\.id.uuidString).joined(separator: ",") }
-                Menu("Trier") {
-                    Button((sort == "recent" ? "✓ " : "") + "Plus récents") { sort = "recent" }
-                    Button((sort == "oldest" ? "✓ " : "") + "Plus anciens") { sort = "oldest" }
-                    Button((sort == "title" ? "✓ " : "") + "Titre (A → Z)") { sort = "title" }
-                    Button((sort == "longest" ? "✓ " : "") + "Plus longs") { sort = "longest" }
-                }
-            }
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle().fill(Color.line).frame(width: 1)
+            main
         }
         .onAppear {
             if !state.findText.isEmpty {
@@ -156,17 +56,295 @@ struct CoursesView: View {
         }
     }
 
-    private var toFileBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("À ranger · \(toFile.count)").uiFont(13.5, weight: .semibold)
-            ForEach(toFile.prefix(8)) { s in ToFileRow(session: s) }
-            if toFile.count > 8 {
-                Text("et \(toFile.count - 8) autres…").uiFont(12.5).foregroundStyle(.secondary)
+    // MARK: volet gauche : les matières
+
+    private var sidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("MATIÈRES").uiFont(10.5, weight: .bold).tracking(0.7).foregroundStyle(.tertiary)
+                    .uiPadding(.horizontal, 10).uiPadding(.bottom, 6)
+                ForEach(library.roots) { r in
+                    folderItem(r, depth: 0)
+                }
+                if library.roots.isEmpty {
+                    Text("Aucune matière").uiFont(12.5).foregroundStyle(.secondary).uiPadding(.horizontal, 10)
+                }
+                Rectangle().fill(Color.line).frame(height: 1).uiPadding(.horizontal, 6).uiPadding(.vertical, 8)
+                if !toFile.isEmpty {
+                    sideButton(icon: "tray", title: "À ranger", count: toFile.count, on: showingToFile) {
+                        selectedRaw = "toFile"
+                    }
+                }
+                sideButton(icon: "plus", title: "Nouvelle matière", count: nil, on: false) { state.newSubject() }
+            }
+            .uiPadding(.horizontal, 10)
+            .uiPadding(.vertical, 18)
+        }
+        .uiFrame(width: 240)
+        .background(Color.primary.opacity(0.018))
+    }
+
+    private func count(_ folder: Subject) -> Int {
+        let ids = Set([folder.id] + library.descendants(of: folder.id).map(\.id))
+        return library.sessions.filter { $0.subjectID.map(ids.contains) == true && !$0.needsFiling }.count
+    }
+
+    private func folderItem(_ f: Subject, depth: Int) -> AnyView {
+        let on = !showingToFile && selected?.id == f.id
+        let color = Color(hex: library.color(of: f.id) ?? f.colorHex)
+        return AnyView(VStack(alignment: .leading, spacing: 2) {
+            Button {
+                selectedRaw = f.id.uuidString
+                kindFilter = nil
+            } label: {
+                HStack(spacing: 9) {
+                    if depth == 0 {
+                        RoundedRectangle(cornerRadius: 1.5).fill(color).uiFrame(width: 3, height: 14)
+                    } else {
+                        Image(systemName: "folder").uiFont(11).foregroundStyle(.secondary).uiFrame(width: 14)
+                    }
+                    Text(f.name).uiFont(13, weight: on ? .semibold : .regular).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text("\(count(f))").uiFont(11.5).foregroundStyle(.secondary)
+                }
+                .uiPadding(.horizontal, 10)
+                .padding(.leading, CGFloat(depth) * 14)
+                .uiFrame(height: 32)
+                .background(on ? Color.primary.opacity(0.07) : (dropOn == f.id ? color.opacity(0.16) : Color.clear),
+                            in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .contextMenu { FolderContextMenu(folder: f, onDelete: { toDelete = $0 }) }
+            .draggable("f:" + f.id.uuidString)
+            .dropDestination(for: String.self) { items, _ in
+                for i in items { DropPayload.handle(i, into: f.id, state: state, library: library) }
+                return true
+            } isTargeted: { t in dropOn = t ? f.id : (dropOn == f.id ? nil : dropOn) }
+            // les sous-dossiers de la matière ouverte
+            if let sel = selected, sel.id == f.id || library.descendants(of: f.id).contains(where: { $0.id == sel.id }) {
+                ForEach(library.children(of: f.id)) { k in folderItem(k, depth: depth + 1) }
+            }
+        })
+    }
+
+    private func sideButton(icon: String, title: String, count: Int?, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon).uiFont(11.5).foregroundStyle(.secondary).uiFrame(width: 14)
+                Text(title).uiFont(13, weight: on ? .semibold : .regular).foregroundStyle(on ? Color.primary : Color.secondary)
+                Spacer(minLength: 4)
+                if let count { Text("\(count)").uiFont(11.5).foregroundStyle(.secondary) }
+            }
+            .uiPadding(.horizontal, 10)
+            .uiFrame(height: 32)
+            .background(on ? Color.primary.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    // MARK: volet droit : la matière choisie
+
+    private var main: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                topBar.uiPadding(.bottom, 16)
+                if !search.trimmingCharacters(in: .whitespaces).isEmpty {
+                    SearchResults(query: search)
+                } else if library.sessions.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Aucun cours pour l'instant.").uiFont(15, weight: .semibold)
+                        Text("Dépose un enregistrement sur l'accueil, colle un lien ou écoute une application : le cours sera transcrit puis rangé ici.")
+                            .foregroundStyle(.secondary)
+                        Button("Transcrire un cours") { state.home() }.buttonStyle(PrimaryButton()).uiPadding(.top, 6)
+                    }
+                } else if showingToFile {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(toFile) { s in ToFileRow(session: s) }
+                    }
+                } else if let f = selected {
+                    subjectPage(f)
+                } else {
+                    HStack {
+                        Text("Crée tes matières (« Nouvelle matière ») : chaque cours y sera rangé, avec sa couleur.")
+                            .foregroundStyle(.secondary)
+                        if schedule.isConfigured {
+                            Button("Les créer depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
+                                .buttonStyle(OutlineButton(compact: true))
+                        }
+                    }
+                }
+            }
+            .uiMaxWidth(860)
+            .uiPadding(.horizontal, 40)
+            .uiPadding(.top, 22)
+            .uiPadding(.bottom, 30)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private var topBar: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            if showingToFile {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("À ranger").uiFont(24, weight: .bold)
+                    Text("\(toFile.count) cours à mettre dans une matière").uiFont(12.5).foregroundStyle(.secondary)
+                }
+            } else if let f = selected {
+                let list = sessions(in: f)
+                HStack(alignment: .center, spacing: 10) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(hex: library.color(of: f.id) ?? f.colorHex)).uiFrame(width: 3, height: 24)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(f.name).uiFont(24, weight: .bold).lineLimit(1)
+                        Text("\(list.count) cours" + (list.map(\.when).max().map { " · dernier le \(Fmt.dayShort.string(from: $0))" } ?? ""))
+                            .uiFont(12.5).foregroundStyle(.secondary)
+                    }
+                }
+                .contextMenu { FolderContextMenu(folder: f, onDelete: { toDelete = $0 }) }
+            } else {
+                Text("Mes cours").uiFont(24, weight: .bold)
+            }
+            Spacer(minLength: 12)
+            SearchField(prompt: "Chercher dans tous les cours", text: $search).uiFrame(width: 210)
+            ToolMenu(title: "Trier") {
+                Button((sort == "recent" ? "✓ " : "") + "Plus récents") { sort = "recent" }
+                Button((sort == "oldest" ? "✓ " : "") + "Plus anciens") { sort = "oldest" }
+                Button((sort == "title" ? "✓ " : "") + "Titre (A → Z)") { sort = "title" }
+                Button((sort == "longest" ? "✓ " : "") + "Plus longs") { sort = "longest" }
+            }
+            .fixedSize()
+            ToolMenu(icon: "plus", title: "Nouveau") {
+                Button("Nouvelle matière…") { state.newSubject() }
+                Menu("Nouveau dossier dans") {
+                    FolderMenuItems { state.newSubject(parent: $0) }
+                }
+                Divider()
+                Button("Nouveau type de séance…") { kindForm = .new }
+                if !library.roots.isEmpty {
+                    Button("Sous-dossiers par type dans les matières…") { kindForm = .folders }
+                }
+                if schedule.isConfigured {
+                    Divider()
+                    Button("Créer les matières depuis l'emploi du temps") { state.offerSubjectImport(quiet: false) }
+                }
+                Divider()
+                if !library.archiveLabels.isEmpty {
+                    Menu("Archives") {
+                        ForEach(library.archiveLabels, id: \.self) { y in Button(y) { state.go(.archive(y)) } }
+                    }
+                }
+                Button("Archiver le semestre ou l'année…") { archiving = true }
+            }
+            .fixedSize()
+        }
+    }
+
+    /// Les cours de la matière (sous-dossiers compris), dans l'ordre choisi.
+    private func sessions(in f: Subject) -> [Session] {
+        let ids = Set([f.id] + library.descendants(of: f.id).map(\.id))
+        let list = library.sessions.filter { $0.subjectID.map(ids.contains) == true && !$0.needsFiling }
+        switch sort {
+        case "oldest": return list.sorted { $0.when < $1.when }
+        case "title": return list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case "longest": return list.sorted { $0.duration > $1.duration }
+        default: return list.sorted { $0.when > $1.when }
+        }
+    }
+
+    @ViewBuilder private func subjectPage(_ f: Subject) -> some View {
+        let all = sessions(in: f)
+        let kinds: [String] = {
+            let used = Set(all.map { $0.kind ?? "CM" })
+            let ordered = Kinds.all.filter(used.contains)
+            return ordered + used.subtracting(ordered).sorted()
+        }()
+        let kind = kindFilter.flatMap { kinds.contains($0) ? $0 : nil }
+        let shown = kind.map { k in all.filter { ($0.kind ?? "CM") == k } } ?? all
+        if kinds.count > 1 || !all.isEmpty {
+            Segments(options: ["Tous · \(all.count)"] + kinds.map { k in "\(k) · \(all.filter { ($0.kind ?? "CM") == k }.count)" },
+                     selection: Binding(get: { kind.map { k in "\(k) · \(all.filter { ($0.kind ?? "CM") == k }.count)" } ?? "Tous · \(all.count)" },
+                                        set: { v in
+                                            let k = String(v.split(separator: "·").first ?? "").trimmingCharacters(in: .whitespaces)
+                                            withAnimation(.easeInOut(duration: 0.15)) { kindFilter = k == "Tous" ? nil : k }
+                                        }))
+                .uiPadding(.bottom, 10)
+        }
+        // un type choisi : son classeur en tête de la liste
+        if let k = kind, let root = library.root(of: f.id) {
+            let list = Binder.sessions(root.id, k, library: library)
+            let done = list.filter { !$0.rewrites.isEmpty }.count
+            Button { state.go(.binder(root.id, k)) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "books.vertical").uiFont(13).foregroundStyle(.secondary)
+                    Text("Classeur \(k)").uiFont(13, weight: .semibold)
+                    Spacer()
+                    Text("\(list.count) cours · \(done) mis en page").uiFont(12).foregroundStyle(.secondary)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.line)
+                            Capsule().fill(Color.primary.opacity(0.8)).frame(width: g.size.width * CGFloat(done) / CGFloat(max(list.count, 1)))
+                        }
+                    }
+                    .uiFrame(width: 60, height: 4)
+                    Text("Ouvrir").uiFont(12)
+                        .uiPadding(.horizontal, 10).uiFrame(height: 26)
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+                }
+                .uiPadding(.horizontal, 12)
+                .uiFrame(height: 44)
+                .background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .help("Tous les \(k) de la matière mis en page, à la suite")
+            .uiPadding(.bottom, 8)
+        }
+        if shown.isEmpty {
+            Text(all.isEmpty ? "Vide. Glisse un cours sur la matière, à gauche." : "Aucun cours de ce type.")
+                .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 6)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(shown) { s in CourseLine(session: s) }
             }
         }
-        .uiPadding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
+    }
+}
+
+/// Une ligne de cours : date · titre · type · durée · ✦ si mise en page.
+struct CourseLine: View {
+    let session: Session
+    @EnvironmentObject var state: AppState
+    @State private var hover = false
+
+    var body: some View {
+        Button { state.go(.course(session.id)) } label: {
+            HStack(spacing: 12) {
+                Text(Fmt.dayShort.string(from: session.when)).uiFont(12).foregroundStyle(.secondary).monospacedDigit()
+                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).uiFrame(width: 56)
+                Text(session.title).uiFont(13).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                if session.status == .running {
+                    Text("en cours").uiFont(11.5, weight: .semibold).foregroundStyle(.orange)
+                }
+                Text(session.kind ?? "CM").uiFont(11).foregroundStyle(.secondary).lineLimit(1).uiFrame(width: 30)
+                Text(Fmt.long(session.duration)).uiFont(12).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .trailing).uiFrame(width: 52)
+                Image(systemName: "sparkle").uiFont(10.5)
+                    .foregroundStyle(session.rewrites.isEmpty ? Color.secondary.opacity(0.25) : Color.primary)
+                    .uiFrame(width: 16)
+                    .help(session.rewrites.isEmpty ? "Pas encore de mise en page IA" : "Mis en page par l'IA")
+            }
+            .uiPadding(.horizontal, 12)
+            .uiFrame(height: 38)
+            .background(hover ? Color.primary.opacity(0.04) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(alignment: .bottom) { Rectangle().fill(Color.line.opacity(0.6)).frame(height: 1).uiPadding(.horizontal, 12) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hover = $0 }
+        .draggable("s:" + session.id.uuidString)
+        .courseMenu(session)
     }
 }
 

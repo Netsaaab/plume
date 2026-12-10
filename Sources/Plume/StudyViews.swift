@@ -807,7 +807,7 @@ struct StudySheet: View {
 
     private func row<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label).uiFont(12).foregroundStyle(.secondary).uiFrame(width: 110).frame(alignment: .leading)
+            Text(label).uiFont(12).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).uiFrame(width: 110)
             content()
             Spacer(minLength: 0)
         }
