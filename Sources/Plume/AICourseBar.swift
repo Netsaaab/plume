@@ -66,7 +66,7 @@ struct AICourseBar: View {
             .fixedSize()
             .disabled(running)
             .help("Choisir la consigne, la mise en forme et l'IA, puis mettre ce cours au propre")
-            .popover(isPresented: $open, arrowEdge: .bottom) { panel.uiFrame(width: 470).opaquePopover() }
+            .popover(isPresented: $open, arrowEdge: .bottom) { panel.uiFrame(width: 500).opaquePopover() }
         }
         .sheet(item: $configuring, onDismiss: {
             if let p = lastConfigured, p.isReady { engineRaw = p.rawValue }
@@ -81,6 +81,7 @@ struct AICourseBar: View {
                 let n = newName.trimmingCharacters(in: .whitespaces)
                 guard !n.isEmpty else { return }
                 SavedPrompts.add(name: n, text: custom)
+                customName = n
                 saved = SavedPrompts.all()
             }
             Button("Annuler", role: .cancel) {}
@@ -98,121 +99,193 @@ struct AICourseBar: View {
         }
     }
 
-    /// La petite fenêtre (proposition 214) : consigne, mise en forme, IA ; une consigne libre s'y lit en entier.
+    /// La consigne libre a-t-elle des changements pas encore enregistrés ?
+    private var unsaved: Bool {
+        let t = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !t.isEmpty && !saved.contains { $0.text == custom }
+    }
+    /// Le nom affiché en tête de la consigne.
+    private var promptTitle: String {
+        if let s = saved.first(where: { $0.text == custom }) { return s.name }
+        if !customName.isEmpty, saved.contains(where: { $0.name == customName }) { return "\(customName) (modifiée)" }
+        return "Nouvelle consigne"
+    }
+    private func saveCustom() {
+        if !customName.isEmpty, saved.contains(where: { $0.name == customName }) {
+            SavedPrompts.add(name: customName, text: custom)
+            saved = SavedPrompts.all()
+        } else {
+            newName = ""; naming = true
+        }
+    }
+
+    /// La petite fenêtre (proposition 239) : le résultat en trois tuiles, la consigne libre en entier, Forme et IA, un grand bouton.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Mettre au propre").uiFont(14, weight: .bold).uiPadding(.bottom, 8)
-            Menu {
-                Section("Proposées") {
-                    ForEach(AIStyle.choices.filter { $0 != .custom }) { st in
-                        Button((style == st ? "✓ " : "") + st.title) { choice = st.rawValue }
-                    }
-                }
-                Section("Mes consignes") {
-                    ForEach(saved) { sp in
-                        Button((style == .custom && custom == sp.text ? "✓ " : "") + sp.name) { choice = AIStyle.custom.rawValue; custom = sp.text }
-                    }
-                    Button("Nouvelle consigne libre") { choice = AIStyle.custom.rawValue; custom = "" }
-                }
-                if !saved.isEmpty {
-                    Menu("Supprimer une consigne") {
-                        ForEach(saved) { sp in Button(sp.name) { SavedPrompts.remove(sp.id); saved = SavedPrompts.all() } }
-                    }
-                }
-            } label: { row("Consigne", consigneLabel) }
-            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
-            .help(style.subtitle)
-            Menu {
-                ForEach(profiles) { p in
-                    Button((p.id == activeProfile ? "✓ " : "") + p.name) {
-                        FormatProfiles.activate(p.id, forSubject: subjectID)
-                        activeProfile = p.id
-                    }
-                }
-                Divider()
-                Button("Modifier la mise en forme…") { open = false; formatting = true }
-            } label: { row("Mise en forme", profiles.first { $0.id == activeProfile }?.name ?? "Par défaut") }
-            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
-            .help("Surligner, encadrer, couleurs, plan, police")
-            Menu {
-                if !AIProvider.ready.isEmpty {
-                    Section("Prêtes") {
-                        ForEach(AIProvider.ready) { p in
-                            Button((engine == p.rawValue ? "✓ " : "") + label(p)) { engineRaw = p.rawValue; web = nil }
+            Text("Mettre au propre").uiFont(14.5, weight: .bold)
+            HStack(spacing: 8) {
+                styleTile(.condensed, "Fiche", "doc.plaintext")
+                styleTile(.detailed, "Cours détaillé", "doc.richtext")
+                styleTile(.custom, "Ma consigne", "pencil")
+            }
+            .uiPadding(.top, 12)
+            if style == .custom {
+                promptCard.uiPadding(.top, 10)
+            } else {
+                Text(style.subtitle).uiFont(11.5).foregroundStyle(.secondary).lineLimit(2).uiPadding(.top, 8)
+            }
+            VStack(spacing: 0) {
+                Menu {
+                    ForEach(profiles) { p in
+                        Button((p.id == activeProfile ? "✓ " : "") + p.name) {
+                            FormatProfiles.activate(p.id, forSubject: subjectID)
+                            activeProfile = p.id
                         }
                     }
-                }
-                Section("Avec ton compte, gratuit ou avec abonnement") {
-                    ForEach(FreeChat.allCases) { f in
-                        Button((engine == "web" && site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
-                    }
-                }
-                let todo = AIProvider.allCases.filter { !$0.isReady && $0 != .apple }
-                if !todo.isEmpty {
-                    Section("À configurer") {
-                        ForEach(todo) { p in
-                            Button("\(p.label) (\(p.isPrivate ? "sur ce Mac" : p.freeNote != nil ? "clé gratuite" : "clé payante"))…") { open = false; configuring = p }
+                    Divider()
+                    Button("Modifier la mise en forme…") { open = false; formatting = true }
+                } label: { row("Forme", profiles.first { $0.id == activeProfile }?.name ?? "Par défaut", icon: "paintbrush") }
+                .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+                .help("Surligner, encadrer, couleurs, plan, police")
+                Menu {
+                    if !AIProvider.ready.isEmpty {
+                        Section("Prêtes") {
+                            ForEach(AIProvider.ready) { p in
+                                Button((engine == p.rawValue ? "✓ " : "") + label(p)) { engineRaw = p.rawValue; web = nil }
+                            }
                         }
                     }
-                }
-            } label: { row("IA", engine == "web" ? site.name : provider.map(\.short) ?? "Choisir une IA") }
-            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+                    Section("Avec ton compte, gratuit ou avec abonnement") {
+                        ForEach(FreeChat.allCases) { f in
+                            Button((engine == "web" && site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
+                        }
+                    }
+                    let todo = AIProvider.allCases.filter { !$0.isReady && $0 != .apple }
+                    if !todo.isEmpty {
+                        Section("À configurer") {
+                            ForEach(todo) { p in
+                                Button("\(p.label) (\(p.isPrivate ? "sur ce Mac" : p.freeNote != nil ? "clé gratuite" : "clé payante"))…") { open = false; configuring = p }
+                            }
+                        }
+                    }
+                } label: { row("IA", engine == "web" ? site.name : provider.map(\.short) ?? "Choisir une IA", icon: "sparkles", last: true) }
+                .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+            }
+            .uiPadding(.top, 8)
             if let p = previous {
-                Toggle(isOn: $continuePlan) { Text("Reprendre à la suite de « \(p.title) »").uiFont(12.5).lineLimit(1) }
+                Toggle(isOn: $continuePlan) { Text("Reprendre à la suite de « \(p.title) »").uiFont(12).lineLimit(1) }
                     .toggleStyle(.checkbox)
                     .uiPadding(.top, 10)
             }
-            if style == .custom {
-                HStack(spacing: 8) {
-                    Text("La consigne").uiFont(12, weight: .semibold)
-                    Spacer()
-                    let words = custom.split { $0.isWhitespace || $0.isNewline }.count
-                    Text("\(words) mot\(words > 1 ? "s" : "")").uiFont(11.5).foregroundStyle(.secondary)
-                    Button { open = false; enlarge = true } label: { Label("Agrandir", systemImage: "arrow.up.left.and.arrow.down.right") }
-                        .buttonStyle(OutlineButton(compact: true))
+            Button {
+                open = false
+                go()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(engine == "web" ? "Envoyer à \(site.name)" : "Mettre au propre")
+                    Image(systemName: "arrow.right").uiFont(10.5, weight: .bold)
                 }
-                .uiPadding(.top, 12).uiPadding(.bottom, 6)
-                GrowingPrompt(text: $custom, maxHeight: 300)
+                .frame(maxWidth: .infinity)
             }
-            HStack(spacing: 8) {
-                if style == .custom {
-                    Button("Enregistrer comme consigne…") { newName = ""; naming = true }
-                        .buttonStyle(OutlineButton(compact: true))
-                        .disabled(custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || saved.contains { $0.text == custom })
-                } else {
-                    Label { Text(isPrivate ? "Reste sur ton Mac" : "Le texte est envoyé à \(engine == "web" ? site.name : provider?.short ?? "l'IA")") }
-                        icon: { Image(systemName: isPrivate ? "lock" : "exclamationmark.triangle").foregroundStyle(isPrivate ? Color.secondary : Color.orange) }
-                        .uiFont(11.5).foregroundStyle(.secondary).lineLimit(1)
-                        .help(warning)
-                }
-                Spacer(minLength: 8)
-                Button {
-                    open = false
-                    go()
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(engine == "web" ? "Envoyer à \(site.name)" : "Mettre au propre")
-                        Image(systemName: "arrow.right").uiFont(10.5, weight: .bold)
-                    }
-                }
-                .buttonStyle(PrimaryButton(compact: true))
-                .keyboardShortcut(.defaultAction)
-                .disabled(style == .custom && custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+            .buttonStyle(PrimaryButton())
+            .keyboardShortcut(.defaultAction)
+            .disabled(style == .custom && custom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .uiPadding(.top, 14)
+            Label { Text(isPrivate ? "Tout reste sur ton Mac" : "Le texte du cours est envoyé à \(engine == "web" ? site.name : provider?.short ?? "l'IA")") }
+                icon: { Image(systemName: isPrivate ? "lock" : "exclamationmark.triangle").foregroundStyle(isPrivate ? Color.secondary : Color.orange) }
+                .uiFont(11).foregroundStyle(.secondary).lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .uiPadding(.top, 8)
+                .help(warning)
         }
-        .uiPadding(14)
+        .uiPadding(16)
     }
 
-    private func row(_ k: String, _ v: String) -> some View {
+    private func styleTile(_ st: AIStyle, _ name: String, _ icon: String) -> some View {
+        let on = style == st
+        return Button { choice = st.rawValue } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon).uiFont(11, weight: .semibold)
+                    .foregroundStyle(on ? Color.page : Color.secondary)
+                    .uiFrame(width: 24, height: 24)
+                    .background(on ? Color.primary : Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                Text(name).uiFont(12.5, weight: on ? .bold : .semibold).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+            }
+            .uiPadding(.horizontal, 10)
+            .uiFrame(height: 42)
+            .frame(maxWidth: .infinity)
+            .background(on ? Color.primary.opacity(0.05) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Color.primary : Color.line, lineWidth: on ? 1.5 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(PressStyle())
+        .help(st.subtitle)
+    }
+
+    /// La consigne libre, lue en entier ; en tête son nom (menu de « Mes consignes ») ; au pied, le rappel s'il reste à l'enregistrer.
+    private var promptCard: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Menu {
+                    Section("Mes consignes") {
+                        ForEach(saved) { sp in
+                            Button((custom == sp.text ? "✓ " : "") + sp.name) { custom = sp.text; customName = sp.name }
+                        }
+                        Button("Nouvelle consigne") { custom = ""; customName = "" }
+                    }
+                    if !saved.isEmpty {
+                        Menu("Supprimer une consigne") {
+                            ForEach(saved) { sp in Button(sp.name) { SavedPrompts.remove(sp.id); saved = SavedPrompts.all() } }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(promptTitle).uiFont(12, weight: .semibold).lineLimit(1)
+                        Image(systemName: "chevron.down").uiFont(8.5, weight: .bold).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden).fixedSize()
+                Spacer()
+                let words = custom.split { $0.isWhitespace || $0.isNewline }.count
+                Text("\(words) mot\(words > 1 ? "s" : "")").uiFont(11).foregroundStyle(.secondary)
+                Button { open = false; enlarge = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").uiFont(10.5) }
+                    .buttonStyle(OutlineButton(compact: true))
+                    .help("Agrandir pour écrire")
+            }
+            .uiPadding(.horizontal, 10).uiPadding(.vertical, 6)
+            .background(Color.primary.opacity(0.03))
+            Rectangle().fill(Color.line).frame(height: 1)
+            GrowingPrompt(text: $custom, maxHeight: 260, framed: false)
+            if unsaved {
+                Rectangle().fill(Color.line).frame(height: 1)
+                HStack(spacing: 6) {
+                    Circle().fill(Color.orange).uiFrame(width: 6, height: 6)
+                    Text("Modifiée, pas encore enregistrée").uiFont(11.5).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Enregistrer") { saveCustom() }
+                        .buttonStyle(PressStyle())
+                        .uiFont(11.5, weight: .semibold)
+                }
+                .uiPadding(.horizontal, 10).uiPadding(.vertical, 6)
+            }
+        }
+        .background(Color.page, in: RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
+    }
+
+    private func row(_ k: String, _ v: String, icon: String, last: Bool = false) -> some View {
         HStack(spacing: 8) {
-            Text(k).uiFont(12).foregroundStyle(.secondary).frame(width: 92 * uiScale, alignment: .leading)
+            Image(systemName: icon).uiFont(11.5).foregroundStyle(.secondary).frame(width: 18 * uiScale)
+            Text(k).uiFont(12).foregroundStyle(.secondary).frame(width: 52 * uiScale, alignment: .leading)
             Text(v).uiFont(13).foregroundStyle(.primary).lineLimit(1)
             Spacer(minLength: 6)
             Image(systemName: "chevron.up.chevron.down").uiFont(9.5, weight: .semibold).foregroundStyle(.tertiary)
         }
-        .uiFrame(height: 34)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+        .uiFrame(height: 38)
+        .overlay(alignment: .top) { Rectangle().fill(Color.line).frame(height: 1) }
         .contentShape(Rectangle())
     }
 
@@ -277,6 +350,8 @@ enum SavedPrompts {
 struct GrowingPrompt: View {
     @Binding var text: String
     var maxHeight: CGFloat = 300
+    /// Avec son propre cadre (sinon, posée dans une carte).
+    var framed = true
     @Environment(\.uiScale) private var uiScale
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -300,8 +375,8 @@ struct GrowingPrompt: View {
         }
         .frame(maxHeight: maxHeight * uiScale)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color.page, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.line))
+        .background(framed ? Color.page : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(framed ? Color.line : Color.clear))
     }
 }
 
