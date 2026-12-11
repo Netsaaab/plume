@@ -1,6 +1,6 @@
 import AppKit
 
-/// Copie du cours mis en page avec sa mise en forme (titres, listes, gras), pour le coller dans son propre
+/// Copie du cours mis au propre avec sa mise en forme (titres, listes, gras), pour le coller dans son propre
 /// document (Word, Pages, Google Docs, Notes…), à la suite du cours précédent.
 enum RichText {
     static let bodyFont = "Helvetica Neue"

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// Fenêtre de l'IA : mise en page (condensé → détaillé, ou libre), et IA à utiliser.
 struct RewriteSheet: View {
     let target: RewriteTarget
-    /// Dans la fenêtre « Mise en page IA » : pas d'en-tête ni d'Annuler ; le site de l'IA s'ouvre à côté.
+    /// Dans la fenêtre « Mise au propre » : pas d'en-tête ni d'Annuler ; le site de l'IA s'ouvre à côté.
     var embedded = false
     var onWeb: ((FreeChat, String) -> Void)? = nil
     @EnvironmentObject var state: AppState
@@ -19,7 +19,7 @@ struct RewriteSheet: View {
     @State private var configuring: AIProvider?
     @AppStorage("ai.continuePlan") private var continuePlan = true
 
-    /// Cours précédent du même dossier, déjà mis en page (pour un seul cours).
+    /// Cours précédent du même dossier, déjà mis au propre (pour un seul cours).
     private var previous: (title: String, plan: String)? {
         guard target.sessionIDs.count == 1, let id = target.sessionIDs.first else { return nil }
         return state.previousLayout(for: id)
@@ -64,7 +64,7 @@ struct RewriteSheet: View {
             Image(systemName: "sparkles").uiFont(18)
                 .uiFrame(width: 40, height: 40).background(Color.soft, in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Mise en page IA").uiFont(19, weight: .bold)
+                Text("Mise au propre").uiFont(19, weight: .bold)
                 Text(target.label).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -95,7 +95,7 @@ struct RewriteSheet: View {
 
     private var chooser: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Mise en page").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
+            Text("Mise au propre").uiFont(12, weight: .semibold).foregroundStyle(.secondary)
             VStack(spacing: 8) {
                 ForEach(AIStyle.choices) { s in tile(s.rawValue, icon: s.icon, title: s.title, subtitle: s.subtitle) }
             }
@@ -168,7 +168,7 @@ struct RewriteSheet: View {
                 if !embedded {
                     Button("Annuler") { state.rewriteTarget = nil }.buttonStyle(OutlineButton())
                 }
-                Button(engine == "web" ? (embedded ? "Ouvrir \(site.name)" : "Préparer dans \(site.name)") : "Mettre en page") { go() }
+                Button(engine == "web" ? (embedded ? "Ouvrir \(site.name)" : "Préparer dans \(site.name)") : "Mettre au propre") { go() }
                     .buttonStyle(PrimaryButton(compact: embedded))
                     .keyboardShortcut(.defaultAction)
                     .disabled((engine == "web" && !webAllowed) || (style == .custom && custom.trimmingCharacters(in: .whitespaces).isEmpty))
@@ -290,7 +290,7 @@ struct RewriteSheet: View {
     }
 }
 
-/// Bouton « Mise en page IA ».
+/// Bouton « Mise au propre ».
 struct RewriteButton: View {
     let ids: [UUID]
     let label: String
@@ -298,7 +298,7 @@ struct RewriteButton: View {
     @EnvironmentObject var state: AppState
     var body: some View {
         Button { state.askRewrite(ids, label: label) } label: {
-            Label { Text("Mise en page IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) }
+            Label { Text("Mise au propre") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) }
         }
         .buttonStyle(OutlineButton(compact: compact))
         .help("Remettre le cours en forme avec une IA, du plus condensé au plus détaillé")
@@ -344,7 +344,7 @@ struct RewritePanel: View {
     @ViewBuilder private func searchBar(_ c: Rewrite) -> some View {
         if isSearching {
             let n = foundCount(c)
-            SearchField(prompt: "Chercher dans la mise en page", text: $find, autofocus: true)
+            SearchField(prompt: "Chercher dans la mise au propre", text: $find, autofocus: true)
                 .uiFrame(width: 200)
                 .onSubmit { if n > 0 { findIndex = (findIndex + 1) % n } }
                 .onExitCommand { closeSearch() }
@@ -365,7 +365,7 @@ struct RewritePanel: View {
             Button { closeSearch() } label: { Image(systemName: "xmark").uiFont(10.5, weight: .semibold).foregroundStyle(.secondary).uiFrame(width: 22, height: 28) }
                 .buttonStyle(PressStyle()).help("Fermer la recherche (Échap)")
         } else {
-            IconTool(symbol: "magnifyingglass", help: "Chercher dans la mise en page (⌘F)") { localSearch = true }
+            IconTool(symbol: "magnifyingglass", help: "Chercher dans la mise au propre (⌘F)") { localSearch = true }
         }
     }
 
@@ -398,7 +398,7 @@ struct RewritePanel: View {
                         Text(copied ? "Copié ✓" : "Copier")
                     }
                     .buttonStyle(OutlineButton(compact: true))
-                    .help("Copier la mise en page avec sa mise en forme (titres, listes, gras), pour la coller à la suite de ton cours dans Word, Pages, Google Docs ou Notes")
+                    .help("Copier la mise au propre avec sa mise en forme (titres, listes, gras), pour la coller à la suite de ton cours dans Word, Pages, Google Docs ou Notes")
                     ToolMenu(title: "Exporter") {
                         Button("Markdown (.md)…") { export(c, ext: "md") }
                         Button("Texte (.txt)…") { export(c, ext: "txt") }
@@ -423,7 +423,7 @@ struct RewritePanel: View {
             ScrollView {
                     VStack(spacing: 10) {
                         Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
-                        Text(state.rewritingIDs.contains(session.id) ? "Mise en page en cours…" : "Pas encore de mise en page pour ce cours.")
+                        Text(state.rewritingIDs.contains(session.id) ? "Mise au propre en cours…" : "Ce cours n'est pas encore mis au propre.")
                             .uiFont(15, weight: .semibold)
                         Text("Choisis la consigne et l'IA dans la barre au-dessus.")
                             .foregroundStyle(.secondary)
@@ -435,7 +435,7 @@ struct RewritePanel: View {
         }
         .onAppear { takeLayoutFind() }
         .onChange(of: state.layoutFind) { _, _ in takeLayoutFind() }
-        .confirmationDialog("Supprimer cette mise en page ?", isPresented: $confirmDelete) {
+        .confirmationDialog("Supprimer cette mise au propre ?", isPresented: $confirmDelete) {
             Button("Supprimer", role: .destructive) {
                 guard let c = current, var s = library.session(session.id) else { return }
                 s.rewrites.removeAll { $0.id == c.id }
@@ -450,7 +450,7 @@ struct RewritePanel: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
-            Text(state.rewritingIDs.contains(session.id) ? "Mise en page en cours…" : "Pas encore de mise en page pour ce cours.")
+            Text(state.rewritingIDs.contains(session.id) ? "Mise au propre en cours…" : "Ce cours n'est pas encore mis au propre.")
                 .uiFont(15, weight: .semibold)
             Text("Choisis la consigne et l'IA dans la barre au-dessus.")
                 .foregroundStyle(.secondary)
@@ -567,7 +567,7 @@ struct AISettingsCard: View {
                 group("En ligne, avec une clé gratuite", [.gemini, .mistral, .openrouter])
                 group("En ligne, avec une clé payante (API)", [.openai, .anthropic, .custom])
                 section("Avec ton compte (ChatGPT, Claude…)", summary: "sans clé") {
-                    Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans Mise en page IA : le site s'ouvre à côté du cours, avec la consigne et le cours prêts à coller.")
+                    Text("ChatGPT (Plus, Pro), Claude (Pro, Max), Gemini (Advanced), Le Chat, Perplexity, Copilot, DeepSeek : sans clé, ton compte et ton abonnement servent directement. Choisis « Mon compte » dans Mise au propre : le site s'ouvre à côté du cours, avec la consigne et le cours prêts à coller.")
                         .uiFont(12).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .uiPadding(.vertical, 6)
                 }

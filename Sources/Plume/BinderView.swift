@@ -194,7 +194,7 @@ struct SelectionPicker: View {
                                         Text(s.title).uiFont(12.5).lineLimit(1)
                                         Spacer(minLength: 4)
                                         if s.rewrites.isEmpty {
-                                            Text("sans mise en page").uiFont(10.5).foregroundStyle(.tertiary)
+                                            Text("pas mis au propre").uiFont(10.5).foregroundStyle(.tertiary)
                                         }
                                     }
                                     .uiPadding(.leading, 34).uiPadding(.trailing, 6)
@@ -297,7 +297,7 @@ struct BinderView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 1.5).fill(color).uiFrame(width: 3, height: 12)
-                    Text("\(root?.name ?? "Matière") · \(all.count) cours · \(done) mis en page")
+                    Text("\(root?.name ?? "Matière") · \(all.count) cours · \(done) mis au propre")
                         .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .uiPadding(.top, 22)
@@ -357,7 +357,7 @@ struct BinderView: View {
                     if !missing.isEmpty { missingBanner(missing).uiPadding(.top, 12) }
                     let parts = shown.filter { !Binder.markdown($0.1).isEmpty }
                     if parts.isEmpty {
-                        Text("Aucun cours n'est encore mis en page ici.")
+                        Text("Aucun cours n'est encore mis au propre ici.")
                             .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.vertical, 20)
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
@@ -405,15 +405,15 @@ struct BinderView: View {
         HStack(spacing: 10) {
             Circle().fill(Color.orange).uiFrame(width: 7, height: 7)
             Text(missing.count == 1
-                 ? "« \(missing[0].title) » n'est pas encore mis en page : il manque à la suite."
-                 : "\(missing.count) cours ne sont pas encore mis en page : ils manquent à la suite.")
+                 ? "« \(missing[0].title) » n'est pas encore mis au propre : il manque à la suite."
+                 : "\(missing.count) cours ne sont pas encore mis au propre : ils manquent à la suite.")
                 .uiFont(12.5).lineLimit(2)
             Spacer(minLength: 8)
             if missing.count == 1 {
-                Button("Mettre en page") { state.askRewrite([missing[0].id], label: missing[0].title) }
+                Button("Mettre au propre") { state.askRewrite([missing[0].id], label: missing[0].title) }
                     .buttonStyle(OutlineButton(compact: true))
             } else {
-                ToolMenu(title: "Mettre en page") {
+                ToolMenu(title: "Mettre au propre") {
                     Button("Les \(missing.count) cours") { state.askRewrite(missing.map(\.id), label: "\(missing.count) cours") }
                     Divider()
                     ForEach(missing) { s in

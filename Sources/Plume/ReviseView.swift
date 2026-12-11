@@ -224,12 +224,21 @@ struct ReviseView: View {
                 Spacer()
                 if selecting {
                     Button("Terminer") { selecting = false; picked = [] }.buttonStyle(PrimaryButton(compact: true))
-                } else if !all.isEmpty {
-                    Button("Sélectionner") { selecting = true }.buttonStyle(OutlineButton(compact: true))
-                        .help("Cocher des paquets ou des quiz pour les fusionner ou les supprimer")
+                } else {
+                    if !all.isEmpty {
+                        Button("Sélectionner") { selecting = true }.buttonStyle(OutlineButton(compact: true))
+                            .help("Cocher des paquets ou des quiz pour les fusionner ou les supprimer")
+                    }
+                    ReviseCreateBar(web: $web)
                 }
             }
-            ReviseCreateBar(web: $web).uiPadding(.top, 14)
+            if state.studyBusy.contains("revise") {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(state.studyStatus ?? "Création en cours…").uiFont(12.5).foregroundStyle(.secondary)
+                }
+                .uiPadding(.top, 12)
+            }
             HStack(spacing: 12) {
                 ReviseTile(kind: .deck, number: due, caption: "carte\(due > 1 ? "s" : "") à revoir aujourd'hui",
                            detail: due == 0 ? "rien à revoir" : "dans \(dueDecks) paquet\(dueDecks > 1 ? "s" : "")",
@@ -240,10 +249,10 @@ struct ReviseView: View {
                            count: "\(quizzes.count) quiz",
                            action: errors == 0 ? nil : ("Refaire les erreurs (\(errors))", { startCatchUp(quizzes) }))
             }
-            .uiPadding(.top, 14)
+            .uiPadding(.top, 16)
             listHeader.uiPadding(.top, 18)
             if all.isEmpty {
-                Text("Rien à réviser pour l'instant : crée un quiz ou des flashcards avec la barre ci-dessus.")
+                Text("Rien à réviser pour l'instant : crée un quiz ou des flashcards avec « ＋ Créer… ».")
                     .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 10)
             } else {
                 VStack(spacing: 0) {
@@ -567,82 +576,101 @@ struct ReviseCreateBar: View {
         return chosen.isEmpty ? name : "\(name) · \(Binder.label(chosen, subject: s, library: library))"
     }
 
+    @State private var open = false
+    @State private var choosing = false
+    @Environment(\.uiScale) private var uiScale
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("Créer").uiFont(12.5).foregroundStyle(.secondary)
-                Segments(options: ["Quiz", "Flashcards"],
-                         selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
-                Button { picking = true } label: {
-                    HStack(spacing: 5) {
-                        Text("Sur : ").foregroundColor(.secondary) + Text(label)
-                        if !sources.isEmpty { Text("(\(sources.count))").foregroundStyle(.secondary) }
-                        Image(systemName: "chevron.down").uiFont(9, weight: .semibold).foregroundStyle(.secondary)
-                    }
-                    .uiFont(12.5).lineLimit(1)
-                    .uiPadding(.horizontal, 10).uiFrame(height: 28)
-                    .background(Color.page, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .uiMaxWidth(250, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .popover(isPresented: $picking, arrowEdge: .bottom) { picker }
-                .help("La matière, puis les sous-dossiers et les cours")
-                ToolMenu(title: "Profil : \(profileName)") {
-                    ForEach(StudyProfiles.all()) { p in
-                        Button((p.name == profileName ? "✓ " : "") + p.name) {
-                            StudyProfiles.save(StudyProfiles.all(), active: p.id)
-                            prefs = p.prefs; profileName = p.name
-                        }
-                    }
-                    Divider()
-                    Button("Personnaliser…") { personalize = createQuiz ? "Quiz" : "Flashcards" }
-                }
-                .fixedSize()
-                Spacer(minLength: 6)
-                ToolMenu(icon: "sparkles", title: StudyEngine.name) {
-                    if !AIProvider.ready.isEmpty {
-                        Section("Prêtes") {
-                            ForEach(AIProvider.ready) { p in
-                                Button((StudyEngine.provider == p ? "✓ " : "") + p.label) { engineRaw = p.rawValue }
-                            }
-                        }
-                    }
-                    Section("Avec ton compte, gratuit ou avec abonnement") {
-                        ForEach(FreeChat.allCases) { f in
-                            Button((StudyEngine.isWeb && StudyEngine.site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
-                        }
-                    }
-                }
-                .fixedSize()
-                .help("L'IA qui fait les quiz et les cartes (la même que pour la mise en page)")
-                Button { create() } label: {
-                    HStack(spacing: 5) { Text("Créer"); Image(systemName: "arrow.right").uiFont(10.5, weight: .bold) }
-                }
-                .buttonStyle(PrimaryButton(compact: true))
-                .fixedSize()
-                .disabled(busy || sources.isEmpty)
-            }
-            if busy, let st = state.studyStatus {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text(st).uiFont(12.5).foregroundStyle(.secondary) }
-            }
+        Button { choosing = false; open = true } label: {
+            HStack(spacing: 5) { Image(systemName: "plus").uiFont(11, weight: .bold); Text("Créer…") }
         }
-        .uiPadding(.horizontal, 12)
-        .uiPadding(.vertical, 10)
-        .background(Color.page, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.line))
+        .buttonStyle(PrimaryButton(compact: true))
+        .fixedSize()
+        .help("Créer un quiz ou des flashcards")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            Group { if choosing { picker } else { panel } }
+                .uiFrame(width: 380)
+        }
         .onAppear(perform: pickDefault)
         .sheet(item: Binding(get: { personalize.map { ReviseSheetTab(id: $0) } }, set: { personalize = $0?.id }), onDismiss: {
             let p = StudyProfiles.active(); prefs = p.prefs; profileName = p.name
         }) { t in StudySheet(tab: t.id) }
     }
 
-    /// La matière et la sélection, dans une fenêtre sous le bouton.
+    /// La petite fenêtre (proposition 205) : le type, sur quoi, le profil, l'IA.
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Créer").uiFont(14, weight: .bold)
+            Segments(options: ["Flashcards", "Quiz"],
+                     selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
+                .uiPadding(.top, 10).uiPadding(.bottom, 6)
+            Button { withAnimation(.easeInOut(duration: 0.15)) { choosing = true } } label: {
+                panelRow("Sur", label + (sources.isEmpty ? "" : " (\(sources.count) cours)"), chevron: "chevron.right")
+            }
+            .buttonStyle(PressStyle())
+            Menu {
+                ForEach(StudyProfiles.all()) { p in
+                    Button((p.name == profileName ? "✓ " : "") + p.name) {
+                        StudyProfiles.save(StudyProfiles.all(), active: p.id)
+                        prefs = p.prefs; profileName = p.name
+                    }
+                }
+                Divider()
+                Button("Personnaliser…") { personalize = createQuiz ? "Quiz" : "Flashcards"; open = false }
+            } label: { panelRow("Profil", profileName, chevron: "chevron.up.chevron.down") }
+            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+            Menu {
+                if !AIProvider.ready.isEmpty {
+                    Section("Prêtes") {
+                        ForEach(AIProvider.ready) { p in
+                            Button((StudyEngine.provider == p ? "✓ " : "") + p.label) { engineRaw = p.rawValue }
+                        }
+                    }
+                }
+                Section("Avec ton compte, gratuit ou avec abonnement") {
+                    ForEach(FreeChat.allCases) { f in
+                        Button((StudyEngine.isWeb && StudyEngine.site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
+                    }
+                }
+            } label: { panelRow("IA", StudyEngine.name, chevron: "chevron.up.chevron.down") }
+            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+            .help("L'IA qui fait les quiz et les cartes (la même que pour la mise au propre)")
+            HStack {
+                Spacer()
+                Button { open = false; create() } label: {
+                    HStack(spacing: 5) { Text("Créer"); Image(systemName: "arrow.right").uiFont(10.5, weight: .bold) }
+                }
+                .buttonStyle(PrimaryButton(compact: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(busy || sources.isEmpty)
+            }
+            .uiPadding(.top, 12)
+        }
+        .uiPadding(14)
+    }
+
+    private func panelRow(_ k: String, _ v: String, chevron: String) -> some View {
+        HStack(spacing: 8) {
+            Text(k).uiFont(12).foregroundStyle(.secondary).frame(width: 56 * uiScale, alignment: .leading)
+            Text(v).uiFont(13).foregroundStyle(.primary).lineLimit(1)
+            Spacer(minLength: 6)
+            Image(systemName: chevron).uiFont(9.5, weight: .semibold).foregroundStyle(.tertiary)
+        }
+        .uiFrame(height: 34)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+        .contentShape(Rectangle())
+    }
+
+    /// Sur quoi : la matière, puis les sous-dossiers et les cours (dans la même fenêtre).
     private var picker: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
+                Button { withAnimation(.easeInOut(duration: 0.15)) { choosing = false } } label: {
+                    HStack(spacing: 3) { Image(systemName: "chevron.left").uiFont(10, weight: .semibold); Text("Créer") }
+                        .uiFont(12.5).foregroundStyle(.secondary).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                Spacer()
                 Text("Matière").uiFont(12).foregroundStyle(.secondary)
                 ToolMenu(title: library.subject(subject)?.name ?? "Choisir") {
                     ForEach(library.roots) { r in
@@ -653,11 +681,10 @@ struct ReviseCreateBar: View {
                     }
                 }
                 .fixedSize()
-                Spacer()
             }
             .uiPadding(.horizontal, 12).uiPadding(.top, 12)
             if let s = subject {
-                SelectionPicker(subject: s, chosen: $chosen) { picking = false }
+                SelectionPicker(subject: s, chosen: $chosen) { withAnimation(.easeInOut(duration: 0.15)) { choosing = false } }
                     .environmentObject(library)
                     .id(s)
             }

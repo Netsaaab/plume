@@ -22,7 +22,7 @@ struct CardRef: Hashable {
     var card: UUID
 }
 
-/// L'IA choisie (la même que pour la mise en page) : un site avec son compte, ou une IA configurée.
+/// L'IA choisie (la même que pour la mise au propre) : un site avec son compte, ou une IA configurée.
 enum StudyEngine {
     static var isWeb: Bool { provider == nil }
     static var site: FreeChat { FreeChat(rawValue: UserDefaults.standard.string(forKey: "ai.freeChat") ?? "") ?? .gemini }
@@ -57,7 +57,7 @@ struct StudyBar: View {
                     }
                 }
             }
-            .help("L'IA qui fait les quiz et les cartes (la même que pour la mise en page)")
+            .help("L'IA qui fait les quiz et les cartes (la même que pour la mise au propre)")
             Button { personalizing = true } label: {
                 Image(systemName: "slider.horizontal.3").uiFont(12).uiFrame(width: 28, height: 28)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line))
@@ -189,7 +189,7 @@ struct StudyView: View {
     private var home: some View {
         VStack(alignment: .leading, spacing: 14) {
             if case .course = scope, allSessions.first?.rewrites.isEmpty == true {
-                Label("Ce cours n'a pas encore de mise en page IA : le quiz et les cartes seront faits à partir de la transcription.",
+                Label("Ce cours n'est pas encore mis au propre : le quiz et les cartes seront faits à partir de la transcription.",
                       systemImage: "info.circle")
                     .uiFont(12).foregroundStyle(.secondary)
             }
@@ -276,7 +276,7 @@ struct StudyView: View {
                 }
             }
             .fixedSize()
-            .help("L'IA qui fait les quiz et les cartes (la même que pour la mise en page)")
+            .help("L'IA qui fait les quiz et les cartes (la même que pour la mise au propre)")
             Button { create(quiz: createQuiz) } label: {
                 HStack(spacing: 5) { Text("Créer"); Image(systemName: "arrow.right").uiFont(10.5, weight: .bold) }
             }

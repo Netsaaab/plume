@@ -79,7 +79,7 @@ struct CourseView: View {
     /// Passage trouvé affiché (dans la liste des passages qui contiennent le mot cherché).
     @State private var matchIndex = 0
     @State private var showMatches = false
-    /// Onglet Mise en page IA : le site d'IA ouvert, le cas échéant.
+    /// Onglet Mise au propre : le site d'IA ouvert, le cas échéant.
     @State private var aiWeb: AIWebTarget?
     /// Recherche dans la mise en page IA (⌘F dans cet onglet).
     @State private var layoutSearching = false
@@ -269,7 +269,7 @@ struct CourseView: View {
             }
             HStack(spacing: 8) {
                 // réviser se fait dans l'onglet Réviser du menu, plus dans le cours
-                SegTabs(options: [(0, "Texte"), (1, "Mise en page IA" + (s.rewrites.isEmpty ? "" : " · \(s.rewrites.count)"))],
+                SegTabs(options: [(0, "Transcription"), (1, "Mise au propre")],
                         selection: $tab)
                 if state.rewritingIDs.contains(s.id), let st = state.rewriteStatus {
                     HStack(spacing: 6) {
@@ -280,7 +280,7 @@ struct CourseView: View {
                 }
                 Spacer(minLength: 8)
                 if tab == 1 {
-                    // onglet Mise en page IA : la consigne, l'IA et le bouton prennent la place des outils du texte
+                    // onglet Mise au propre : la consigne, l'IA et le bouton prennent la place des outils du texte
                     AICourseBar(session: s, web: $aiWeb)
                 } else if tab == 2 {
                     EmptyView()

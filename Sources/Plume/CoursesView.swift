@@ -150,7 +150,7 @@ struct CoursesView: View {
                     }
                 }
                 .uiFrame(width: 70, height: 4)
-                .help("\(done) cours mis en page sur \(all.count)")
+                .help("\(done) cours mis au propre sur \(all.count)")
                 Text("\(Int((Double(done) / Double(max(all.count, 1)) * 100).rounded())) %").uiFont(11).foregroundStyle(.secondary).monospacedDigit()
                     .frame(width: 36 * uiScale, alignment: .trailing)
             }
@@ -159,7 +159,7 @@ struct CoursesView: View {
             }
             .buttonStyle(OutlineButton(compact: true))
             .disabled(done == 0)
-            .help(done == 0 ? "Aucun cours mis en page pour l'instant" : "Toutes les mises en page de la matière, rassemblées")
+            .help(done == 0 ? "Aucun cours mis au propre pour l'instant" : "Tous les cours mis au propre de la matière, rassemblés")
         }
         .uiPadding(.horizontal, 14)
         .uiFrame(height: 50)
@@ -330,7 +330,7 @@ struct CoursesView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "books.vertical").uiFont(14).foregroundStyle(.secondary)
                         Text("Classeur").uiFont(13.5, weight: .semibold)
-                        Text((parts.isEmpty ? "" : parts.joined(separator: ", ") + " · ") + "\(done) cours mis en page sur \(list.count)")
+                        Text((parts.isEmpty ? "" : parts.joined(separator: ", ") + " · ") + "\(done) cours mis au propre sur \(list.count)")
                             .uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 8)
                         GeometryReader { g in
@@ -352,7 +352,7 @@ struct CoursesView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .help("Toutes les mises en page de la matière, rassemblées")
+                .help("Tous les cours mis au propre de la matière, rassemblés")
                 .uiPadding(.bottom, 6)
             }
         }
@@ -449,7 +449,7 @@ struct CourseLine: View {
                 Image(systemName: "sparkle").uiFont(10.5)
                     .foregroundStyle(session.rewrites.isEmpty ? Color.secondary.opacity(0.25) : Color.primary)
                     .uiFrame(width: 16)
-                    .help(session.rewrites.isEmpty ? "Pas encore de mise en page IA" : "Mis en page par l'IA")
+                    .help(session.rewrites.isEmpty ? "Pas encore mis au propre" : "Mis au propre par l'IA")
             }
             .uiPadding(.horizontal, 12)
             .uiFrame(height: 40)
@@ -655,7 +655,7 @@ struct CourseRow: View {
                 .buttonStyle(PressStyle())
                 .foregroundStyle(.secondary)
                 .opacity(hover ? 1 : 0)
-                .help("Mise en page IA de ce cours")
+                .help("Mise au propre de ce cours")
                 Text(Fmt.long(session.duration)).foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
                 Text(Fmt.dayShort.string(from: session.when)).foregroundStyle(.secondary).lineLimit(1).frame(width: 74, alignment: .trailing)
                 CourseStatus(session: session).frame(width: 104, alignment: .trailing)
@@ -745,7 +745,7 @@ struct CourseContextMenu: View {
             Button("À ranger") { state.move(session.id, to: nil) }
         }
         Button("Proposer un nom et un rangement") { state.analyze(session, force: true) }
-        Button("Mise en page IA…") { state.askRewrite([session.id], label: session.title) }
+        Button("Mettre au propre…") { state.askRewrite([session.id], label: session.title) }
         Divider()
         if session.isRead {
             Button("Marquer comme non lu") { setPosition(0) }
@@ -832,7 +832,7 @@ struct FolderContextMenu: View {
         let ids = Set([folder.id] + library.descendants(of: folder.id).map(\.id))
         let courses = library.sessions.filter { $0.subjectID.map(ids.contains) == true && !$0.needsFiling }
         if !courses.isEmpty {
-            Button("Mise en page IA des \(courses.count) cours…") {
+            Button("Mettre au propre les \(courses.count) cours…") {
                 state.askRewrite(courses.map(\.id), label: "\(courses.count) cours de « \(folder.name) »")
             }
         }

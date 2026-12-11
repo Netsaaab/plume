@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// Ce qu'ouvre la fenêtre « Mise en page IA » : un ou plusieurs cours.
+/// Ce qu'ouvre la fenêtre « Mise au propre » : un ou plusieurs cours.
 struct AIWindowPayload: Codable, Hashable {
     var ids: [UUID]
 }
 
-/// Mise en page IA, dans l'app : à gauche le style et l'IA, à droite le cours mis en forme (à copier pour le coller
+/// Mise au propre, dans l'app : à gauche le style et l'IA, à droite le cours mis en forme (à copier pour le coller
 /// à la suite de son cours) ou le site de son IA. Dans la page d'un cours (`inCourse`) ou seule (plusieurs cours).
 struct AIWindowView: View {
     let payload: AIWindowPayload
@@ -67,7 +67,7 @@ struct AIWindowView: View {
             Image(systemName: "sparkles").uiFont(16).foregroundStyle(.purple)
                 .uiFrame(width: 34, height: 34).background(Color.page, in: RoundedRectangle(cornerRadius: 9))
             VStack(alignment: .leading, spacing: 1) {
-                Text("Mise en page IA").uiFont(16, weight: .bold)
+                Text("Mise au propre").uiFont(16, weight: .bold)
                 Text(courses.count > 1 ? "\(courses.count) cours" : current?.title ?? "")
                     .uiFont(12).foregroundStyle(.secondary).lineLimit(1)
             }

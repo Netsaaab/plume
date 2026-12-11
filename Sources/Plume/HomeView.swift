@@ -492,7 +492,7 @@ struct SuggestionCard: View {
                     .buttonStyle(OutlineButton())
                     Button {
                         state.askRewrite([session.id], label: title.isEmpty ? session.title : title)
-                    } label: { Label { Text("Mise en page IA") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) } }
+                    } label: { Label { Text("Mise au propre") } icon: { Image(systemName: "sparkles").foregroundStyle(.purple) } }
                     .buttonStyle(OutlineButton())
                     Spacer()
                     Button("Plus tard") { state.finishedID = nil }

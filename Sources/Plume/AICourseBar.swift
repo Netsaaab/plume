@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Le site d'IA ouvert dans l'onglet Mise en page IA, avec la consigne et le cours prêts à coller.
+/// Le site d'IA ouvert dans l'onglet Mise au propre, avec la consigne et le cours prêts à coller.
 struct AIWebTarget: Equatable {
     var site: FreeChat
     var prompt: String
 }
 
-/// Onglet Mise en page IA d'un cours : dans la barre du cours, la consigne, l'IA et le bouton.
+/// Onglet Mise au propre d'un cours : dans la barre du cours, la consigne, l'IA et le bouton.
 struct AICourseBar: View {
     let session: Session
     @Binding var web: AIWebTarget?
@@ -105,7 +105,7 @@ struct AICourseBar: View {
             } else {
                 Button { go() } label: {
                     HStack(spacing: 5) {
-                        Text(engine == "web" ? "Envoyer à \(site.name)" : "Mettre en page")
+                        Text(engine == "web" ? "Envoyer à \(site.name)" : "Mettre au propre")
                         Image(systemName: "arrow.right").uiFont(10.5, weight: .bold)
                     }
                 }

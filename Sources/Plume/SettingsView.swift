@@ -556,7 +556,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .transcription: return "Langue, micro, différé, nom automatique"
         case .organize: return "Matières, types de séances"
         case .calendar: return "Calendriers du Mac, liens d'agenda"
-        case .ai: return "Mise en page des cours"
+        case .ai: return "Mise au propre des cours"
         case .storage: return "Emplacement, chiffrement"
         }
     }

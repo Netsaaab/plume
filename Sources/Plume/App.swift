@@ -23,7 +23,7 @@ enum Page: Hashable {
         case .live: return "Transcription"
         case .course: return "Cours"
         case .archive(let y): return "Année \(y)"
-        case .ai: return "Mise en page IA"
+        case .ai: return "Mise au propre"
         case .binder: return "Classeur"
         }
     }
@@ -389,7 +389,7 @@ final class AppState: ObservableObject {
     // MARK: - Mise en page par une IA
 
     /// Mode démonstration : une mise en page en cours, pour vérifier la barre du haut.
-    func demoBusy() { rewriteStatus = "Mise en page · IA d'Apple · partie 4/12" }
+    func demoBusy() { rewriteStatus = "Mise au propre · IA d'Apple · partie 4/12" }
 
     func askRewrite(_ ids: [UUID], label: String) {
         let list = ids.filter { library.session($0)?.segments.isEmpty == false }
@@ -405,7 +405,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Cours précédent du même dossier, déjà mis en page, et son plan (les titres de sa mise en page).
+    /// Cours précédent du même dossier, déjà mis au propre, et son plan (les titres de sa mise en page).
     func previousLayout(for id: UUID) -> (title: String, plan: String)? {
         guard let s = library.session(id), let folder = s.subjectID else { return nil }
         let prev = library.laidOutCourses(in: folder).filter { $0.id != id && $0.when < s.when }.last
@@ -423,7 +423,7 @@ final class AppState: ObservableObject {
             var done = 0
             for (n, id) in ids.enumerated() {
                 guard let s = library.session(id), !s.segments.isEmpty else { continue }
-                let prefix = ids.count > 1 ? "Mise en page \(n + 1)/\(ids.count)" : "Mise en page"
+                let prefix = ids.count > 1 ? "Mise au propre \(n + 1)/\(ids.count)" : "Mise au propre"
                 rewriteStatus = "\(prefix) · \(provider.short)…"
                 do {
                     let previous = continuePlan ? previousLayout(for: id)?.plan : nil
@@ -439,7 +439,7 @@ final class AppState: ObservableObject {
                         done += 1
                     }
                 } catch {
-                    notice = "Mise en page impossible : \(error.localizedDescription)"
+                    notice = "Mise au propre impossible : \(error.localizedDescription)"
                     rewritingIDs.subtract(ids)
                     rewriteStatus = nil
                     return
@@ -448,7 +448,7 @@ final class AppState: ObservableObject {
             }
             rewriteStatus = nil
             if done > 0 {
-                notice = done == 1 ? "Mise en page terminée : copie-la et colle-la à la suite de ton cours." : "\(done) cours mis en page."
+                notice = done == 1 ? "Mise au propre terminée : copie-la et colle-la à la suite de ton cours." : "\(done) cours mis au propre."
             }
         }
     }
