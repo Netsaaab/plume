@@ -141,7 +141,7 @@ enum Demo {
         switch page {
         case "courses", "subject": state.page = .courses
         case "calendar": state.page = .calendar
-        case "revise": state.page = .revise
+        case "revise", "create": state.page = .revise
         case "settings": state.page = .settings
         case "sheet":
             state.page = .courses

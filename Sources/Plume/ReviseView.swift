@@ -592,7 +592,10 @@ struct ReviseCreateBar: View {
                 .uiFrame(width: 380)
                 .opaquePopover()
         }
-        .onAppear(perform: pickDefault)
+        .onAppear {
+            pickDefault()
+            if Demo.page == "create" { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { open = true } }
+        }
         .sheet(item: Binding(get: { personalize.map { ReviseSheetTab(id: $0) } }, set: { personalize = $0?.id }), onDismiss: {
             let p = StudyProfiles.active(); prefs = p.prefs; profileName = p.name
         }) { t in StudySheet(tab: t.id) }
