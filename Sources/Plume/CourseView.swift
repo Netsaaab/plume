@@ -323,9 +323,6 @@ struct CourseView: View {
             }
             .uiPadding(.top, 16)
             .uiPadding(.bottom, 12)
-            if tab == 1 && aiChoice == AIStyle.custom.rawValue {
-                AICustomField().uiPadding(.bottom, 10)
-            }
             Rectangle().fill(Color.line).uiHeight(1)
         }
     }
