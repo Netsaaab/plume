@@ -127,15 +127,9 @@ struct HomeView: View {
         panelBox {
             Text("Écouter une application, sans le son").uiFont(14, weight: .semibold)
             HStack(spacing: 8) {
-                Picker("", selection: $appChoice) {
-                    Text("Tout le son du Mac").tag(Int32(-1))
-                    Divider()
-                    ForEach(apps) { a in
-                        Text(a.playing ? "\(a.name) · joue du son" : a.name).tag(a.pid)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
+                ChoiceMenu(selection: $appChoice,
+                           options: [(Int32(-1), "Tout le son du Mac")] + apps.map { a in (a.pid, a.playing ? "\(a.name) · joue du son" : a.name) },
+                           icon: "speaker.wave.2", dividerAfter: [-1])
                 Button { refreshApps() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(OutlineButton(compact: true))
                     .help("Actualiser la liste")

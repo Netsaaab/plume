@@ -180,10 +180,7 @@ struct RewriteSheet: View {
         if engine == "web" {
             HStack(spacing: 10) {
                 Text("Service").uiFont(12.5).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
-                Picker("", selection: $siteRaw) {
-                    ForEach(FreeChat.allCases) { Text($0.name).tag($0.rawValue) }
-                }
-                .labelsHidden().fixedSize()
+                ChoiceMenu(selection: $siteRaw, options: FreeChat.allCases.map { ($0.rawValue, $0.name) })
                 Spacer(minLength: 0)
             }
             Text(embedded

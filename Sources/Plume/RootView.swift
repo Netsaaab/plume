@@ -409,14 +409,9 @@ struct QuickSettings: View {
             }
             .padding(.bottom, 8)
             line("Langue") {
-                Picker("", selection: $localeID) {
-                    if locales.isEmpty { Text("Français").tag("fr-FR") }
-                    ForEach(locales, id: \.self) { l in
-                        Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 140)
+                ChoiceMenu(selection: $localeID,
+                           options: locales.isEmpty ? [("fr-FR", "Français")]
+                                : locales.map { l in (l.identifier(.bcp47), Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier) })
             }
             line("Cours") {
                 Button {

@@ -259,9 +259,12 @@ struct CourseView: View {
             }
             .uiFont(12.5)
             .foregroundStyle(.secondary)
-            TextField("Titre", text: $title)
+            // un long titre passe à la ligne (sur une seule ligne, il était coupé à mi-hauteur)
+            TextField("Titre", text: $title, axis: .vertical)
                 .textFieldStyle(.plain)
                 .uiFont(27, weight: .bold)
+                .lineLimit(1...3)
+                .fixedSize(horizontal: false, vertical: true)
                 .uiPadding(.top, 6)
                 .onSubmit { commitTitle(s) }
             if s.needsFiling, let sug = s.suggestion {

@@ -587,6 +587,7 @@ struct ReviseCreateBar: View {
         .popover(isPresented: $open, arrowEdge: .bottom) {
             Group { if choosing { picker } else { panel } }
                 .uiFrame(width: 380)
+                .opaquePopover()
         }
         .onAppear(perform: pickDefault)
         .sheet(item: Binding(get: { personalize.map { ReviseSheetTab(id: $0) } }, set: { personalize = $0?.id }), onDismiss: {

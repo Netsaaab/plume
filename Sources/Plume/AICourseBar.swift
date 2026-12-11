@@ -66,7 +66,7 @@ struct AICourseBar: View {
             .fixedSize()
             .disabled(running)
             .help("Choisir la consigne, la mise en forme et l'IA, puis mettre ce cours au propre")
-            .popover(isPresented: $open, arrowEdge: .bottom) { panel.uiFrame(width: 470) }
+            .popover(isPresented: $open, arrowEdge: .bottom) { panel.uiFrame(width: 470).opaquePopover() }
         }
         .sheet(item: $configuring, onDismiss: {
             if let p = lastConfigured, p.isReady { engineRaw = p.rawValue }

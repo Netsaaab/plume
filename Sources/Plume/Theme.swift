@@ -519,6 +519,30 @@ struct InfoDot: View {
 
 /// Menu de barre d'outils : même taille, même police et même cadre qu'un bouton secondaire compact
 /// (et il suit l'échelle de l'interface).
+extension View {
+    /// Fond plein pour une petite fenêtre (sinon, en mode sombre, la page se devine à travers).
+    func opaquePopover() -> some View {
+        self.background(Color.page).presentationBackground(Color.page)
+    }
+}
+
+/// Un choix dans une liste, avec le même bouton que les autres menus de Plume (à la place du menu système).
+struct ChoiceMenu<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(Value, String)]
+    var icon: String? = nil
+    /// Lignes de séparation : après ces valeurs.
+    var dividerAfter: Set<Value> = []
+    var body: some View {
+        ToolMenu(icon: icon, title: options.first { $0.0 == selection }?.1 ?? options.first?.1 ?? "") {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                Button((o.0 == selection ? "✓ " : "") + o.1) { selection = o.0 }
+                if dividerAfter.contains(o.0) { Divider() }
+            }
+        }
+    }
+}
+
 struct ToolMenu<Content: View>: View {
     var icon: String? = nil
     let title: String

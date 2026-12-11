@@ -106,35 +106,20 @@ struct SettingsView: View {
                 ThemeOption(value: "system", label: "Comme le Mac", selection: $theme)
             }
             SettingRow(title: "Taille de l'interface", info: "« Suit la fenêtre » : tout grandit quand tu agrandis la fenêtre et rapetisse quand tu la réduis. Sinon, une taille fixe.") {
-                Picker("", selection: $uiScale) {
-                    ForEach(UIScale.choices, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                .labelsHidden().fixedSize()
+                ChoiceMenu(selection: $uiScale, options: UIScale.choices.map { ($0.0, $0.1) })
             }
             SettingRow(title: "Taille du texte des cours", info: "Taille du texte dans la page de lecture d'un cours.") {
-                Picker("", selection: $textSize) {
-                    Text("Petite").tag(0)
-                    Text("Moyenne").tag(1)
-                    Text("Grande").tag(2)
-                }
-                .labelsHidden().fixedSize()
+                ChoiceMenu(selection: $textSize, options: [(0, "Petite"), (1, "Moyenne"), (2, "Grande")])
             }
             SettingRow(title: "Langue des cours", info: "La langue parlée pendant tes cours : la transcription s'y adapte.") {
-                Picker("", selection: $localeID) {
-                    if locales.isEmpty { Text("Français").tag("fr-FR") }
-                    ForEach(locales, id: \.self) { l in
-                        Text(Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier).tag(l.identifier(.bcp47))
-                    }
-                }
-                .labelsHidden().uiFrame(width: 180)
+                ChoiceMenu(selection: $localeID,
+                           options: locales.isEmpty ? [("fr-FR", "Français")]
+                                : locales.map { l in (l.identifier(.bcp47), Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier) })
             }
             SettingRow(title: "Réduction du bruit (micro)",
                        detail: (NoiseMode(rawValue: noiseRaw) ?? .plume).detail,
                        info: "S'applique au prochain enregistrement au micro. Le son des cours en ligne n'est pas touché. Le plus efficace reste de placer le Mac (ou un micro) près du prof.") {
-                Picker("", selection: $noiseRaw) {
-                    ForEach(NoiseMode.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .labelsHidden().fixedSize()
+                ChoiceMenu(selection: $noiseRaw, options: NoiseMode.allCases.map { ($0.rawValue, $0.label) })
             }
             UpdatesRow()
         }
