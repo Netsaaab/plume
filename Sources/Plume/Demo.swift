@@ -146,7 +146,7 @@ enum Demo {
         case "sheet":
             state.page = .courses
             state.finishSheet = true
-        case "rewrite", "rewrite-sheet":
+        case "rewrite", "rewrite-sheet", "polish":
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) {
                 state.courseTabRequest = 1
                 state.page = .course(s.id)

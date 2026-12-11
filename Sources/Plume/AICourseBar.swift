@@ -90,6 +90,11 @@ struct AICourseBar: View {
             // la matière a son profil : on le reprend
             if let p = FormatProfiles.forSubject(subjectID), p != FormatProfiles.activeID { FormatProfiles.activate(p) }
             loadProfiles()
+            if Demo.page == "polish" {
+                choice = AIStyle.custom.rawValue
+                custom = "Tu es un assistant spécialisé dans la condensation de cours de droit pour la révision.\n\nTÂCHE\nRéduis le cours en un texte nettement plus court et parfaitement intelligible : change les phrases, réorganise les idées, supprime les redites.\n\nFORME\nGarde le plan du cours (I, A, 1…). Mets en gras les notions clés et les arrêts. Termine par un encadré « À retenir » de cinq lignes au plus."
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { open = true }
+            }
         }
     }
 
