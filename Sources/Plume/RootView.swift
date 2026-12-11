@@ -200,10 +200,10 @@ struct TopBar: View {
             }
             // onglets au centre de la barre
             HStack(spacing: 2) {
+                tabButton("Réviser", "rectangle.on.rectangle.angled", .revise)
                 tabButton("Mes cours", "list.bullet", .courses)
                 tabButton("Accueil", "house", .home)
                 tabButton("Emploi du temps", "calendar", .calendar)
-                tabButton("Réviser", "rectangle.on.rectangle.angled", .revise)
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: tab)
             .uiPadding(3)
@@ -261,6 +261,8 @@ struct TopBar: View {
         let on = tab == page
         return Button {
             withAnimation(.easeInOut(duration: 0.2)) {
+                // déjà dans Mes cours : un nouveau clic revient à la liste de toutes les matières
+                if page == .courses, state.page == .courses { UserDefaults.standard.set("", forKey: "courses.open") }
                 if page == .home { state.home() } else { state.go(page) }
             }
         } label: {

@@ -357,7 +357,7 @@ struct CoursesView: View {
             }
         }
         if all.isEmpty {
-            Text("Aucun cours ici pour l'instant. Glisse un cours sur cette page, ou range-le depuis « À ranger ».")
+            Text("Aucun cours ici pour l'instant.")
                 .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 6)
         } else {
             // les cours rangés sous le nom de leur sous-dossier ; un clic sur le titre replie (proposition 201)
@@ -367,8 +367,6 @@ struct CoursesView: View {
                 let ids = groups.map(\.0.id)
                 let allFolded = ids.allSatisfy { folded.contains($0.uuidString) }
                 HStack(spacing: 8) {
-                    Text("Un clic sur le titre d'un sous-dossier le replie ; Plume s'en souvient.")
-                        .uiFont(12).foregroundStyle(.secondary)
                     Spacer()
                     Button(allFolded ? "Tout déplier" : "Tout replier") {
                         withAnimation(.easeInOut(duration: 0.18)) { setFolded(ids, !allFolded) }

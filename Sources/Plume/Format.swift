@@ -388,7 +388,6 @@ struct FormatSheet: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Text("S'applique dans Plume et quand tu copies vers Word ou Pages.").uiFont(11.5).foregroundStyle(.secondary)
             Spacer()
             Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
             Button("Enregistrer et utiliser") {

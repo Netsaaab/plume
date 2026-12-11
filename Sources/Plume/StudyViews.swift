@@ -751,8 +751,6 @@ struct CardsPlayer: View {
                 }
                 .disabled(!flipped)
                 .opacity(flipped ? 1 : 0.45)
-                Text("Sous chaque bouton : quand la carte reviendra. Touches 1 à 4. Les délais se règlent dans Personnaliser › Flashcards.")
-                    .uiFont(11.5).foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 8) {
                     Image(systemName: "checkmark.seal").uiFont(30).foregroundStyle(.green)
@@ -976,8 +974,6 @@ struct StudySheet: View {
         row("Consigne") {
             TextField("ex. « des questions comme à l'examen de L2 »", text: $p.quizCustom).modifier(FieldBox())
         }
-        Text("Chaque question a sa correction expliquée et un lien vers le passage du cours.")
-            .uiFont(11.5).foregroundStyle(.secondary).uiPadding(.leading, 120)
     }
 
     @ViewBuilder private var cardRows: some View {
@@ -1002,8 +998,6 @@ struct StudySheet: View {
                     delay("Facile", $p.easyDays, unit: "j", step: 1, range: 1...120)
                     delay("puis ×", $p.growth, unit: "", step: 0.5, range: 1.5...5)
                 }
-                Text("Première fois : ces délais. Ensuite, chaque « Moyen » multiplie l'écart (×\(p.growth.formatted(.number.precision(.fractionLength(0...1))))) ; « Facile » un peu plus ; « À revoir » fait revenir la carte dans la séance.")
-                    .uiFont(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

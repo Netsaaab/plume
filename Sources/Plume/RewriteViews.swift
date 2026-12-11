@@ -425,8 +425,6 @@ struct RewritePanel: View {
                         Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
                         Text(state.rewritingIDs.contains(session.id) ? "Mise au propre en cours…" : "Ce cours n'est pas encore mis au propre.")
                             .uiFont(15, weight: .semibold)
-                        Text("Choisis la consigne et l'IA dans la barre au-dessus.")
-                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .uiPadding(.top, 60)
@@ -452,8 +450,6 @@ struct RewritePanel: View {
             Image(systemName: "sparkles").uiFont(26).foregroundStyle(.secondary)
             Text(state.rewritingIDs.contains(session.id) ? "Mise au propre en cours…" : "Ce cours n'est pas encore mis au propre.")
                 .uiFont(15, weight: .semibold)
-            Text("Choisis la consigne et l'IA dans la barre au-dessus.")
-                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .uiPadding(.top, 60)

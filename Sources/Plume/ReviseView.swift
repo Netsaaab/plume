@@ -272,9 +272,6 @@ struct ReviseView: View {
         HStack(spacing: 8) {
             Text("Par matière").uiFont(13, weight: .semibold)
             Text("\(groups.count)").uiFont(12).foregroundStyle(.secondary)
-            if selecting {
-                Text("· coche des paquets (ou des quiz) à fusionner").uiFont(12).foregroundStyle(.secondary)
-            }
             Spacer(minLength: 8)
             Segments(options: ["Tout", "Cartes", "Quiz"],
                      selection: Binding(get: { ["Tout", "Cartes", "Quiz"][filter] }, set: { filter = ["Tout", "Cartes", "Quiz"].firstIndex(of: $0) ?? 0 }))
