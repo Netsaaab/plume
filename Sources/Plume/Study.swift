@@ -174,14 +174,90 @@ struct StudyProfile: Codable, Identifiable, Equatable {
     var prefs: StudyPrefs
 }
 
+/// Réglages de révision communs à tous les profils (Réglages › Révision) : espacement, recto / verso, tes ajouts.
+struct RevisionSettings: Codable, Equatable {
+    var rhythm = "normal"                      // partiel, normal, long, perso
+    var againMinutes: Double = 1
+    var hardDays: Double = 1
+    var goodDays: Double = 3
+    var easyDays: Double = 7
+    var growth: Double = 2.5
+    var bothWays = false
+    var extraKinds: [String] = []
+    var extraFocus: [String] = []
+    var extraCardKinds: [String] = []
+
+    static let rhythms: [(String, String)] = [("partiel", "Avant un partiel"), ("normal", "Normal"), ("long", "Long terme"), ("perso", "Perso")]
+    /// À revoir (min), Difficile, Moyen, Facile (jours), multiplicateur.
+    static func preset(_ r: String) -> (Double, Double, Double, Double, Double)? {
+        switch r {
+        case "partiel": return (1, 1, 2, 4, 2)
+        case "normal": return (1, 1, 3, 7, 2.5)
+        case "long": return (10, 2, 5, 14, 3)
+        default: return nil
+        }
+    }
+    mutating func apply(_ r: String) {
+        rhythm = r
+        if let p = Self.preset(r) { (againMinutes, hardDays, goodDays, easyDays, growth) = p }
+    }
+
+    private static let key = "revision.settings"
+    static func load() -> RevisionSettings {
+        if let d = UserDefaults.standard.data(forKey: key), let r = try? JSONDecoder().decode(RevisionSettings.self, from: d) { return r }
+        // la première fois : ce qui était réglé dans le profil actif
+        let p = StudyProfiles.rawActive().prefs
+        var r = RevisionSettings()
+        r.againMinutes = p.againMinutes; r.hardDays = p.hardDays; r.goodDays = p.goodDays; r.easyDays = p.easyDays; r.growth = p.growth
+        r.rhythm = rhythms.first { item in
+            guard let v = preset(item.0) else { return false }
+            return v == (p.againMinutes, p.hardDays, p.goodDays, p.easyDays, p.growth)
+        }?.0 ?? "perso"
+        r.bothWays = p.bothWays
+        let all = StudyProfiles.rawAll()
+        r.extraKinds = Array(NSOrderedSet(array: all.flatMap(\.prefs.extraKinds))) as? [String] ?? []
+        r.extraFocus = Array(NSOrderedSet(array: all.flatMap(\.prefs.extraFocus))) as? [String] ?? []
+        r.extraCardKinds = Array(NSOrderedSet(array: all.flatMap(\.prefs.extraCardKinds))) as? [String] ?? []
+        r.save()
+        return r
+    }
+    func save() {
+        if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key) }
+    }
+    /// Un profil, avec les réglages communs par-dessus.
+    func overlay(_ p: StudyPrefs) -> StudyPrefs {
+        var q = p
+        q.againMinutes = againMinutes; q.hardDays = hardDays; q.goodDays = goodDays; q.easyDays = easyDays; q.growth = growth
+        q.bothWays = bothWays
+        q.extraKinds = extraKinds; q.extraFocus = extraFocus; q.extraCardKinds = extraCardKinds
+        q.extraKindsOn = q.extraKindsOn.filter(extraKinds.contains)
+        return q
+    }
+    /// Ce qu'on a ajouté ou retiré dans « Personnaliser » (les pastilles « + ») vaut pour tous les profils.
+    static func absorbExtras(_ p: StudyPrefs) {
+        var r = load()
+        guard r.extraKinds != p.extraKinds || r.extraFocus != p.extraFocus || r.extraCardKinds != p.extraCardKinds else { return }
+        r.extraKinds = p.extraKinds; r.extraFocus = p.extraFocus; r.extraCardKinds = p.extraCardKinds
+        r.save()
+    }
+}
+
 enum StudyProfiles {
     private static let listKey = "study.profiles", activeKey = "study.active"
 
     static func all() -> [StudyProfile] {
+        let g = RevisionSettings.load()
+        return rawAll().map { var p = $0; p.prefs = g.overlay(p.prefs); return p }
+    }
+    static func rawAll() -> [StudyProfile] {
         if let s = UserDefaults.standard.string(forKey: listKey), let d = s.data(using: .utf8),
            let list = try? JSONDecoder().decode([StudyProfile].self, from: d), !list.isEmpty { return list }
         var quick = StudyPrefs(); quick.quizCount = 8; quick.kinds = [.qcm, .vf]; quick.cardCount = 12
         return [StudyProfile(name: "Partiels", prefs: StudyPrefs()), StudyProfile(name: "Révision rapide", prefs: quick)]
+    }
+    static func rawActive() -> StudyProfile {
+        let list = rawAll()
+        return list.first { $0.id == activeID } ?? list[0]
     }
     static var activeID: UUID? { UserDefaults.standard.string(forKey: activeKey).flatMap(UUID.init(uuidString:)) }
     static func active() -> StudyProfile {

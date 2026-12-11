@@ -229,6 +229,9 @@ struct ReviseView: View {
                         Button("Sélectionner") { selecting = true }.buttonStyle(OutlineButton(compact: true))
                             .help("Cocher des paquets ou des quiz pour les fusionner ou les supprimer")
                     }
+                    Button { state.openSettings(.revision) } label: { Image(systemName: "gearshape").uiFont(12.5) }
+                        .buttonStyle(OutlineButton(compact: true))
+                        .help("Réglages de révision : espacement, recto / verso, tes ajouts")
                     ReviseCreateBar(web: $web)
                 }
             }

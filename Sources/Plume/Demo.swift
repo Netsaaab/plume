@@ -157,6 +157,7 @@ enum Demo {
         case "kinds": state.page = .courses
         case "ai", "menu-folder", "menu-course":
             state.page = page == "ai" ? .settings : .courses
+        case "revision-settings": state.openSettings(.revision)
         case "course":
             if let s = state.library.sessions.first(where: { $0.title.hasPrefix("Séance 7") }) { state.page = .course(s.id) }
         default: state.page = .home

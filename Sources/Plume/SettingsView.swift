@@ -90,6 +90,7 @@ struct SettingsView: View {
     private var rightColumn: some View {
         VStack(spacing: 14) {
             AISettingsCard().id(SettingsSection.ai)
+            RevisionSettingsCard().id(SettingsSection.revision)
             storage.id(SettingsSection.storage)
         }
     }
@@ -523,7 +524,7 @@ struct UpdatesRow: View {
 
 /// Thèmes des réglages (page « Plus de réglages »).
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
-    case general, transcription, organize, calendar, ai, storage
+    case general, transcription, organize, calendar, ai, revision, storage
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -532,6 +533,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .organize: return "Rangement"
         case .calendar: return "Emploi du temps"
         case .ai: return "Intelligence artificielle"
+        case .revision: return "Révision"
         case .storage: return "Stockage et confidentialité"
         }
     }
@@ -542,6 +544,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .organize: return "Matières, types de séances"
         case .calendar: return "Calendriers du Mac, liens d'agenda"
         case .ai: return "Mise au propre des cours"
+        case .revision: return "Espacement, recto / verso, tes ajouts"
         case .storage: return "Emplacement, chiffrement"
         }
     }
@@ -552,6 +555,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .organize: return "folder"
         case .calendar: return "calendar"
         case .ai: return "sparkles"
+        case .revision: return "rectangle.on.rectangle.angled"
         case .storage: return "lock"
         }
     }
@@ -562,6 +566,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .organize: return Color(hex: "#f59e0b")
         case .calendar: return Color(hex: "#3b82f6")
         case .ai: return Color(hex: "#8b5cf6")
+        case .revision: return Color(hex: "#047857")
         case .storage: return Color(hex: "#10b981")
         }
     }
@@ -762,5 +767,158 @@ struct KindsSheet: View {
         }
         .uiPadding(22)
         .uiFrame(width: 480)
+    }
+}
+
+// MARK: - Révision (proposition 218) : ce qui vaut pour tous les profils
+
+struct RevisionSettingsCard: View {
+    @State private var r = RevisionSettings.load()
+    @State private var managing = false
+    @State private var profiles = false
+
+    var body: some View {
+        Card {
+            Text("Révision").uiFont(15, weight: .semibold)
+            Text("Espacement des flashcards").uiFont(13.5)
+            Segments(options: RevisionSettings.rhythms.map(\.1),
+                     selection: Binding(get: { RevisionSettings.rhythms.first { $0.0 == r.rhythm }?.1 ?? "Perso" },
+                                        set: { v in if let k = RevisionSettings.rhythms.first(where: { $0.1 == v })?.0 { r.apply(k) } }))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Une carte toujours « Moyen » reviendra :").uiFont(11.5).foregroundStyle(.secondary)
+                RevisionTimeline(first: r.goodDays, growth: r.growth)
+            }
+            HStack(alignment: .top, spacing: 14) {
+                delay("À revoir", Color(hex: "#dc2626"), $r.againMinutes, unit: "min", step: 1, range: 1...60)
+                delay("Difficile", Color(hex: "#d97706"), $r.hardDays, unit: "j", step: 1, range: 1...30)
+                delay("Moyen", Color(hex: "#2563eb"), $r.goodDays, unit: "j", step: 1, range: 1...60)
+                delay("Facile", Color(hex: "#16a34a"), $r.easyDays, unit: "j", step: 1, range: 1...120)
+                delay("puis ×", .secondary, $r.growth, unit: "", step: 0.5, range: 1.5...5)
+            }
+            Rectangle().fill(Color.line).frame(height: 1)
+            SettingRow(title: "Recto / verso", detail: "Aussi dans l'autre sens") {
+                Toggle("", isOn: $r.bothWays).toggleStyle(.switch).labelsHidden().controlSize(.small)
+            }
+            SettingRow(title: "Tes ajouts") {
+                let n = r.extraKinds.count + r.extraFocus.count + r.extraCardKinds.count
+                Button(n == 0 ? "Gérer…" : "\(n) ajout\(n > 1 ? "s" : "") · Gérer…") { managing = true }
+                    .buttonStyle(OutlineButton(compact: true))
+            }
+            SettingRow(title: "Profils de création", detail: "Nombre, difficulté, types, consignes") {
+                Text(StudyProfiles.all().map(\.name).joined(separator: ", ")).uiFont(12.5).foregroundStyle(.secondary).lineLimit(1)
+                Button("Gérer…") { profiles = true }.buttonStyle(OutlineButton(compact: true))
+            }
+        }
+        .onChange(of: r) { _, v in v.save() }
+        .sheet(isPresented: $managing, onDismiss: { r = RevisionSettings.load() }) { ExtrasSheet() }
+        .sheet(isPresented: $profiles, onDismiss: { r = RevisionSettings.load() }) { StudySheet(tab: "Flashcards") }
+    }
+
+    /// « À revoir − 1 + min » ; changer un délai passe en « Perso ».
+    private func delay(_ label: String, _ tint: Color, _ value: Binding<Double>, unit: String, step: Double, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).uiFont(11.5, weight: .semibold).foregroundStyle(tint)
+            HStack(spacing: 4) {
+                HStack(spacing: 0) {
+                    Button { set(value, max(range.lowerBound, value.wrappedValue - step)) } label: { Text("−").uiFrame(width: 20, height: 26) }
+                        .buttonStyle(PressStyle())
+                    Text(value.wrappedValue.formatted(.number.precision(.fractionLength(0...1))))
+                        .font(.system(size: 12.5).monospacedDigit()).uiFrame(width: 30)
+                    Button { set(value, min(range.upperBound, value.wrappedValue + step)) } label: { Text("+").uiFrame(width: 20, height: 26) }
+                        .buttonStyle(PressStyle())
+                }
+                .uiFont(13)
+                .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
+                if !unit.isEmpty { Text(unit).uiFont(11.5).foregroundStyle(.secondary) }
+            }
+        }
+    }
+    private func set(_ b: Binding<Double>, _ v: Double) { b.wrappedValue = v; r.rhythm = "perso" }
+}
+
+/// La frise : quand une carte toujours notée « Moyen » reviendra.
+struct RevisionTimeline: View {
+    let first: Double
+    let growth: Double
+    var body: some View {
+        let gaps = (0..<4).map { first * pow(growth, Double($0)) }
+        let total = gaps.reduce(0, +)
+        GeometryReader { g in
+            let w = g.size.width - 16
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Color.line).frame(height: 2).offset(y: 5)
+                ForEach(0..<5, id: \.self) { i in
+                    let x = i == 0 ? 0 : CGFloat(sqrt(gaps.prefix(i).reduce(0, +) / total)) * w
+                    VStack(spacing: 3) {
+                        Circle().fill(i == 0 ? Color.primary : Color(hex: "#2563eb")).frame(width: 11, height: 11)
+                        Text(i == 0 ? "Aujourd'hui" : "+\(Int(gaps[i - 1].rounded())) j").uiFont(10.5).foregroundStyle(.secondary).fixedSize()
+                    }
+                    .frame(width: 70)
+                    .offset(x: x - 27)
+                }
+            }
+        }
+        .uiFrame(height: 34)
+        .uiPadding(.horizontal, 8)
+    }
+}
+
+/// Tes types de questions, ciblages et types de cartes ajoutés : pour tous les profils.
+struct ExtrasSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var r = RevisionSettings.load()
+    @State private var adding: String?
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Tes ajouts").uiFont(16, weight: .bold)
+            group("Types de questions", "kinds", $r.extraKinds)
+            group("Ciblages", "focus", $r.extraFocus)
+            group("Types de cartes", "cards", $r.extraCardKinds)
+            HStack {
+                Spacer()
+                Button("Terminé") { r.save(); dismiss() }.buttonStyle(PrimaryButton(compact: true)).keyboardShortcut(.defaultAction)
+            }
+        }
+        .uiPadding(20)
+        .uiFrame(width: 520)
+    }
+
+    private func group(_ title: String, _ key: String, _ list: Binding<[String]>) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(title).uiFont(12).foregroundStyle(.secondary).frame(width: 130, alignment: .leading).uiPadding(.top, 5)
+            WrapLayout(spacing: 6, lineSpacing: 6) {
+                ForEach(list.wrappedValue, id: \.self) { c in
+                    HStack(spacing: 6) {
+                        Text(c).uiFont(12).lineLimit(1)
+                        Button { list.wrappedValue.removeAll { $0 == c } } label: { Image(systemName: "xmark").uiFont(8.5, weight: .bold).foregroundStyle(.secondary) }
+                            .buttonStyle(PressStyle()).help("Retirer « \(c) »")
+                    }
+                    .uiPadding(.horizontal, 10).uiFrame(height: 26)
+                    .overlay(Capsule().stroke(Color.line))
+                }
+                if adding == key {
+                    TextField("Nouveau…", text: $text)
+                        .textFieldStyle(.plain).uiFont(12)
+                        .uiPadding(.horizontal, 10).uiFrame(width: 150, height: 26)
+                        .overlay(Capsule().stroke(Color.primary.opacity(0.5)))
+                        .onSubmit {
+                            let t = text.trimmingCharacters(in: .whitespaces)
+                            if !t.isEmpty, !list.wrappedValue.contains(t) { list.wrappedValue.append(t) }
+                            text = ""; adding = nil
+                        }
+                } else {
+                    Button { text = ""; adding = key } label: {
+                        Text("＋ Ajouter").uiFont(12).foregroundStyle(.secondary)
+                            .uiPadding(.horizontal, 10).uiFrame(height: 26)
+                            .overlay(Capsule().stroke(Color.line, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+        }
     }
 }

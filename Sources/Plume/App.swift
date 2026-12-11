@@ -98,6 +98,9 @@ final class AppState: ObservableObject {
         })
         if Demo.isOn { Demo.seed(self) }
         SwipeNav.install(self)
+        NotificationCenter.default.addObserver(forName: .openRevisionSettings, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.openSettings(.revision) }
+        }
         Task { await schedule.sync() }
         Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.schedule.sync() }
@@ -120,6 +123,12 @@ final class AppState: ObservableObject {
         if history.count > 5 { history.removeFirst(history.count - 5) }   // 5 retours en arrière au plus
         forwardStack = []
         page = p
+    }
+
+    /// Les réglages, ouverts sur une partie.
+    func openSettings(_ section: SettingsSection) {
+        settingsSection = section
+        go(.settings)
     }
 
     /// Une matière ouverte dans Mes cours : le retour revient d'abord à la liste (ou au dossier parent).
@@ -678,4 +687,9 @@ struct RewriteTarget: Identifiable {
     let id = UUID()
     let sessionIDs: [UUID]
     let label: String
+}
+
+extension Notification.Name {
+    /// « Ouvrir » dans Personnaliser : Réglages › Révision.
+    static let openRevisionSettings = Notification.Name("plume.openRevisionSettings")
 }

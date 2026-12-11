@@ -799,6 +799,7 @@ struct StudySheet: View {
                 set: { v in if let i = profiles.firstIndex(where: { $0.id == selected }) { profiles[i].name = v } })
     }
     private func keep() { if let i = profiles.firstIndex(where: { $0.id == selected }) { profiles[i].prefs = p } }
+    private func openRevisionSettings() { NotificationCenter.default.post(name: .openRevisionSettings, object: nil) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -840,10 +841,17 @@ struct StudySheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Rectangle().fill(Color.line).frame(height: 1)
             HStack(spacing: 8) {
+                // proposition 220 : ce qui vaut pour tous les profils est dans les réglages
+                Text("Espacement, recto / verso et tes ajouts : dans les réglages de révision").uiFont(12).foregroundStyle(.secondary)
+                Button { keep(); RevisionSettings.absorbExtras(p); StudyProfiles.save(profiles, active: selected); dismiss(); openRevisionSettings() } label: {
+                    Label("Ouvrir", systemImage: "gearshape")
+                }
+                .buttonStyle(OutlineButton(compact: true))
                 Spacer()
                 Button("Annuler") { dismiss() }.buttonStyle(OutlineButton(compact: true)).keyboardShortcut(.cancelAction)
                 Button("Enregistrer et utiliser") {
                     keep()
+                    RevisionSettings.absorbExtras(p)
                     StudyProfiles.save(profiles, active: selected)
                     dismiss()
                 }
@@ -979,26 +987,12 @@ struct StudySheet: View {
     @ViewBuilder private var cardRows: some View {
         countRow(all: $p.cardsAll, count: $p.cardCount, range: 5...200, unit: "cartes")
         row("Cartes") { chips(StudyPrefs.cardChoices, $p.cardKinds, extra: $p.extraCardKinds, addKey: "cards") }
-        row("Recto / verso") { Toggle("Aussi dans l'autre sens (la réponse au recto)", isOn: $p.bothWays).toggleStyle(.checkbox).uiFont(12.5) }
         row("Une carte") {
             Segments(options: ["Courte", "Détaillée"], selection: Binding(get: { p.detailed ? "Détaillée" : "Courte" },
                                                                           set: { p.detailed = $0 == "Détaillée" }))
         }
         row("Consigne") {
             TextField("ex. « toujours citer l'article »", text: $p.cardCustom).modifier(FieldBox())
-        }
-        row("Espacement") {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 14) {
-                    delay("À revoir", $p.againMinutes, unit: "min", step: 1, range: 1...60)
-                    delay("Difficile", $p.hardDays, unit: "j", step: 1, range: 1...30)
-                }
-                HStack(spacing: 14) {
-                    delay("Moyen", $p.goodDays, unit: "j", step: 1, range: 1...60)
-                    delay("Facile", $p.easyDays, unit: "j", step: 1, range: 1...120)
-                    delay("puis ×", $p.growth, unit: "", step: 0.5, range: 1.5...5)
-                }
-            }
         }
     }
 }
