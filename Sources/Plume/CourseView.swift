@@ -535,6 +535,9 @@ struct CourseView: View {
                         Text("Aucun texte.").foregroundStyle(.secondary)
                     }
                 }
+                // les deux affichages partagent les mêmes identifiants de passage : on reconstruit la liste
+                // quand on change, sinon l'ancien affichage reste en place jusqu'au changement de page
+                .id(continuous ? "suite" : "heures")
                 .uiMaxWidth(740)
                 .uiPadding(.horizontal, 14)
                 .uiPadding(.top, 16)
