@@ -602,11 +602,14 @@ struct ReviseCreateBar: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Créer").uiFont(14, weight: .bold)
-            Segments(options: ["Flashcards", "Quiz"],
-                     selection: Binding(get: { createQuiz ? "Quiz" : "Flashcards" }, set: { createQuiz = $0 == "Quiz" }))
-                .uiPadding(.top, 10).uiPadding(.bottom, 6)
+            // proposition 227 : deux tuiles plates, puis trois lignes identiques (icône, mot, choix)
+            HStack(spacing: 8) {
+                kindTile(.deck)
+                kindTile(.quiz)
+            }
+            .uiPadding(.top, 10).uiPadding(.bottom, 6)
             Button { withAnimation(.easeInOut(duration: 0.15)) { choosing = true } } label: {
-                panelRow("Sur", label + (sources.isEmpty ? "" : " (\(sources.count) cours)"), chevron: "chevron.right")
+                panelRow("Sur", label + (sources.isEmpty ? "" : " (\(sources.count) cours)"), icon: "scope", chevron: "chevron.right")
             }
             .buttonStyle(PressStyle())
             Menu {
@@ -618,7 +621,7 @@ struct ReviseCreateBar: View {
                 }
                 Divider()
                 Button("Personnaliser…") { personalize = createQuiz ? "Quiz" : "Flashcards"; open = false }
-            } label: { panelRow("Profil", profileName, chevron: "chevron.up.chevron.down") }
+            } label: { panelRow("Profil", profileName, icon: "slider.horizontal.3", chevron: "chevron.up.chevron.down") }
             .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
             Menu {
                 if !AIProvider.ready.isEmpty {
@@ -633,26 +636,49 @@ struct ReviseCreateBar: View {
                         Button((StudyEngine.isWeb && StudyEngine.site == f ? "✓ " : "") + f.name) { engineRaw = "web"; siteRaw = f.rawValue }
                     }
                 }
-            } label: { panelRow("IA", StudyEngine.name, chevron: "chevron.up.chevron.down") }
+            } label: { panelRow("IA", StudyEngine.name, icon: "sparkles", chevron: "chevron.up.chevron.down") }
             .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
             .help("L'IA qui fait les quiz et les cartes (la même que pour la mise au propre)")
-            HStack {
-                Spacer()
-                Button { open = false; create() } label: {
-                    HStack(spacing: 5) { Text("Créer"); Image(systemName: "arrow.right").uiFont(10.5, weight: .bold) }
+            Button { open = false; create() } label: {
+                HStack(spacing: 5) {
+                    Text(createQuiz ? "Créer un quiz" : "Créer des flashcards")
+                    Image(systemName: "arrow.right").uiFont(10.5, weight: .bold)
                 }
-                .buttonStyle(PrimaryButton(compact: true))
-                .keyboardShortcut(.defaultAction)
-                .disabled(busy || sources.isEmpty)
+                .frame(maxWidth: .infinity)
             }
-            .uiPadding(.top, 12)
+            .buttonStyle(PrimaryButton())
+            .keyboardShortcut(.defaultAction)
+            .disabled(busy || sources.isEmpty)
+            .uiPadding(.top, 14)
         }
         .uiPadding(14)
     }
 
-    private func panelRow(_ k: String, _ v: String, chevron: String) -> some View {
+    /// Flashcards (vert) ou Quiz (indigo), comme les tuiles de la page.
+    private func kindTile(_ kind: ReviseItem.Kind) -> some View {
+        let on = (kind == .quiz) == createQuiz
+        let ink = kind == .deck ? ReviseTile.cardInk : ReviseTile.quizInk
+        return Button { createQuiz = kind == .quiz } label: {
+            HStack(spacing: 9) {
+                ReviseKindIcon(kind: kind)
+                Text(kind == .deck ? "Flashcards" : "Quiz").uiFont(13, weight: .semibold)
+                    .foregroundStyle(on ? ink : Color.primary)
+                Spacer(minLength: 0)
+            }
+            .uiPadding(.horizontal, 11)
+            .uiFrame(height: 46)
+            .frame(maxWidth: .infinity)
+            .background(on ? (kind == .deck ? ReviseTile.cardBg : ReviseTile.quizBg) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? ink : Color.line, lineWidth: on ? 1.5 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func panelRow(_ k: String, _ v: String, icon: String, chevron: String) -> some View {
         HStack(spacing: 8) {
-            Text(k).uiFont(12).foregroundStyle(.secondary).frame(width: 56 * uiScale, alignment: .leading)
+            Image(systemName: icon).uiFont(11.5).foregroundStyle(.secondary).frame(width: 18 * uiScale)
+            Text(k).uiFont(12).foregroundStyle(.secondary).frame(width: 52 * uiScale, alignment: .leading)
             Text(v).uiFont(13).foregroundStyle(.primary).lineLimit(1)
             Spacer(minLength: 6)
             Image(systemName: chevron).uiFont(9.5, weight: .semibold).foregroundStyle(.tertiary)
