@@ -187,6 +187,10 @@ struct ReviseView: View {
             }
         }
         .onChange(of: state.studyRevision) { _, _ in refresh += 1 }
+        .onChange(of: state.reselectTick) { _, _ in
+            guard state.reselectedTab == .revise else { return }
+            withAnimation(.easeInOut(duration: 0.2)) { mode = .home; web = nil; selecting = false; picked = [] }
+        }
         .sheet(isPresented: $merging) {
             MergeSheet(items: picked.compactMap(find)) { name, keep in
                 merge(picked.compactMap(find), name: name, keepOld: keep)

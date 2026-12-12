@@ -125,6 +125,10 @@ final class AppState: ObservableObject {
         page = p
     }
 
+    /// Un nouveau clic sur le menu où l'on est déjà : chaque page revient à son début.
+    @Published var reselectTick = 0
+    var reselectedTab: Page?
+
     /// Les réglages, ouverts sur une partie.
     func openSettings(_ section: SettingsSection) {
         settingsSection = section

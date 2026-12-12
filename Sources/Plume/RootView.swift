@@ -261,9 +261,14 @@ struct TopBar: View {
         let on = tab == page
         return Button {
             withAnimation(.easeInOut(duration: 0.2)) {
-                // déjà dans Mes cours : un nouveau clic revient à la liste de toutes les matières
-                if page == .courses, state.page == .courses { UserDefaults.standard.set("", forKey: "courses.open") }
-                if page == .home { state.home() } else { state.go(page) }
+                // venant d'un autre menu : on retrouve l'endroit où on l'avait laissé ;
+                // déjà dans ce menu : un nouveau clic revient à sa page principale
+                if on {
+                    if page == .courses { UserDefaults.standard.set("", forKey: "courses.open") }
+                    state.reselectedTab = page
+                    state.reselectTick += 1
+                }
+                if page == .home { state.home() } else if state.page != page || on { state.go(page) }
             }
         } label: {
             Label(title, systemImage: icon)

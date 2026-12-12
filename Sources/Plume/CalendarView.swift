@@ -38,6 +38,10 @@ struct CalendarView: View {
         .uiPadding(.top, 6)
         .uiPadding(.bottom, 16)
         .task { await schedule.sync() }
+        // un nouveau clic sur « Emploi du temps » revient à la semaine en cours
+        .onChange(of: state.reselectTick) { _, _ in
+            if state.reselectedTab == .calendar { withAnimation(.easeInOut(duration: 0.2)) { weekStart = CalendarView.monday(of: Date()) } }
+        }
         .fileImporter(isPresented: Binding(get: { importFor != nil }, set: { if !$0 { importFor = nil } }),
                       allowedContentTypes: [.audiovisualContent, .audio, .movie]) { result in
             if case .success(let url) = result, let e = importFor {
