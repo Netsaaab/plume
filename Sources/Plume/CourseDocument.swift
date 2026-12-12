@@ -373,6 +373,8 @@ enum RichText {
     static func rtf(_ doc: NSAttributedString) -> String {
         var fonts: [String] = []
         var colors: [String] = []
+        /// Police, taille et gras de chaque niveau de titre, pour décrire nos styles de titre.
+        var headingLook: [Int: (Int, Int, Bool)] = [:]
         func fontIndex(_ name: String) -> Int {
             if let i = fonts.firstIndex(of: name) { return i }
             fonts.append(name); return fonts.count - 1
@@ -409,9 +411,15 @@ enum RichText {
             var content = pr
             if content.length > 0, ns.character(at: NSMaxRange(content) - 1) == 10 { content.length -= 1 }
             let ps = (doc.attribute(.paragraphStyle, at: pr.location, effectiveRange: nil) as? NSParagraphStyle) ?? .default
-            var p = "\\pard\\plain\\sb0\\sa0"
+            // l'espace avant / après de Plume, rien de plus (Word ajoute sinon celui de ses propres styles)
+            var p = "\\pard\\plain\\sb\(tw(ps.paragraphSpacingBefore))\\sa\(tw(ps.paragraphSpacing))"
             let heading = content.length > 0 ? doc.attribute(headingLevel, at: content.location, effectiveRange: nil) as? Int : nil
-            if let h = heading { p += "\\s\(h)\\outlinelevel\(h - 1)" }
+            if let h = heading {
+                p += "\\s\(h)\\outlinelevel\(h - 1)\\keepn"
+                if headingLook[h] == nil, let f = doc.attribute(.font, at: content.location, effectiveRange: nil) as? NSFont {
+                    headingLook[h] = (fontIndex(f.familyName ?? "Helvetica"), Int((f.pointSize * 2).rounded()), f.fontDescriptor.symbolicTraits.contains(.bold))
+                }
+            }
             switch ps.alignment {
             case .justified: p += "\\qj"
             case .center: p += "\\qc"
@@ -422,7 +430,8 @@ enum RichText {
                 p += "\\li\(tw(ps.headIndent))\\fi\(tw(ps.firstLineHeadIndent - ps.headIndent))"
                 if ps.headIndent > ps.firstLineHeadIndent { p += "\\tx\(tw(ps.headIndent))" }
             }
-            if ps.lineHeightMultiple > 1.01 { p += "\\sl\(Int((240 * ps.lineHeightMultiple).rounded()))\\slmult1" }
+            // interligne toujours écrit : sinon Word prend celui de son style Normal (1,08)
+            p += "\\sl\(Int((240 * max(ps.lineHeightMultiple, 1)).rounded()))\\slmult1"
             if let block = ps.textBlocks.first {
                 let c = colorIndex(block.borderColor(for: .minY) ?? .gray)
                 for side in ["t", "l", "b", "r"] { p += "\\brdr\(side)\\brdrs\\brdrw10\\brsp100\\brdrcf\(c)" }
@@ -468,8 +477,13 @@ enum RichText {
             loc = max(NSMaxRange(pr), loc + 1)
         }
         let fontTable = fonts.enumerated().map { "{\\f\($0.offset)\\fnil \(esc($0.element));}" }.joined()
-        // styles de titre : Word les reconnaît comme ses « Titre 1… » (volet de navigation, table des matières)
-        let styles = "{\\stylesheet{\\s0 Normal;}" + (1...6).map { "{\\s\($0)\\outlinelevel\($0 - 1)\\sbasedon0\\snext0 heading \($0);}" }.joined() + "}"
+        // styles de titre à nous (« Plume titre 1… ») : ils gardent la police et l'espacement de Plume ; avec « heading 1 »,
+        // Word prenait sa police de titre et son espace avant. Le niveau de plan reste : volet de navigation, table des matières.
+        let styles = "{\\stylesheet{\\s0 Normal;}" + (1...6).map { h -> String in
+            var d = "\\s\(h)\\outlinelevel\(h - 1)\\sbasedon0\\snext0\\keepn\\sb0\\sa0"
+            if let l = headingLook[h] { d += "\\f\(l.0)\\fs\(l.1)" + (l.2 ? "\\b" : "") }
+            return "{" + d + " Plume titre \(h);}"
+        }.joined() + "}"
         return "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl\(fontTable)}{\\colortbl;\(colors.joined())}\(styles)\n" + body + "}"
     }
 
@@ -496,33 +510,14 @@ enum RichText {
             guard p.length > 0, let ps = p.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle else { return false }
             return !ps.textBlocks.isEmpty
         }
+        // chaque paragraphe garde l'espace avant / après qu'il a dans Plume : ni lignes vides ajoutées, ni espace en plus
         let out = NSMutableAttributedString()
-        for (i, p) in paragraphs.enumerated() {
-            let m = NSMutableAttributedString(attributedString: p)
-            m.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: m.length)) { v, r, _ in
-                let ps = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-                ps.paragraphSpacing = 0
-                ps.paragraphSpacingBefore = 0
-                m.addAttribute(.paragraphStyle, value: ps, range: r)
-            }
-            out.append(m)
-            let style = m.length > 0 ? m.attribute(.paragraphStyle, at: m.length - 1, effectiveRange: nil) : nil
-            let attrs: [NSAttributedString.Key: Any] = style.map { [.paragraphStyle: $0] } ?? [:]
+        for p in paragraphs {
+            out.append(p)
+            let style = p.length > 0 ? p.attribute(.paragraphStyle, at: p.length - 1, effectiveRange: nil) : nil
+            var attrs: [NSAttributedString.Key: Any] = style.map { [.paragraphStyle: $0] } ?? [:]
+            if p.length > 0, let f = p.attribute(.font, at: p.length - 1, effectiveRange: nil) { attrs[.font] = f }
             out.append(NSAttributedString(string: "\n", attributes: attrs))
-            // une ligne vide entre deux paragraphes (sauf entre deux éléments de liste ou dans un même cadre)
-            if i + 1 < paragraphs.count {
-                let next = paragraphs[i + 1]
-                let together = (isList(p) && isList(next)) || (inBox(p) && inBox(next))
-                if !together {
-                    var plainStyle: [NSAttributedString.Key: Any] = [:]
-                    if let ps = style as? NSParagraphStyle, let c = ps.mutableCopy() as? NSMutableParagraphStyle {
-                        c.textBlocks = []
-                        plainStyle[.paragraphStyle] = c
-                    }
-                    if let f = m.attribute(.font, at: max(0, m.length - 1), effectiveRange: nil) { plainStyle[.font] = f }
-                    out.append(NSAttributedString(string: "\n", attributes: plainStyle))
-                }
-            }
         }
         return out
     }

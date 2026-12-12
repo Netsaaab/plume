@@ -619,17 +619,24 @@ struct ReviseCreateBar: View {
                 panelRow("Sur", label + (sources.isEmpty ? "" : " (\(sources.count) cours)"), icon: "scope", chevron: "chevron.right")
             }
             .buttonStyle(PressStyle())
-            Menu {
+            ProfileRow(label: "Profil", value: profileName, icon: "slider.horizontal.3",
+                       settingsHelp: "Réglages de ce profil", newHelp: "Nouveau profil", lineBelow: true,
+                       onSettings: { personalize = createQuiz ? "Quiz" : "Flashcards"; open = false },
+                       onNew: {
+                           var list = StudyProfiles.rawAll()
+                           let n = StudyProfile(name: "Nouveau profil", prefs: StudyProfiles.rawActive().prefs)
+                           list.append(n)
+                           StudyProfiles.save(list, active: n.id)
+                           prefs = StudyProfiles.active().prefs; profileName = n.name
+                           personalize = createQuiz ? "Quiz" : "Flashcards"; open = false
+                       }) {
                 ForEach(StudyProfiles.all()) { p in
                     Button((p.name == profileName ? "✓ " : "") + p.name) {
                         StudyProfiles.save(StudyProfiles.all(), active: p.id)
                         prefs = p.prefs; profileName = p.name
                     }
                 }
-                Divider()
-                Button("Personnaliser…") { personalize = createQuiz ? "Quiz" : "Flashcards"; open = false }
-            } label: { panelRow("Profil", profileName, icon: "slider.horizontal.3", chevron: "chevron.up.chevron.down") }
-            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+            }
             Menu {
                 if !AIProvider.ready.isEmpty {
                     Section("Prêtes") {

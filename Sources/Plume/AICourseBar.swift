@@ -135,18 +135,27 @@ struct AICourseBar: View {
                 Text(style.subtitle).uiFont(11.5).foregroundStyle(.secondary).lineLimit(2).uiPadding(.top, 8)
             }
             VStack(spacing: 0) {
-                Menu {
+                // proposition 245 : ⚙ (réglages du profil) et ＋ (nouveau profil) juste avant le chevron
+                ProfileRow(label: "Forme", value: profiles.first { $0.id == activeProfile }?.name ?? "Par défaut", icon: "paintbrush",
+                           settingsHelp: "Réglages de cette mise en forme", newHelp: "Nouvelle mise en forme",
+                           onSettings: { open = false; formatting = true },
+                           onNew: {
+                               var list = FormatProfiles.all()
+                               let base = FormatProfiles.active()?.prefs ?? FormatPrefs.current
+                               let n = FormatProfile(name: "Nouvelle mise en forme", prefs: base)
+                               list.append(n)
+                               FormatProfiles.save(list, active: n.id)
+                               FormatProfiles.activate(n.id, forSubject: subjectID)
+                               loadProfiles()
+                               open = false; formatting = true
+                           }) {
                     ForEach(profiles) { p in
                         Button((p.id == activeProfile ? "✓ " : "") + p.name) {
                             FormatProfiles.activate(p.id, forSubject: subjectID)
                             activeProfile = p.id
                         }
                     }
-                    Divider()
-                    Button("Modifier la mise en forme…") { open = false; formatting = true }
-                } label: { row("Forme", profiles.first { $0.id == activeProfile }?.name ?? "Par défaut", icon: "paintbrush") }
-                .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
-                .help("Surligner, encadrer, couleurs, plan, police")
+                }
                 Menu {
                     if !AIProvider.ready.isEmpty {
                         Section("Prêtes") {
@@ -499,5 +508,57 @@ struct HoverNote: View {
                 Text(text).uiFont(12.5).fixedSize(horizontal: false, vertical: true)
                     .uiPadding(12).frame(width: 280, alignment: .leading)
             }
+    }
+}
+
+
+/// Une ligne de choix de profil (proposition 245) : le menu, puis ⚙ et ＋, et le chevron tout à droite comme les autres lignes.
+struct ProfileRow<Items: View>: View {
+    let label: String
+    let value: String
+    let icon: String
+    var settingsHelp = "Réglages du profil"
+    var newHelp = "Nouveau profil"
+    /// Filet sous la ligne (fenêtre Créer) plutôt qu'au-dessus (fenêtre Mettre au propre).
+    var lineBelow = false
+    var onSettings: () -> Void
+    var onNew: () -> Void
+    @ViewBuilder var items: () -> Items
+    @Environment(\.uiScale) private var uiScale
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Menu { items() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: icon).uiFont(11.5).foregroundStyle(.secondary).frame(width: 18 * uiScale)
+                    Text(label).uiFont(12).foregroundStyle(.secondary).frame(width: 52 * uiScale, alignment: .leading)
+                    Text(value).uiFont(13).foregroundStyle(.primary).lineLimit(1)
+                    Spacer(minLength: 6)
+                }
+                .uiFrame(height: 38)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+            square("gearshape", settingsHelp, onSettings)
+            square("plus", newHelp, onNew)
+            Menu { items() } label: {
+                Image(systemName: "chevron.up.chevron.down").uiFont(9.5, weight: .semibold).foregroundStyle(.tertiary)
+                    .uiFrame(width: 14, height: 38).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(PressStyle()).menuIndicator(.hidden)
+        }
+        .overlay(alignment: lineBelow ? .bottom : .top) { Rectangle().fill(Color.line).frame(height: 1) }
+    }
+
+    private func square(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).uiFont(10.5, weight: .semibold).foregroundStyle(.secondary)
+                .uiFrame(width: 24, height: 24)
+                .background(Color.page, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help(help)
     }
 }
