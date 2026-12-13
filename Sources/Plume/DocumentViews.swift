@@ -14,14 +14,17 @@ struct FileBadge: View {
                 .fill(Color.page)
                 .overlay(RoundedRectangle(cornerRadius: 4 * scale).stroke(Color.primary.opacity(0.18)))
             Text(doc.badge)
-                .font(.system(size: 6.5 * scale, weight: .heavy))
+                .font(.system(size: 6 * scale, weight: .heavy))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 2.5 * scale)
+                .padding(.horizontal, 2 * scale)
                 .padding(.vertical, 0.5 * scale)
                 .background(doc.badgeColor, in: RoundedRectangle(cornerRadius: 2 * scale))
                 .padding(.bottom, 3.5 * scale)
         }
-        .uiFrame(width: 20 * scale, height: 25 * scale)
+        .uiFrame(width: 22 * scale, height: 26 * scale)
     }
 }
 
@@ -107,7 +110,7 @@ struct ToFileIcon: View {
             Image(systemName: "waveform")
                 .uiFont(10.5, weight: .semibold)
                 .foregroundStyle(.secondary)
-                .uiFrame(width: 20, height: 25)
+                .uiFrame(width: 22, height: 26)
                 .background(Color.page, in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.primary.opacity(0.18)))
         }
