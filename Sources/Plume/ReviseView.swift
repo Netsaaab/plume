@@ -126,6 +126,9 @@ struct ReviseView: View {
     @AppStorage("revise.filter") private var filter = 0          // 0 tout, 1 cartes, 2 quiz
     @AppStorage("revise.sort") private var sort = 0              // 0 à réviser d'abord, 1 plus récents, 2 alphabétique
     @AppStorage("revise.collapsed") private var collapsedRaw = ""
+    /// Matières masquées dans la liste (filtre « Matières »).
+    @AppStorage("revise.hidden") private var hiddenRaw = ""
+    private var hidden: Set<String> { Set(hiddenRaw.split(separator: ",").map(String.init)) }
     @State private var selecting = false
     @State private var picked: Set<UUID> = []
     @State private var merging = false
@@ -144,6 +147,8 @@ struct ReviseView: View {
         _ = refresh
         return library.roots.map { ($0, Revise.items($0, library: library)) }.filter { !$0.1.isEmpty }
     }
+    /// Les matières affichées dans la liste (les tuiles du haut comptent tout).
+    private var shownGroups: [(Subject, [ReviseItem])] { groups.filter { !hidden.contains($0.0.id.uuidString) } }
     private var everything: [ReviseItem] { groups.flatMap(\.1) }
     private func find(_ id: UUID) -> ReviseItem? { everything.first { $0.id == id } }
 
@@ -263,7 +268,7 @@ struct ReviseView: View {
                     .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.top, 10)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(groups.enumerated()), id: \.element.0.id) { i, g in
+                    ForEach(Array(shownGroups.enumerated()), id: \.element.0.id) { i, g in
                         groupView(g.0, g.1, first: i == 0)
                     }
                 }
@@ -277,8 +282,27 @@ struct ReviseView: View {
 
     private var listHeader: some View {
         HStack(spacing: 8) {
-            Text("Par matière").uiFont(13, weight: .semibold)
-            Text("\(groups.count)").uiFont(12).foregroundStyle(.secondary)
+            let gs = groups
+            let visible = gs.filter { !hidden.contains($0.0.id.uuidString) }
+            ToolMenu(icon: "line.3.horizontal.decrease",
+                     title: visible.count == gs.count ? "Toutes les matières" : visible.count == 1 ? visible[0].0.name : "\(visible.count) matières sur \(gs.count)") {
+                Button("Toutes les matières") { hiddenRaw = "" }
+                Divider()
+                ForEach(gs, id: \.0.id) { g in
+                    let on = !hidden.contains(g.0.id.uuidString)
+                    Button((on ? "✓ " : "    ") + g.0.name) {
+                        var h = hidden
+                        if on { h.insert(g.0.id.uuidString) } else { h.remove(g.0.id.uuidString) }
+                        // au moins une matière reste affichée
+                        if h.count < gs.count { hiddenRaw = h.sorted().joined(separator: ",") }
+                    }
+                }
+                Divider()
+                ForEach(gs, id: \.0.id) { g in
+                    Button("Seulement \(g.0.name)") { hiddenRaw = gs.filter { $0.0.id != g.0.id }.map { $0.0.id.uuidString }.joined(separator: ",") }
+                }
+            }
+            .help("Choisir les matières à afficher")
             Spacer(minLength: 8)
             Segments(options: ["Tout", "Cartes", "Quiz"],
                      selection: Binding(get: { ["Tout", "Cartes", "Quiz"][filter] }, set: { filter = ["Tout", "Cartes", "Quiz"].firstIndex(of: $0) ?? 0 }))
@@ -288,7 +312,7 @@ struct ReviseView: View {
                 Button((sort == 2 ? "✓ " : "") + "Ordre alphabétique") { sort = 2 }
             }
             .fixedSize()
-            let allFolded = groups.allSatisfy { collapsed.contains($0.0.id.uuidString) }
+            let allFolded = shownGroups.allSatisfy { collapsed.contains($0.0.id.uuidString) }
             Button(allFolded ? "Tout déplier" : "Tout replier") {
                 collapsedRaw = allFolded ? "" : groups.map { $0.0.id.uuidString }.joined(separator: ",")
             }

@@ -533,12 +533,29 @@ struct ChoiceMenu<Value: Hashable>: View {
     var icon: String? = nil
     /// Lignes de séparation : après ces valeurs.
     var dividerAfter: Set<Value> = []
+    /// Sans cadre, en texte gris (lignes du panneau rapide, comme « Autre dossier › »).
+    var plain = false
     var body: some View {
-        ToolMenu(icon: icon, title: options.first { $0.0 == selection }?.1 ?? options.first?.1 ?? "") {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
-                Button((o.0 == selection ? "✓ " : "") + o.1) { selection = o.0 }
-                if dividerAfter.contains(o.0) { Divider() }
+        let title = options.first { $0.0 == selection }?.1 ?? options.first?.1 ?? ""
+        if plain {
+            Menu { items } label: {
+                HStack(spacing: 4) {
+                    Text(title).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        } else {
+            ToolMenu(icon: icon, title: title) { items }
+        }
+    }
+    @ViewBuilder private var items: some View {
+        ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+            Button((o.0 == selection ? "✓ " : "") + o.1) { selection = o.0 }
+            if dividerAfter.contains(o.0) { Divider() }
         }
     }
 }

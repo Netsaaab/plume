@@ -416,7 +416,8 @@ struct QuickSettings: View {
             line("Langue") {
                 ChoiceMenu(selection: $localeID,
                            options: locales.isEmpty ? [("fr-FR", "Français")]
-                                : locales.map { l in (l.identifier(.bcp47), Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier) })
+                                : locales.map { l in (l.identifier(.bcp47), Locale.current.localizedString(forIdentifier: l.identifier)?.capitalized ?? l.identifier) },
+                           plain: true)
             }
             line("Cours") {
                 Button {

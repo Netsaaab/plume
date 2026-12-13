@@ -823,11 +823,12 @@ struct RevisionSettingsCard: View {
                     Button { set(value, max(range.lowerBound, value.wrappedValue - step)) } label: { Text("−").uiFrame(width: 20, height: 26) }
                         .buttonStyle(PressStyle())
                     Text(value.wrappedValue.formatted(.number.precision(.fractionLength(0...1))))
-                        .font(.system(size: 12.5).monospacedDigit()).uiFrame(width: 30)
+                        .uiFont(13, weight: .medium).monospacedDigit().uiFrame(width: 30)
                     Button { set(value, min(range.upperBound, value.wrappedValue + step)) } label: { Text("+").uiFrame(width: 20, height: 26) }
                         .buttonStyle(PressStyle())
                 }
-                .uiFont(13)
+                .uiFont(12, weight: .medium)
+                .foregroundStyle(.secondary)
                 .background(Color.page, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.line))
                 if !unit.isEmpty { Text(unit).uiFont(11.5).foregroundStyle(.secondary) }
