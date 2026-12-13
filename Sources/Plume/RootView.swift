@@ -301,6 +301,15 @@ struct NoticeBanner: View {
         if let n = state.notice {
             HStack(spacing: 10) {
                 Text(n).uiFont(13)
+                if let a = state.noticeAction, a.message == n {
+                    Button {
+                        a.run()
+                        withAnimation { state.notice = nil }
+                    } label: {
+                        Text(a.label).uiFont(13, weight: .semibold).underline()
+                    }
+                    .buttonStyle(PressStyle())
+                }
                 Button { state.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(PressStyle()).foregroundStyle(.secondary)
             }
             .uiPadding(.horizontal, 16)

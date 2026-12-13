@@ -316,7 +316,7 @@ struct AICourseBar: View {
 
     private func go() {
         if engine == "web" {
-            let text = session.segments.map(\.text).joined(separator: " ")
+            let text = session.isDocument ? session.documentMarkdown : session.segments.map(\.text).joined(separator: " ")
             let prompt = FreeChat.rewritePrompt(style: style, custom: custom, text: text, title: session.title,
                                                 previousPlan: continuePlan ? previous?.plan : nil)
             NSPasteboard.general.clearContents()

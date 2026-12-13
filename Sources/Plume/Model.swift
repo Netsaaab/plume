@@ -179,6 +179,8 @@ struct Session: Codable, Identifiable, Hashable {
     var quizzes: [Quiz] = []
     var decks: [Deck] = []
     var archive: String?                // année archivée, nil = année en cours
+    /// Cours importé d'un document (PDF, Word…) : le fichier suivi et la forme du texte.
+    var document: ImportedDoc?
 
     init(title: String, source: SourceKind, sourceName: String = "", speed: Double = 1,
          locale: String = "fr-FR", status: Status = .done) {
@@ -193,7 +195,7 @@ struct Session: Codable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, title, folder, created, source, sourceName, speed, locale, duration, segments, audioFile, status
         case subjectID, kind, recordedAt, eventID, needsFiling, suggestion, analyzing, themes, lastPosition, rewrites, archive
-        case quizzes, decks
+        case quizzes, decks, document
     }
 
     init(from d: Decoder) throws {
@@ -223,6 +225,7 @@ struct Session: Codable, Identifiable, Hashable {
         archive = try? c.decodeIfPresent(String.self, forKey: .archive)
         quizzes = (try? c.decodeIfPresent([Quiz].self, forKey: .quizzes)) ?? []
         decks = (try? c.decodeIfPresent([Deck].self, forKey: .decks)) ?? []
+        document = try? c.decodeIfPresent(ImportedDoc.self, forKey: .document)
     }
 
     /// Moment du cours : l'heure réelle si on la connaît, sinon la date de transcription.
@@ -233,7 +236,8 @@ struct Session: Codable, Identifiable, Hashable {
     }
 
     var plainText: String {
-        segments.map { "[\(Fmt.stamp($0))] \($0.text)" }.joined(separator: "\n\n")
+        if document != nil { return documentMarkdown }
+        return segments.map { "[\(Fmt.stamp($0))] \($0.text)" }.joined(separator: "\n\n")
     }
 
     var fullText: String { segments.map(\.text).joined(separator: " ") }

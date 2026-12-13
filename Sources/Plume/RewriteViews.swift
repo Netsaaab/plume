@@ -215,7 +215,7 @@ struct RewriteSheet: View {
 
     private func webPrompt() -> String? {
         guard let id = target.sessionIDs.first, let s = library.session(id) else { return nil }
-        let text = s.segments.map(\.text).joined(separator: " ")
+        let text = s.isDocument ? s.documentMarkdown : s.segments.map(\.text).joined(separator: " ")
         return FreeChat.rewritePrompt(style: style ?? .detailed, custom: custom, text: text, title: s.title,
                                       previousPlan: continuePlan ? previous?.plan : nil)
     }

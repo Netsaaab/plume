@@ -89,6 +89,9 @@ struct CourseView: View {
     @AppStorage(Pref.showStamps) private var showStamps = false
     /// Lecture : le texte à la suite, en paragraphes, sans découpage par l'heure des passages.
     @AppStorage("reader.continuous") private var continuous = false
+    /// Document importé : ses pages (PDF) plutôt que son texte.
+    @AppStorage("doc.pages") private var docPages = false
+    @Environment(\.uiScale) private var uiScaleValue
 
     private var session: Session? {
         if let s = controller.session, s.id == id, s.status == .running { return s }
@@ -169,6 +172,17 @@ struct CourseView: View {
                         .uiPadding(.bottom, aiWeb == nil ? 10 : 18)
                         .frame(maxWidth: .infinity)
                         .transition(.opacity)
+                } else if s.isDocument, docPages, let pdf = DocFiles.pdfURL(s) {
+                    // les pages du PDF, avec les vignettes
+                    PDFPagesView(url: pdf)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.line))
+                        .uiMaxWidth(900)
+                        .uiPadding(.horizontal, 24)
+                        .uiPadding(.top, 14)
+                        .uiPadding(.bottom, 18)
+                        .frame(maxWidth: .infinity)
+                        .transition(.opacity)
                 } else {
                     transcript(s, color: color)
                         .overlay(alignment: .bottom) {
@@ -186,6 +200,7 @@ struct CourseView: View {
         }
         .task(id: s.id) {
             title = s.title
+            if s.isDocument { state.checkDocuments(only: s.id) }
             if let t = state.courseTabRequest { tab = t; state.courseTabRequest = nil }
             if !state.findText.isEmpty {
                 find = state.findText
@@ -252,6 +267,14 @@ struct CourseView: View {
             HStack(spacing: 7) {
                 RoundedRectangle(cornerRadius: 2.5).fill(color).uiFrame(width: 9, height: 9)
                 Text(crumb(s)).lineLimit(1)
+                if let d = s.document {
+                    FollowPill(doc: d)
+                    if d.follow && d.missing {
+                        Text("fichier introuvable").foregroundStyle(.orange)
+                        Button("Retrouver…") { state.relocateDocument(s.id) }
+                            .buttonStyle(PressStyle()).foregroundStyle(.primary).underline()
+                    }
+                }
                 if loadingAudio {
                     ProgressView().controlSize(.mini)
                     Text("audio…")
@@ -272,7 +295,7 @@ struct CourseView: View {
             }
             HStack(spacing: 8) {
                 // réviser se fait dans l'onglet Réviser du menu, plus dans le cours
-                SegTabs(options: [(0, "Transcription"), (1, "Mise au propre")],
+                SegTabs(options: [(0, s.isDocument ? "Document" : "Transcription"), (1, "Mise au propre")],
                         selection: $tab)
                 if state.rewritingIDs.contains(s.id), let st = state.rewriteStatus {
                     HStack(spacing: 6) {
@@ -286,6 +309,8 @@ struct CourseView: View {
                     // onglet Mise au propre : la consigne, l'IA et le bouton prennent la place des outils du texte
                     AICourseBar(session: s, web: $aiWeb)
                 } else if tab == 2 {
+                    EmptyView()
+                } else if s.isDocument && docPages && DocFiles.pdfURL(s) != nil {
                     EmptyView()
                 } else if searching || !find.isEmpty {
                     let found = matches(s)
@@ -322,7 +347,16 @@ struct CourseView: View {
                 }
                 Button("") { findShortcut() }.keyboardShortcut("f").hidden().uiFrame(width: 0)
                 Button("") { findShortcut() }.keyboardShortcut("f", modifiers: .control).hidden().uiFrame(width: 0)
-                if tab == 0 { moreMenu(s) }
+                if tab == 0, s.isDocument {
+                    if s.document?.isPDF == true, DocFiles.pdfURL(s) != nil {
+                        SegTabs(options: [(0, "Texte"), (1, "Pages")],
+                                selection: Binding(get: { docPages ? 1 : 0 }, set: { docPages = $0 == 1 }))
+                    }
+                    if (s.document.map { DocFiles.locate($0) != nil } ?? false) || DocFiles.pdfURL(s) != nil {
+                        Button("Ouvrir le fichier") { s.openOriginal() }.buttonStyle(OutlineButton(compact: true))
+                    }
+                    DocumentMenu(session: s, confirmDelete: $confirmDelete, copied: $copied)
+                } else if tab == 0 { moreMenu(s) }
             }
             .uiPadding(.top, 16)
             .uiPadding(.bottom, 12)
@@ -341,6 +375,7 @@ struct CourseView: View {
 
     private func crumb(_ s: Session) -> String {
         let path = library.path(of: s.subjectID) ?? "À ranger"
+        if let d = s.document { return [path, d.summary].joined(separator: " · ") }
         return ([path, Fmt.dayShort.string(from: s.when), Fmt.long(s.duration)]).joined(separator: " · ")
     }
 
@@ -480,7 +515,9 @@ struct CourseView: View {
                         Text(matches.isEmpty ? "« \(q) » n'apparaît pas dans ce cours." : "« \(q) » : \(occurrences(s, q)) fois, dans \(matches.count) passage\(matches.count > 1 ? "s" : ""). ↩ pour passer au suivant.")
                             .uiFont(12.5).foregroundStyle(.secondary).uiPadding(.bottom, 6)
                     }
-                    if continuous {
+                    if s.isDocument {
+                        documentText(s, q: q, currentMatch: currentMatch)
+                    } else if continuous {
                         continuousText(s, cur: cur, q: q, currentMatch: currentMatch, color: color)
                     } else {
                     ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
@@ -618,6 +655,30 @@ struct CourseView: View {
         let start = text.index(r.lowerBound, offsetBy: -50, limitedBy: text.startIndex) ?? text.startIndex
         let end = text.index(r.upperBound, offsetBy: 90, limitedBy: text.endIndex) ?? text.endIndex
         return (start > text.startIndex ? "…" : "") + text[start..<end] + (end < text.endIndex ? "…" : "")
+    }
+
+    // MARK: - Document importé : titres et paragraphes
+
+    @ViewBuilder private func documentText(_ s: Session, q: String, currentMatch: UUID?) -> some View {
+        let body = TextSize.body(textSize)
+        ForEach(Array(s.segments.enumerated()), id: \.element.id) { i, seg in
+            let level = s.docLevel(i)
+            Text(highlighted(seg.text, q))
+                .font(.system(size: (level == 1 ? body + 6 : level == 2 ? body + 3 : level == 3 ? body + 1 : body + 0.5) * uiScaleValue,
+                              weight: level == 0 ? .regular : .bold, design: .serif))
+                .lineSpacing(level == 0 ? 6 : 2)
+                .foregroundStyle(Color.primary.opacity(level == 0 ? 0.9 : 1))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, level == 1 && i > 0 ? 16 * uiScaleValue : (level > 0 && i > 0 ? 8 * uiScaleValue : 0))
+                .uiPadding(.vertical, 4)
+                .uiPadding(.horizontal, 10)
+                .background(seg.id == currentMatch ? Color.yellow.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                .contextMenu {
+                    Button("Copier ce passage") { CourseExport.copyText(seg.text) }
+                    Button("Copier tout le texte") { CourseExport.copyText(s.documentMarkdown) }
+                }
+                .id(seg.id)
+        }
     }
 
     // MARK: - Texte à la suite

@@ -261,7 +261,7 @@ final class LibraryStore: ObservableObject {
             guard let walker = fm.enumerator(at: base, includingPropertiesForKeys: nil) else { continue }
             for case let f as URL in walker {
                 let name = f.lastPathComponent
-                if name == "audio" || name == "sessions" || name == "calendriers" || name == "sauvegarde-ancien-format" {
+                if name == "audio" || name == "sessions" || name == "calendriers" || name == "sauvegarde-ancien-format" || name == "documents" {
                     walker.skipDescendants()
                     continue
                 }
@@ -453,6 +453,7 @@ final class LibraryStore: ObservableObject {
         var out = "\(s.title)\n"
         out += [path ?? "À ranger", s.kind ?? "", DateFormatter.localizedString(from: s.when, dateStyle: .long, timeStyle: .short)]
             .filter { !$0.isEmpty }.joined(separator: " · ") + "\n\n"
+        if s.document != nil { return out + s.documentMarkdown + "\n" }
         var lastBlock = -1
         for seg in s.segments {
             let block = Int(seg.start / 300)
@@ -503,6 +504,7 @@ final class LibraryStore: ObservableObject {
     }
 
     func delete(_ s: Session) {
+        if s.document != nil { DocFiles.removeCopy(s.id) }
         sessions.removeAll { $0.id == s.id }
         archivedSessions.removeAll { $0.id == s.id }
         pendingSave[s.id]?.cancel()

@@ -330,7 +330,7 @@ enum StudyAI {
 
     /// Le texte à envoyer : la mise en page du cours (ou sa transcription s'il n'en a pas).
     static func source(_ s: Session) -> String {
-        s.rewrites.last?.text ?? s.fullText
+        s.rewrites.last?.text ?? (s.isDocument ? s.documentMarkdown : s.fullText)
     }
 
     static func sources(_ list: [Session]) -> String {

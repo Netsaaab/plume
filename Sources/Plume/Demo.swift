@@ -134,12 +134,52 @@ enum Demo {
         lib.save(fresh)
         state.finishedID = fresh.id
 
+        // documents importés (PDF, Word) : dans la matière et à ranger
+        if page == "documents" || page == "document" {
+            let polys = lib.addFolder(name: "Polycopiés", parent: soc.id)
+            func doc(_ title: String, _ file: String, _ pages: Int, _ folder: UUID?, _ blocks: [(Int, String)], daysAgo: Double, updated: Bool = false) -> Session {
+                var s = Session(title: title, source: .file, sourceName: file)
+                s.created = Date().addingTimeInterval(-daysAgo * 86400)
+                s.subjectID = folder
+                s.needsFiling = folder == nil
+                var d = ImportedDoc(fileName: file, ext: (file as NSString).pathExtension.lowercased())
+                d.pages = pages
+                d.path = "/Users/demo/Downloads/" + file
+                if updated { d.updated = Date() }
+                s.document = d
+                s.setDocumentText(blocks.map { DocBlock(level: $0.0, text: $0.1) })
+                return s
+            }
+            let polyText: [(Int, String)] = [
+                (1, "I. La constitution de la société"),
+                (2, "A. Le contrat de société"),
+                (0, "La société est instituée par deux ou plusieurs personnes qui conviennent par un contrat d'affecter à une entreprise commune des biens ou leur industrie, en vue de partager le bénéfice ou de profiter de l'économie qui pourra en résulter (art. 1832 C. civ.)."),
+                (0, "Trois éléments la caractérisent : les apports, la participation aux résultats et l'affectio societatis, c'est-à-dire la volonté de collaborer sur un pied d'égalité."),
+                (2, "B. L'immatriculation"),
+                (0, "La société jouit de la personnalité morale à compter de son immatriculation au registre du commerce et des sociétés. Avant cette date, les actes accomplis au nom de la société en formation engagent ceux qui les ont passés."),
+                (1, "II. Le fonctionnement de la société"),
+                (2, "A. Les dirigeants"),
+                (0, "Les dirigeants représentent la société à l'égard des tiers. Les clauses statutaires qui limitent leurs pouvoirs sont inopposables aux tiers."),
+                (3, "1. La nomination"),
+                (0, "Dans la société anonyme, le directeur général est nommé par le conseil d'administration, qui fixe sa rémunération et peut le révoquer à tout moment."),
+            ]
+            let poly = doc("Polycopié · Droit des sociétés", "Poly_droit_des_societes.pdf", 48, polys.id, polyText, daysAgo: 11, updated: true)
+            lib.save(poly)
+            lib.save(doc("Plan du cours", "Plan_DSoc.docx", 3, polys.id, [(1, "Plan du cours"), (0, "I. La constitution · II. Le fonctionnement · III. La dissolution")], daysAgo: 25))
+            lib.save(doc("Poly_droit_des_contrats", "Poly_droit_des_contrats.pdf", 31, nil, polyText, daysAgo: 0))
+            lib.save(doc("Fiche_methodo_commentaire", "Fiche_methodo_commentaire.docx", 4, nil, polyText, daysAgo: 1))
+            UserDefaults.standard.set(true, forKey: "courses.toFileOpen")
+            UserDefaults.standard.set("", forKey: "courses.open")
+            UserDefaults.standard.set(false, forKey: "doc.pages")
+            if page == "document" { state.page = .course(poly.id); return }
+        }
+
         apply(state)
     }
 
     private static func apply(_ state: AppState) {
         switch page {
-        case "courses", "subject": state.page = .courses
+        case "courses", "subject", "documents": state.page = .courses
         case "calendar": state.page = .calendar
         case "revise", "create": state.page = .revise
         case "settings": state.page = .settings

@@ -19,6 +19,7 @@ enum SelfTest {
         if args.contains("--selftest-detect") { detectTest(); exit(0) }
         if args.contains("--selftest-boost") { boostTest(); exit(0) }
         if args.contains("--selftest-study") { planTest(); exit(0) }
+        if args.contains("--selftest-documents") { MainActor.assumeIsolated { documentsTest() }; exit(0) }
         if args.contains("--selftest-library") { MainActor.assumeIsolated { libraryTest() }; exit(0) }
         let stream = args.contains("--selftest-stream")
         let fetch = args.contains("--selftest-fetch") || args.contains("--selftest-fetch-only")
@@ -453,6 +454,76 @@ extension SelfTest {
         if b != ["aaaa\nbbbb", "cccc"] { fails.append("paquets : \(b)") }
 
         print(fails.isEmpty ? "PLAN OK" : "PLAN ÉCHEC\n" + fails.joined(separator: "\n"))
+    }
+
+    /// Lecture des documents importés : titres et paragraphes, pour chaque format courant.
+    static func documentsTest() {
+        var fails: [String] = []
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("plume-doc-test", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let a = NSMutableAttributedString()
+        func add(_ t: String, _ size: CGFloat, bold: Bool) {
+            let f = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+            a.append(NSAttributedString(string: t + "\n", attributes: [.font: f]))
+        }
+        add("I. La vente", 18, bold: true)
+        add("A. La formation du contrat", 14, bold: true)
+        add("La vente est parfaite entre les parties dès qu'il y a accord sur la chose et sur le prix, même si la chose n'a pas encore été livrée ni le prix payé. Le transfert de propriété a lieu au même moment, sauf clause contraire.", 11, bold: false)
+        add("B. Les obligations du vendeur", 14, bold: true)
+        add("Le vendeur doit délivrer la chose et en garantir la possession paisible ainsi que les défauts cachés.", 11, bold: false)
+        func check(_ name: String, _ r: DocReader.Result) {
+            let heads = r.blocks.filter { $0.level > 0 }
+            let paras = r.blocks.filter { $0.level == 0 }
+            print("  \(name) :", r.blocks.map { "[\($0.level)] \($0.text.prefix(40))" }.joined(separator: " | "))
+            if heads.first?.text != "I. La vente" || heads.first?.level != 1 { fails.append("\(name) : premier titre \(heads.first.map { "\($0)" } ?? "absent")") }
+            if !heads.contains(where: { $0.text.hasPrefix("A. La formation") && $0.level == 2 }) { fails.append("\(name) : titre A") }
+            if paras.count != 2 { fails.append("\(name) : \(paras.count) paragraphes au lieu de 2") }
+        }
+        let rng = NSRange(location: 0, length: a.length)
+        let files: [(String, Data?)] = [
+            ("cours.rtf", try? a.data(from: rng, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])),
+            ("cours.docx", try? a.data(from: rng, documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])),
+            ("cours.odt", try? a.data(from: rng, documentAttributes: [.documentType: NSAttributedString.DocumentType.openDocument])),
+            ("cours.html", try? a.data(from: rng, documentAttributes: [.documentType: NSAttributedString.DocumentType.html])),
+            ("cours.md", "# I. La vente\n\n## A. La formation du contrat\n\nLa vente est parfaite\nentre les parties.\n\n## B. Les obligations du vendeur\n\nLe vendeur doit délivrer la chose.\n".data(using: .utf8)),
+            ("cours.txt", "I. La vente\n\nA. La formation du contrat\nLa vente est parfaite entre les parties dès qu'il y a accord sur la chose et le prix.\n\nB. Les obligations du vendeur\nLe vendeur doit délivrer la chose et la garantir.\n".data(using: .utf8)),
+        ]
+        for (name, data) in files {
+            guard let data else { fails.append("\(name) : non écrit"); continue }
+            let u = dir.appendingPathComponent(name)
+            try? data.write(to: u)
+            do { check(name, try DocReader.readNow(u)) } catch { fails.append("\(name) : \(error.localizedDescription)") }
+        }
+        // PDF : le texte dessiné par une vue de texte (vraies polices, vraies tailles)
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 700))
+        tv.textStorage?.setAttributedString(a)
+        let pdfURL = dir.appendingPathComponent("cours.pdf")
+        try? tv.dataWithPDF(inside: tv.bounds).write(to: pdfURL)
+        do {
+            let r = try DocReader.readNow(pdfURL)
+            check("cours.pdf", r)
+            if r.pages != 1 { fails.append("pdf : \(r.pages) pages") }
+        } catch { fails.append("pdf : \(error.localizedDescription)") }
+        // image : le texte reconnu par le Mac
+        let img = NSImage(size: NSSize(width: 900, height: 300))
+        img.lockFocus()
+        NSColor.white.setFill()
+        NSRect(x: 0, y: 0, width: 900, height: 300).fill()
+        NSAttributedString(string: "La vente est parfaite entre les parties", attributes: [.font: NSFont.systemFont(ofSize: 34), .foregroundColor: NSColor.black])
+            .draw(at: NSPoint(x: 30, y: 130))
+        img.unlockFocus()
+        let pngURL = dir.appendingPathComponent("photo.png")
+        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: pngURL)
+            do {
+                let r = try DocReader.readNow(pngURL)
+                let t = r.blocks.map(\.text).joined(separator: " ")
+                print("  photo.png :", t)
+                if !Words.norm(t).contains("vente est parfaite") { fails.append("image : « \(t) »") }
+            } catch { fails.append("image : \(error.localizedDescription)") }
+        }
+        try? FileManager.default.removeItem(at: dir)
+        print(fails.isEmpty ? "DOCUMENTS OK" : "DOCUMENTS ÉCHEC\n" + fails.joined(separator: "\n"))
     }
 
     /// Rangement des fichiers : migration de l'ancien format, dossiers matière › type › cours,

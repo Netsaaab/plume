@@ -53,6 +53,8 @@ final class AppState: ObservableObject {
     /// Lien ouvert dans le navigateur : la transcription démarre dès que la vidéo joue.
     @Published var autoTranscribe = false
     @Published var notice: String?
+    /// Le bouton du message (« Ne pas suivre »…), pour ce message-là seulement.
+    @Published var noticeAction: NoticeAction?
     /// Mot recherché depuis « Mes cours », surligné dans le cours ouvert.
     @Published var findText = ""
     /// Matières trouvées dans l'emploi du temps, à proposer (fenêtre de création).
@@ -105,11 +107,17 @@ final class AppState: ObservableObject {
         Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.schedule.sync() }
         }
+        // les documents suivis : relus quand leur fichier change
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.checkDocuments() }
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkDocuments() }
+        }
     }
 
     private func becameActive() {
         resignedAt = nil
         if !controller.isActive { library.reloadIfShared() }
+        checkDocuments()
     }
 
     // MARK: - Navigation
@@ -189,7 +197,11 @@ final class AppState: ObservableObject {
 
     /// Fichiers ou dossiers déposés : transcrits l'un après l'autre.
     func enqueue(_ urls: [URL], event: CourseEvent? = nil) {
-        let files = Self.expand(urls)
+        // les documents (PDF, Word…) sont importés, pas transcrits
+        let docs = urls.filter(DocReader.canRead)
+        if !docs.isEmpty { importDocuments(docs, into: nil) }
+        let files = Self.expand(urls.filter { !DocReader.canRead($0) })
+        if files.isEmpty && !docs.isEmpty { return }
         guard !files.isEmpty else {
             notice = "Aucun fichier audio ou vidéo trouvé."
             return
@@ -440,7 +452,7 @@ final class AppState: ObservableObject {
                 rewriteStatus = "\(prefix) · \(provider.short)…"
                 do {
                     let previous = continuePlan ? previousLayout(for: id)?.plan : nil
-                    let text = try await Rewriter.run(text: s.segments.map(\.text).joined(separator: " "), title: s.title,
+                    let text = try await Rewriter.run(text: s.isDocument ? s.documentMarkdown : s.segments.map(\.text).joined(separator: " "), title: s.title,
                                                       style: style, custom: custom, provider: provider,
                                                       previousPlan: previous) { [weak self] step in
                         Task { @MainActor in self?.rewriteStatus = "\(prefix) · \(provider.short) · \(step)" }
@@ -654,6 +666,13 @@ struct PlumeApp: App {
                 Button("Emploi du temps") { state.go(.calendar) }.keyboardShortcut("2")
                 Button("Réviser") { state.go(.revise) }.keyboardShortcut("3")
                 Button("Navigateur intégré") { state.go(.browser) }.keyboardShortcut("b", modifiers: [.command, .shift])
+                Divider()
+                Button("Importer un document…") {
+                    // dans la matière ouverte de Mes cours, sinon dans « À ranger »
+                    let open = UserDefaults.standard.string(forKey: "courses.open") ?? ""
+                    state.pickDocuments(into: state.page == .courses ? UUID(uuidString: open) : nil)
+                }
+                .keyboardShortcut("i")
             }
             CommandGroup(replacing: .appSettings) {
                 Button("Réglages…") { state.go(.settings) }.keyboardShortcut(",")

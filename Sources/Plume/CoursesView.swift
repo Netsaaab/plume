@@ -17,6 +17,8 @@ struct CoursesView: View {
     @State private var archiving = false
     /// Glisser sur une matière : (matière, 0 avant / 1 dedans / 2 après).
     @State private var dropHint: (UUID, Int)?
+    /// Un fichier survole la page.
+    @State private var fileHover = false
     @Environment(\.uiScale) private var uiScale
 
     private var toFile: [Session] {
@@ -41,6 +43,29 @@ struct CoursesView: View {
 
     var body: some View {
         main
+        // un fichier déposé sur la page : importé dans la matière ouverte, sinon dans « À ranger »
+        .onDrop(of: [.fileURL], isTargeted: $fileHover) { providers in
+            let into = selected?.id
+            DocDrop.load(providers) { urls in state.importDocuments(urls, into: into) }
+            return true
+        }
+        .overlay {
+            if fileHover {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color(hex: "#2563eb"), style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+                    .background(Color(hex: "#2563eb").opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(alignment: .bottom) {
+                        Label("Déposer pour importer dans \(selected.map { "« \($0.name) »" } ?? "« À ranger »")", systemImage: "square.and.arrow.down")
+                            .uiFont(13, weight: .semibold).foregroundStyle(Color(hex: "#2563eb"))
+                            .uiPadding(.horizontal, 14).uiHeight(34)
+                            .background(Color.page, in: Capsule())
+                            .overlay(Capsule().stroke(Color(hex: "#2563eb").opacity(0.4)))
+                            .uiPadding(.bottom, 24)
+                    }
+                    .padding(10)
+                    .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             if !state.findText.isEmpty {
                 search = state.findText
@@ -81,20 +106,10 @@ struct CoursesView: View {
     private var subjectList: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !toFile.isEmpty {
-                Button { selectedRaw = "toFile" } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "tray").uiFont(13).foregroundStyle(.orange)
-                        Text("À ranger").uiFont(13.5, weight: .semibold)
-                        Text("\(toFile.count) cours à mettre dans une matière").uiFont(12.5).foregroundStyle(.secondary)
-                        Spacer()
-                        Image(systemName: "chevron.right").uiFont(10.5, weight: .semibold).foregroundStyle(.tertiary)
-                    }
-                    .uiPadding(.horizontal, 14).uiFrame(height: 44)
-                    .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressStyle())
-                .uiPadding(.bottom, 12)
+                // les cours et documents à ranger, au-dessus des matières (290, 291)
+                ToFileBand(items: toFile)
+                Text("MATIÈRES").uiFont(11, weight: .bold).tracking(0.6).foregroundStyle(.tertiary)
+                    .uiPadding(.top, 16).uiPadding(.bottom, 6).uiPadding(.horizontal, 2)
             }
             if library.roots.isEmpty {
                 HStack {
@@ -184,7 +199,7 @@ struct CoursesView: View {
             FolderContextMenu(folder: r, onDelete: { toDelete = $0 })
         }
         .draggable("f:" + r.id.uuidString)
-        .onDrop(of: [.utf8PlainText, .plainText, .text],
+        .onDrop(of: [.utf8PlainText, .plainText, .text, .fileURL],
                 delegate: FolderDrop(target: r, isRoot: true, rowHeight: 50 * uiScale, library: library, state: state, hint: $dropHint))
     }
 
@@ -275,6 +290,8 @@ struct CoursesView: View {
                 ToolMenu(icon: "plus", title: "Nouveau") {
                     Button("Nouvelle matière…") { state.newSubject() }
                     if let f = selected { Button("Nouveau sous-dossier dans « \(f.name) »…") { state.newSubject(parent: f.id) } }
+                    Button("Importer un document…") { state.pickDocuments(into: selected?.id) }
+                    Divider()
                     Menu("Nouveau sous-dossier dans") {
                         FolderMenuItems { state.newSubject(parent: $0) }
                     }
@@ -438,11 +455,13 @@ struct CourseLine: View {
             HStack(spacing: 12) {
                 Text(Fmt.dayShort.string(from: session.when)).uiFont(12).foregroundStyle(.secondary).monospacedDigit()
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).uiFrame(width: 56)
+                if let d = session.document { FileBadge(doc: d, scale: 0.85) }
                 Text(session.title).uiFont(13.5).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 if session.status == .running {
                     Text("en cours").uiFont(11.5, weight: .semibold).foregroundStyle(.orange)
                 }
-                Text(Fmt.long(session.duration)).uiFont(12).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                if let d = session.document { FollowPill(doc: d) }
+                Text(session.document?.shortSize ?? Fmt.long(session.duration)).uiFont(12).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .trailing).uiFrame(width: 52)
                 Image(systemName: "sparkle").uiFont(10.5)
                     .foregroundStyle(session.rewrites.isEmpty ? Color.secondary.opacity(0.25) : Color.primary)
@@ -630,7 +649,9 @@ enum DropPayload {
         if raw.hasPrefix("f:"), let id = UUID(uuidString: String(raw.dropFirst(2))) {
             library.moveFolder(id, to: folder)
         } else if let id = UUID(uuidString: raw.hasPrefix("s:") ? String(raw.dropFirst(2)) : raw) {
-            state.move(id, to: folder)
+            // un document glissé sur une matière va dans le sous-dossier de ses documents
+            let dest = library.session(id)?.isDocument == true ? library.documentFolder(in: folder) : folder
+            state.move(id, to: dest)
         }
     }
 }
@@ -943,7 +964,8 @@ struct FolderDrop: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        hint = (target.id, zone(info))
+        hint = (target.id, info.hasItemsConforming(to: [.fileURL]) ? 1 : zone(info))
+        if info.hasItemsConforming(to: [.fileURL]) { return DropProposal(operation: .copy) }
         return DropProposal(operation: .move)
     }
 
@@ -952,6 +974,13 @@ struct FolderDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let z = zone(info)
         hint = nil
+        // des fichiers (PDF, Word…) lâchés sur une matière : importés dedans
+        let files = info.itemProviders(for: [.fileURL])
+        if !files.isEmpty {
+            let id = target.id, state = state
+            DocDrop.load(files) { urls in state.importDocuments(urls, into: id) }
+            return true
+        }
         guard let p = info.itemProviders(for: [.utf8PlainText, .plainText, .text]).first else { return false }
         let target = target, library = library, state = state
         _ = p.loadObject(ofClass: NSString.self) { obj, _ in
@@ -973,5 +1002,26 @@ struct FolderDrop: DropDelegate {
             }
         }
         return true
+    }
+}
+
+
+/// Fichiers glissés depuis le Finder : leurs adresses.
+enum DocDrop {
+    static func load(_ providers: [NSItemProvider], then: @escaping @MainActor ([URL]) -> Void) {
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+        for p in providers {
+            group.enter()
+            _ = p.loadObject(ofClass: URL.self) { u, _ in
+                if let u { lock.lock(); urls.append(u); lock.unlock() }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            let list = urls
+            MainActor.assumeIsolated { then(list) }
+        }
     }
 }
